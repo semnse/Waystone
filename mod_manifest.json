@@ -1,0 +1,235 @@
+{
+  "catalog": {
+    "sha256": "d8df32f58a96ad32919626e57ba207f277c2dcfd96040873ab126761a725020c",
+    "size": 4320310
+  },
+  "commit": "868135ae474ee4014a32e3bd6a4a1d7a6e1ad4e9",
+  "counts": {
+    "bases": 1842,
+    "mods": 11201,
+    "pools": {
+      "charm": 51,
+      "coin": 319,
+      "corrupted": 127,
+      "exclusive": 6427,
+      "flask": 78,
+      "item": 2672,
+      "jewel": 398,
+      "rune": 686,
+      "veiled": 443
+    },
+    "variants": 1910
+  },
+  "files": {
+    "Bases/amulet.lua": {
+      "git_blob": "a35516bbefdc335e718613bb99ffb38a3d9b3a23",
+      "sha256": "70697fed93e9b6ac8b030613fc6edf79e4f686062416eb735507f621f2a102ac",
+      "size": 11717
+    },
+    "Bases/axe.lua": {
+      "git_blob": "5806db0595c2aedcef1078d6d4e6a3a7550927ca",
+      "sha256": "067495c8eb372fefbbe797d25aee63cdb4d39865e8c81e801263be304269d66f",
+      "size": 12539
+    },
+    "Bases/belt.lua": {
+      "git_blob": "9c23e0c1467e4e330cffbd132bd669611973f2c4",
+      "sha256": "c2067b175363330c04f9f5685165a54fa3d34ce6665b7c145e66134438a620a6",
+      "size": 8214
+    },
+    "Bases/body.lua": {
+      "git_blob": "4424893848d7e15d33ba0bf5ddb4fe3d29a89d98",
+      "sha256": "6410daf8521745908ea79a75cc94a334cc4d1ca2eae14f6f2f2c130dc2fe8cb6",
+      "size": 173504
+    },
+    "Bases/boots.lua": {
+      "git_blob": "7d51d344e109944adc8fba60229d902973143af3",
+      "sha256": "293d9629d6d12153679872d24ff5b5a34a46301c4d5ba1e40ba79651e8e341c5",
+      "size": 76760
+    },
+    "Bases/bow.lua": {
+      "git_blob": "eb91bbece797770bd850f7edef3aed52498e0578",
+      "sha256": "17f0e7357d55515142f371b0f9f1951b17d7f3fbc9dba8d9f49216dc5d477ab9",
+      "size": 18149
+    },
+    "Bases/claw.lua": {
+      "git_blob": "c9097efe7df828632912063492105de3696c140f",
+      "sha256": "17667d1c07f18e1cdfd5b56dc4a1b6d97bcddc30638fd8fb08bd191ebaa62661",
+      "size": 5735
+    },
+    "Bases/coin.lua": {
+      "git_blob": "95a68f1ff4ee9748e7716df7a75696e1a6f77110",
+      "sha256": "dca9c599976f5bcc4559e798962f0bada82b8403ab25f4170425ebdf56aee02c",
+      "size": 494
+    },
+    "Bases/crossbow.lua": {
+      "git_blob": "e274237f7a356eccba07abb22ab153cca386d475",
+      "sha256": "5903f1b7400cb467776b94e212819eaa0c4d89e27aa4dd18da172526ad8dece2",
+      "size": 21271
+    },
+    "Bases/dagger.lua": {
+      "git_blob": "3d2855a5891ca50ee77826f0058aca42c7d3fd6f",
+      "sha256": "619a9b9a7db58d49c06c655eec2d957007878e917e0a457c613b8ed2774d7382",
+      "size": 12356
+    },
+    "Bases/fishing.lua": {
+      "git_blob": "e3a19b7d73c904a74c8dc3fd6a5ef764f3c5c7a8",
+      "sha256": "e4f744e3233b9445f86808060b8450185609be3e3f18cf885f7378c1fc5ceb71",
+      "size": 515
+    },
+    "Bases/flail.lua": {
+      "git_blob": "1ffa2f9624f13a9b4b2c09f7d2eddf181a1ba78c",
+      "sha256": "ec3ed36857b3169ec938ffba69c1cab5ba6b541a32be22ac62cd1489625c59fe",
+      "size": 5976
+    },
+    "Bases/flask.lua": {
+      "git_blob": "034be5d39ac44300846c279a0f4de4755350b90d",
+      "sha256": "b518820f7a6023452405db48c948905827634c1483d4d01135da725831079968",
+      "size": 11201
+    },
+    "Bases/focus.lua": {
+      "git_blob": "35ef73bf5d8c4eef70002ddb85fd0e7003b5df6c",
+      "sha256": "c122792d5d2370d86ea8c043e36af4539f2a238237a7dde1b3d2697ae6954d94",
+      "size": 18048
+    },
+    "Bases/gloves.lua": {
+      "git_blob": "971abcb96e56961b152d6724a9250822a8b9f9cb",
+      "sha256": "478910013a974747018530fd8b19511021806884c07b682448a26ba86ff99606",
+      "size": 81513
+    },
+    "Bases/helmet.lua": {
+      "git_blob": "cc8116c4e8c2cfedca1e93ac77edb9b431ea4588",
+      "sha256": "075c3e9496c039707f6c80757f19dc625aa6975e83d9397d41c67d6d58f381fc",
+      "size": 105422
+    },
+    "Bases/incursionlimb.lua": {
+      "git_blob": "d40421a800130dcef64d668ad5d31dc2ae38c14a",
+      "sha256": "ffb52f08733463480dbcb9f93a9fdaf4ee3bf91ea7f826c45224ad62312d16bb",
+      "size": 3434
+    },
+    "Bases/jewel.lua": {
+      "git_blob": "7aace4248c5d5168535ae03d1878c84840fd5efd",
+      "sha256": "93fe54ff31a9d4984a88733908e96b23bc81f4c8e8fa44fe792ec20a5edcc097",
+      "size": 2341
+    },
+    "Bases/mace.lua": {
+      "git_blob": "8801917a7646f0c5a3c920cc329fc6aa300c1799",
+      "sha256": "018460ccf2786d6db87573916d9a3e5af2c61868808fdd54bc83222b05b09f4f",
+      "size": 45048
+    },
+    "Bases/quiver.lua": {
+      "git_blob": "fe02077ce08ee2ab9bfdcfba10d1e66aa565602d",
+      "sha256": "f20e11f03b0e3a48bf9f5a47af830f9cb0599633454432b9c95c11dc73a57daa",
+      "size": 3110
+    },
+    "Bases/ring.lua": {
+      "git_blob": "1e5c90f1cc9f6278578b14798c1bac1e703ed915",
+      "sha256": "60bcd1683763f5da0d8f7a44ca7176678e7228eb2029638e0095d6646f6a687c",
+      "size": 9615
+    },
+    "Bases/sceptre.lua": {
+      "git_blob": "784306b13e97a0b67ca1435e252b7a6af092614c",
+      "sha256": "dd16f8ceed5cc0b7eaa164caeef5c2298dee1d6ddecc4da769c0e16b88ed0340",
+      "size": 6013
+    },
+    "Bases/shield.lua": {
+      "git_blob": "2a32bc516f56e28f09346f5c46a989f77c3caa4c",
+      "sha256": "0a8358146d0e758a285d8a09cb534fbb55f9a9ae192996549a09aac557ab372e",
+      "size": 102070
+    },
+    "Bases/spear.lua": {
+      "git_blob": "e15aec7ca67edc339c05fae7f94de4463cddab15",
+      "sha256": "eb0923b0deb497e0a6a12152d50176e0971e7236e362a4773ff2c9531e5a0eee",
+      "size": 20473
+    },
+    "Bases/staff.lua": {
+      "git_blob": "d4eadea566595008951691d31940be74d1f16c9f",
+      "sha256": "a73f7109d2edac1c1c05554eedf5d2c268458b66dcfcf53fedcc28e77513106b",
+      "size": 28465
+    },
+    "Bases/sword.lua": {
+      "git_blob": "e8d33c9fa876e7b2607968b4c280a855e863c145",
+      "sha256": "64709b9a119bde7e6e5fa8867620d8c021d899cf8707f9f4eeeb0fd1116ce78c",
+      "size": 33977
+    },
+    "Bases/talisman.lua": {
+      "git_blob": "f81b756709f1f02d9a14067e0b487a83a70668cd",
+      "sha256": "a51280a9cbae096c5881c7dd84dcd1def8cef62819413128ece193b4818f671b",
+      "size": 16023
+    },
+    "Bases/traptool.lua": {
+      "git_blob": "c72b5e62793d2ff638285fa9a422ebefbedb9a84",
+      "sha256": "2437773a31ed86f9e3e4f47adc9935e7b36ea040031ebd6837cd78af89063423",
+      "size": 11807
+    },
+    "Bases/wand.lua": {
+      "git_blob": "02783d547c7220db472c2b94429769c403cfd047",
+      "sha256": "6de0dd9862cfc2b40713f29a62b78902f65b99f4e639a81e4ad1668ae6803e8e",
+      "size": 7538
+    },
+    "Essence.lua": {
+      "git_blob": "3569738ac05d4d6966c0b8e0fb080b005b7bb2d6",
+      "sha256": "12304613a391f6c63db2fed0cf6fe2ba7d2cf35c9b877af46a31d05f53fb2138",
+      "size": 43751
+    },
+    "ModAssassinCoin.lua": {
+      "git_blob": "385e9e1dac671b1b404583ca85272fc208a92b56",
+      "sha256": "7f6217141697305e65efbbfcee9d56e77e3b7cfe395fb91ac8795b17e3733f1d",
+      "size": 119127
+    },
+    "ModCharm.lua": {
+      "git_blob": "4725ec2a33e5de35afc515ef56d6f62f2e99ff4f",
+      "sha256": "213f80819df3280457650402066ace0d28fdb90d84ebdceaf2f2336466abd381",
+      "size": 17319
+    },
+    "ModCorrupted.lua": {
+      "git_blob": "d9365f7bbcb055da36f96276f441cc6f8b6fd82b",
+      "sha256": "3f0e386a8bd24a1be86457931fc9af2ff81aa138a7aa55fb13f652c26105a851",
+      "size": 47713
+    },
+    "ModFlask.lua": {
+      "git_blob": "ac6460973ece630557ef8ea32444acac359c2b8c",
+      "sha256": "6f23ef529d22f6087d7e9530162edff6ac8f3ad803a12bc61d42d485a4bff9f1",
+      "size": 30500
+    },
+    "ModIncursionLimb.lua": {
+      "git_blob": "9232663f8fc1e4e8a9d5b2c743c70e4ebfc78456",
+      "sha256": "1db95af27d44deff1407b020d77837bafa159245fff69a6a00947ac6e7ce69fa",
+      "size": 102
+    },
+    "ModItem.lua": {
+      "git_blob": "3cfb0828bc15c19613de0aaa78da9dcadbdb57a5",
+      "sha256": "c21c529e34511027bf31c2adee1752eee8ab4b3eb0a1608ee575084031bce72c",
+      "size": 1118485
+    },
+    "ModItemExclusive.lua": {
+      "git_blob": "0f7cf0064f4b5620bf18d40bf5213da5267606a9",
+      "sha256": "fed18bb7ae27c347b484bdbabdb4cf0b784b63bcb5eda47dee88b05596a21753",
+      "size": 2183764
+    },
+    "ModJewel.lua": {
+      "git_blob": "46c6480f43042f6c7274642605de8c2de9832c75",
+      "sha256": "a2f20e13664212bb60129c8d5e8c4383dc2e2084049697a38dffb6a6cb0f8764",
+      "size": 159273
+    },
+    "ModRunes.lua": {
+      "git_blob": "688d41aba2b282f45e1e98755e2c214126a1e6c4",
+      "sha256": "fe76a92022c678e75fd1f66ebab123e4d3530e7e6149979aa4fb9779be2ad20d",
+      "size": 335913
+    },
+    "ModVeiled.lua": {
+      "git_blob": "75636a3fd61cd60ace8fd63e4a4bd368fdcc8d51",
+      "sha256": "fbab1e30265373263e646f993c65ebd5e221dc51140add5291ea6b8e69309ded",
+      "size": 209417
+    },
+    "RenamedBases_1_0.lua": {
+      "git_blob": "ce31cbb3704f441a5e1eb2233c0a5c3c86d340c0",
+      "sha256": "e11b9bf51f8d0f78d0a472f5b92c6da8aef94cc75c55df6322769b18998646a9",
+      "size": 2292
+    }
+  },
+  "gzip": {
+    "sha256": "ad91f77211113da6f3ac01c7c63ee83a3767b13db255f8f2adc33a31d669e02f",
+    "size": 411919
+  },
+  "version": "0.25.0"
+}

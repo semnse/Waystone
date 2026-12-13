@@ -1,0 +1,592 @@
+"""Hidden self-test with either generated fixtures or a local planner, always in a disposable profile."""
+
+import json
+import tempfile
+from pathlib import Path
+
+from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+
+import guides
+import journey as j
+from session import Session
+
+BLADE = """Item Class: Two Hand Swords
+Rarity: Rare
+Oak Edge
+Corroded Longsword
+--------
+Physical Damage: 28-52 (augmented)
+Attacks per Second: 1.40
+--------
+Requirements:
+Level: 1
+Str: 24
+Dex: 12
+--------
+Item Level: 34
+--------
++18% to Cold Resistance"""
+NEW = BLADE.replace("Oak Edge", "Dusk Sever").replace("28-52", "45-89").replace("18% to Cold", "12% to Fire")
+
+
+def fixture(root):
+    """Make the same miniature campaign and log on every PC. Do not discover game files."""
+    planner = root / "planner"
+    planner.mkdir()
+    base = "Metadata/Items/Gems/"
+    for index, title in enumerate(("Lvl 1-23", "Lvl 23-46", "Lvl 46-65", "Early Endgame", "Endgame")):
+        names = ["ChargedSlash", "BloodiedBlade", "Cyclone", "BladeConduit"]
+        if index >= 2:
+            names.extend(["Worldcutter", "EchoingStrikes", "BloodRage"])
+        skills: list[dict[str, str | list[str]]] = [{"id": base + "SkillGem" + name} for name in names]
+        skills[0]["support_skills"] = [
+            base + "SupportGem" + tag for tag in ("LightningInfusion", "PrimalArmamentTwo", "MartialTempo")
+        ]
+        data = {
+            "name": title + " - Demo",
+            "author": "Ronarray",
+            "link": guides.SOURCE,
+            "passives": ["rage3", "rage2", "rage1", "rage6"],
+            "skills": skills,
+            "inventory_slots": [
+                {"inventory_id": slot, "additional_text": name}
+                for slot, name in (
+                    ("Weapon1", "Corroded Longsword"),
+                    ("Ring1", "Iron Ring"),
+                    ("Ring2", "Iron Ring"),
+                )
+            ],
+        }
+        (planner / f"demo-{index}.build").write_text(json.dumps(data), encoding="utf8")
+    log = root / "Client.txt"
+    events = [
+        ("INFO", ": Demo (Master at Arms) is now level 41"),
+        ("DEBUG", 'Generating level 40 area "G3_8" with seed 101'),
+        ("INFO", "[SCENE] Set Source [The Drowned City]"),
+        ("INFO", "Successfully allocated passive skill id: rage3, name: Maximum Rage"),
+        ("INFO", "Successfully allocated passive skill id: rage2, name: Maximum Rage"),
+    ]
+    log.write_text(
+        "".join(
+            f"2026/12/13 00:00:0{i} 101 3ef23181 [{kind} Client 7] {body}\n"
+            for i, (kind, body) in enumerate(events)
+        ),
+        encoding="utf8",
+    )
+    return planner, log
+
+
+def ring(name, life):
+    return (
+        f"Item Class: Rings\nRarity: Rare\n{name}\nIron Ring\n--------\nRequires: Level 10\n"
+        f"--------\nItem Level: 70\n--------\n+{life} to maximum Life"
+    )
+
+
+def ring_check(w, capture):
+    """One new ring improves slot I but downgrades slot II. Confirm both controls agree."""
+
+    def click(label):
+        button = next(
+            b
+            for b in w.overlay.findChildren(QPushButton)
+            if b.isVisible() and (b.accessibleName() == label or b.text() == label)
+        )
+        button.click()
+
+    w.overlay.select(2)
+    w.inspect(ring("Amber Band", 10), True)
+    w.inspect(ring("Jade Loop", 60), True, True)
+    w.inspect(ring("Twilight Band", 35))
+    assert "+25" in w.overlay.message
+    click("Кольцо II")
+    assert w.s.slot == "Ring2" and "-25" in w.overlay.message and "+25" not in w.overlay.message
+    capture(w.overlay, "ring-second")
+    capture(w, "ring-window")
+    click("Уже надето")
+    assert w.s.items["Ring2"]["name"] == "Twilight Band"
+    click("Отменить")
+    assert w.s.items["Ring2"]["name"] == "Jade Loop" and w.s.items["Ring1"]["name"] == "Amber Band"
+    capture(w.overlay, "ring-undo")
+    w.overlay.clear()
+    assert w.overlay.mode == 2 and not w.overlay.message
+
+
+def login_check(w, capture):
+    """Replay a login only in the disposable fixture profile, never in an installed game's log."""
+    s = w.s
+    test_log = s.home / "Client.txt"
+    if s.track.path != test_log or not test_log.is_relative_to(Path(tempfile.gettempdir())):
+        raise RuntimeError("Expected a synthetic log inside a disposable profile")
+    original = s.path.read_bytes()
+    w.inspect(ring("Previous Find", 25))
+    w.go(4)
+    w.overlay.select(2)
+    with test_log.open("ab") as stream:
+        for line in (
+            "Connected to test.login.pathofexile2.com in 21ms.",
+            ": You have entered The Drowned City.",
+        ):
+            stream.write(f"2026/12/13 00:02:06 101 3ef23181 [INFO Client 7] {line}\n".encode())
+    w.poll()
+    assert s.awaiting_hero and s.candidate is None and s.undo is None
+    capture(w, "login")
+    capture(w.overlay, "login-hud")
+    w.inspect(ring("New Find", 30), True)
+    assert s.candidate and s.path.read_bytes() == original
+    capture(w.overlay, "login-item")
+    next(b for b in w.overlay.findChildren(QPushButton) if b.isVisible() and b.text() == "Это я").click()
+    assert not s.awaiting_hero and s.path.read_bytes() == original
+    assert "New Find" in w.overlay.message and "+20" in w.overlay.message
+    capture(w.overlay, "login-resumed")
+    w.overlay.clear()
+
+
+def impact_check(w, capture):
+    """A stronger-looking ring can leave another item below its requirement."""
+    from impact_view import HeroDialog
+
+    s = w.s
+    coat = (
+        "Item Class: Body Armours\nRarity: Rare\nStone Guard\nRusted Cuirass\n--------\n"
+        "Armour: 240\n--------\nRequires: Level 35, 88 Str\n--------\nItem Level: 45\n--------\n+22 to maximum Life"
+    )
+    old = ring("Copper Pact", 20) + "\n+35% to Cold Resistance\n+12 to Strength"
+    new = (
+        ring("Storm Spirit", 80)
+        + "\n+10% to Cold Resistance\n+2 to Strength\n+10 to maximum Mana\n15% increased Attack Speed"
+    )
+    w.inspect(coat, True)
+    w.inspect(old, True)
+    w.inspect(new)
+    first = s.comparison()
+    assert first and "98" in first["lead"] and not first["effect"]["damage_pct"]
+    capture(w.overlay, "no-stats")
+    dlg = HeroDialog(w)
+    dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dlg.show()
+    for name, value in (("str", 92), ("cold", 82), ("cold_cap", 75)):
+        dlg.fields[name].setText(str(value))
+    capture(dlg, "hero-inputs")
+    dlg.finish()
+    assert dlg.result() and s.set_sheet(dlg.values)
+    w.refresh_screen(False)
+    result = s.comparison()
+    assert result and "Stone Guard" in result["lead"]
+    assert result["effect"]["damage_pct"]["cold"] == 72 and not result["personal"]
+    assert result["conditional"][0]["delta"] == 40
+    capture(w, "impact")
+    capture(w.overlay, "impact-hud")
+    s.set_sheet({"str": 120, "cold": 110, "cold_cap": 75})
+    w.refresh_screen(False)
+    spare = s.comparison()
+    assert spare and spare["effect"]["damage_pct"]["cold"] == 0 and "cold" in spare["reserve"]
+    capture(w.overlay, "spare")
+    w.equip()
+    assert s.stale
+    w.undo_gear()
+    assert not s.stale
+    s.set_sheet({})
+    w.inspect(ring("Training Ring", 55) + "\n+55 to maximum Mana", True)
+    for n in range(1, 13):
+        life = (7 + n) * (-1 if n % 2 else 1)
+        mana = n if n % 4 < 2 else -n
+        s.examine(ring("Training Pair", 55 + life) + f"\n+{55 + mana} to maximum Mana")
+        assert s.vote(life > 0)
+    w.inspect(ring("Other Ring", 68) + "\n+48 to maximum Mana")
+    trained = s.comparison()
+    assert trained and trained["personal"]["direction"] == 1
+    assert trained["verdict"] == "Есть плюсы и потери"
+    capture(w.overlay, "personal-hud")
+    QApplication.processEvents()
+    section = next(q for q in w.view.findChildren(QLabel) if q.isVisible() and q.text() == "Твой выбор")
+    w.view.ensureWidgetVisible(section, 10, 150)
+    capture(w, "personal")
+    w.inspect(ring("Conditional", 75) + "\n+20 to maximum Mana while moving")
+    partial = s.comparison()
+    assert partial and partial["incomplete"] and not partial["personal"]
+    capture(w, "unknown")
+    s.clear_choices()
+    assert not s.history
+    context_check(w, capture)
+
+
+def context_check(w, capture):
+    """Keep simultaneous blockers visible in both views, even in the compact window."""
+    s = w.s
+
+    def texts(root, cls: type[QLabel] | type[QPushButton] = QLabel):
+        QApplication.processEvents()
+        return [q.text() for q in root.findChildren(cls) if q.isVisible()]
+
+    w.inspect(ring("Copper Crown", 45) + "\n+23% to Cold Resistance\n+15 to Strength\n+26 to Spirit", True)
+    w.inspect(ring("Desert Ring", 89), True, True)
+    s.set_priorities(["life"])
+    s.set_sheet({"cold": 83, "str": 95, "str_min": 87, "free_spirit": 8})
+    found = ring("Glacial Band", 108) + (
+        "\n+5% to Cold Resistance\n+5 to Strength\n+3 to Spirit\n+12% to Fire Resistance while moving"
+    )
+    w.inspect(found)
+    risk = s.comparison()
+    assert risk and risk["incomplete"] and not risk["personal"] and not risk["sample"]
+    assert len(risk["effect"]["risks"]) == 3  # Body armour, reservation, skill floor.
+    assert risk["effect"]["damage_pct"] == {"cold": 40}
+    for root in (w.overlay, w.view):
+        text = " ".join(texts(root))
+        assert "Часть свойств не учтена" in text and "холодом +40%" in text
+    capture(w.overlay, "mixed-risk")
+    w.inspect(found.replace("Level 10", "Level 50"))
+    level = s.comparison()
+    assert level and level["equip_error"]
+    for root in (w.overlay, w.view):
+        assert any("Нужен уровень 50, сейчас 41" in line for line in texts(root))
+        assert not {"Уже надето", "Запомнить как надетую"}.intersection(texts(root, QPushButton))
+    capture(w.overlay, "level-block")
+    capture(w, "level-window")
+    w.inspect(BLADE, True)
+    s.set_priorities(["pdps"])
+    s.set_sheet({"cold": 102, "str": 83, "dex": 65, "weapon_set": 2, "cold_cap": 86, "free_spirit": 38})
+    w.inspect(BLADE.replace("28-52", "48-62").replace("18%", "11%"))
+    wrong = s.comparison()
+    assert wrong and not wrong["thresholds"] and not wrong["sample"] and not wrong["personal"]
+    for root in (w.overlay, w.view):
+        text = " ".join(texts(root))
+        assert wrong["effect"]["set_mismatch"] in text and "93%" not in text
+    assert "Уже надето" in texts(w.overlay, QPushButton)
+    capture(w.overlay, "set-hud")
+    capture(w, "set-window")
+    kit_and_zone_check(w, capture)
+
+
+def kit_and_zone_check(w, capture):
+    """Exercise the packaged font, bundle preview and side quest UI without reading the clipboard."""
+    import wardrobe
+    from design import hud_font
+
+    s = w.s
+    assert w.testing and hud_font() == "Golos Text"
+    assert s.track.path == s.home / "Client.txt" and s.home.is_relative_to(Path(tempfile.gettempdir()))
+    before = dict(s.items)
+    w.kit.start()
+    assert w.kit.active and w.kit.clip is None
+    w.kit.add(ring("Gold Circle", 52))
+    w.kit.add(ring("Silver Circle", 37))
+    w.kit.add(BLADE)
+    capture(w.overlay, "collection")
+    w.kit.stop()
+    dialog = wardrobe.KitDialog(w)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.show()
+    capture(dialog, "kit")
+    assert not dialog.apply_btn.isEnabled() and s.items == before
+    dialog.confirm.click()
+    dialog.apply_btn.click()
+    assert dialog.applied == 3 and s.items["Ring2"]["name"] == "Silver Circle"
+    dialog.deleteLater()
+    w.kit.discard()
+    w.undo_gear()
+    assert before == s.items and not s.stale
+    w.overlay.clear()
+    dlg = wardrobe.KitDialog(w)
+    dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dlg.show()
+    capture(dlg, "kit-start")
+    raw = """<PathOfBuilding2><Build level="41"/><Items activeItemSet="1">
+    <Item id="1">
+Rarity: RARE
+Storm Bond
+Gold Ring
+Item Level: 42
+LevelReq: 23
+Implicits: 0
++62 to maximum Life
++16 to Dexterity
+    </Item>
+    <ItemSet id="1"><Slot name="Ring 1" itemId="1"/></ItemSet></Items></PathOfBuilding2>"""
+    dlg.present(wardrobe.preview_code(raw))
+    capture(dlg, "kit-pob")
+    assert dlg.selected["Ring1"]["stats"]["life"] == 62
+    dlg.present(
+        wardrobe.preview_code(
+            json.dumps(
+                {
+                    "character": {
+                        "realm": "pc",
+                        "name": "Demo",
+                        "level": 41,
+                        "equipment": [
+                            {
+                                "realm": "poe2",
+                                "inventoryId": "Ring",
+                                "name": "Azure Band",
+                                "baseType": "Ruby Ring",
+                                "typeLine": "Ruby Ring",
+                                "rarity": "Rare",
+                                "identified": True,
+                                "ilvl": 43,
+                                "explicitMods": ["+35 to maximum Life"],
+                            }
+                        ],
+                    }
+                }
+            )
+        )
+    )
+    capture(dlg, "kit-json")
+    assert dlg.selected["Ring1"]["stats"]["life"] == 35
+    dlg.reject()
+    dlg.deleteLater()
+    with s.track.path.open("ab") as log:
+        for kind, body in (
+            ("DEBUG", 'Generating level 41 area "G3_9" with seed 212'),
+            ("INFO", "[SCENE] Set Source [Apex of Filth]"),
+        ):
+            log.write(f"2026/12/13 09:40:00 101 3ef23181 [{kind} Client 7] {body}\n".encode())
+    w.poll()
+    w.go(0)
+    capture(w, "apex-home")
+    assert s.qkey == "quest3.13"
+    for mode, label in ((0, "route"), (2, "zone")):
+        w.overlay.select(mode)
+        capture(w.overlay, "apex-" + label)
+        assert any("Cauldron Keeper" in q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
+    w.go(4)
+    for key in ("zone", "important", "optional"):
+        w.filter_tasks(key)
+        capture(w, "campaign-" + key)
+    w.filter_tasks("all")
+    w.mark("quest3.13", True)
+    assert s.qkey == "quest3.14" and not s.checks.get("quest3.28")
+    capture(w.overlay, "after-idol")
+    for scale in ("large", "small"):
+        w.setting("hud_scale", scale)
+        for mode in (0, 1, 2, 3, 4):
+            w.overlay.select(mode)
+            capture(w.overlay, f"font-{scale}-{mode}")
+    w.setting("hud_scale", "normal")
+    w.mark("quest3.28", True)
+    w.overlay.select(2)
+    capture(w.overlay, "after-mushrooms")
+    assert not any("Cauldron Keeper" in q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
+    quick_check(w, capture)
+
+
+def quick_check(w, capture):
+    """A fake game answers one F5. Never copy, read a clipboard or send input from rehearsal."""
+    assert w.testing and w.point.backend is None
+
+    class FixtureCopy:
+        def __init__(self):
+            self.requests = 0
+            self.reply: str | None = None
+
+        def request(self):
+            self.requests += 1
+            return (17, 101), 3
+
+        def read_new(self, window, seq):
+            assert window == (17, 101) and seq == 3
+            return self.reply
+
+    live = FixtureCopy()
+    w.setting("alt", False)
+    w.point.backend = live
+    old = (
+        "Item Class: Life Flasks\nRarity: Magic\nPrudent Colossal Life Flask of the Continuous\n"
+        "--------\nRecovers 710 Life over 5 Seconds\nConsumes 10 of 70 Charges on use\n"
+        "Currently has 70 Charges\n--------\nRequires: Level 40\n--------\nItem Level: 43\n"
+        "--------\n25% increased Charges gained\nRegenerate 0.1 Charges per Second"
+    )
+    new = (
+        "Item Class: Life Flasks\nRarity: Magic\nGargantuan Life Flask of Renewal\n"
+        "--------\nRecovers 840 Life over 4 Seconds\nConsumes 10 of 60 Charges on use\n"
+        "Currently has 60 Charges\n--------\nRequires: Level 40\n--------\nItem Level: 43\n"
+        "--------\n25% increased Charges gained"
+    )
+    mana = old.replace("Life", "Mana").replace("710", "271").replace("over 5", "over 2.5")
+    try:
+        w.inspect(mana, True)
+        w.inspect(old, True)
+        w.s.items["Flask1"].update(partial=True, unknown_count=2)
+        w.s.items["Flask1"].pop("flask_bonuses", None)
+        wand = BLADE.replace("Two Hand Swords", "Wands").replace("Oak Edge", "Storm Spire")
+        w.inspect(wand)
+        assert "Storm Spire" in w.overlay.message
+        w.shortcut("inspect")
+        w.point.timer.stop()
+        assert w.point.pending and not w.s.candidate
+        w.point.observe()
+        w.point.pending = (*w.point.pending[:3], 0)
+        w.point.observe()
+        assert not w.s.candidate and "Storm Spire" not in w.overlay.message
+        capture(w.overlay, "no-new-copy")
+        for candidate, slot, tag in ((new, "Flask1", "life"), (mana, "Flask2", "mana")):
+            live.reply = candidate
+            w.shortcut("inspect")
+            w.point.timer.stop()
+            w.point.observe()
+            r = w.s.comparison()
+            assert r and r.get("is_flask") and w.s.slot == slot
+            assert "Storm Spire" not in w.overlay.message
+            if slot == "Flask1":
+                assert "+130" in w.overlay.message and "+68" in w.overlay.message
+            capture(w.overlay, "flask-" + tag)
+            capture(w, "flask-" + tag + "-window")
+        assert live.requests == 3
+    finally:
+        w.point.cancel()
+        w.point.backend = None
+    tier_check(w, capture)
+
+
+TIER_BOOTS = """Item Class: Boots
+Rarity: Rare
+Dusk Road
+Lizardscale Boots
+--------
+Evasion Rating: 143
+--------
+Requires: Level 31
+--------
+Item Level: 38
+--------
++85 to maximum Life
+20% increased Movement Speed
++14% to Lightning Resistance"""
+
+
+def tier_check(w, capture):
+    from tier_view import NOW, TierDialog
+
+    s = w.s
+    assert w.testing
+    w.s.set_priorities(["life", "move_speed"])
+    w.inspect(
+        TIER_BOOTS.replace("Dusk Road", "Ember Trail")
+        .replace("+85", "+71")
+        .replace("20%", "15%")
+        .replace("+14%", "+24%"),
+        True,
+    )
+    w.inspect(TIER_BOOTS)
+    dialog = TierDialog(w, NOW)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.show()
+    if not s.catalog.index:
+        capture(dialog, "offline-catalog")
+        assert dialog.download.isEnabled()
+    else:
+        r = s.comparison()
+        assert r
+        rows = r["affixes"]["rows"]
+        assert [z["tier"] for z in rows] == [4, 4, 7]
+        assert rows[0]["room"] == [14] and rows[0]["next"]["level"] == 46
+        capture(w.overlay, "tiers-hud")
+        capture(w, "tiers-compare")
+        capture(dialog, "tiers")
+        dialog.library_mode(r["affixes"]["base"], rows[0]["mod"], 38)
+        capture(dialog, "mod-library")
+        shelf = dialog.library
+        assert shelf
+        shelf.reset()
+        shelf.search.setText("maximum Life")
+        shelf.filter()
+        assert shelf.showing
+        capture(dialog, "mod-search")
+        dialog.item_mode()
+        dialog.show_card("Boots1")
+        capture(dialog, "tier-saved")
+        assert s.catalog.report(s.items["Boots1"])["source"] == "stored"
+    dialog.reject()
+    dialog.deleteLater()
+
+
+def rehearse(app, cls, planner, out):
+    out.mkdir(exist_ok=True, parents=True)
+    errors = []
+
+    def capture(w, name):
+        for _ in range(4):
+            app.processEvents()
+        assert w.grab().save(str(out / (name + ".png")))
+        for q in w.findChildren(QLabel):
+            if q.isVisible() and not q.wordWrap() and q.width() + 1 < q.sizeHint().width():
+                errors.append([name, q.text()[:28], q.sizeHint().width(), q.width()])
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    with tempfile.TemporaryDirectory() as directory:
+        synthetic = planner is None
+        planner, log = fixture(Path(directory)) if synthetic else (planner, None)
+        s = Session(directory, planner, log)
+        w = cls(s, testing=True)
+        w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        w.overlay.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        w.resize(1150, 865)
+        w.show()
+        for i, tab in enumerate(w.tabs):
+            tab.click()
+            assert w.page == i
+            if i == 1:
+                for _ in range(3):
+                    app.processEvents()
+            capture(w, "page" + str(i))
+        w.pin_panel()
+        for name in ["hud", "gems", "zone", "loot", "map"]:
+            capture(w.overlay, name)
+            w.overlay.cycle()
+        w.go(0)
+        w.resize(925, 635)
+        capture(w, "small")
+        w.resize(1150, 865)
+        if not s.snap["character_confirmed"] and s.snap["name"]:
+            w.confirm()
+        w.inspect(BLADE, True)
+        assert s.items["Weapon1"]["stats"]["pdps"] == 56
+        w.inspect(NEW)
+        comparison = s.comparison()
+        assert comparison and comparison["rows"]
+        capture(w, "compare")
+        capture(w.overlay, "item")
+        w.equip()
+        assert s.items["Weapon1"]["name"] == "Dusk Sever"
+        w.undo_gear()
+        assert s.items["Weapon1"]["name"] == "Oak Edge"
+        if synthetic:
+            ring_check(w, capture)
+            login_check(w, capture)
+            impact_check(w, capture)
+        w.inspect("invalid")
+        assert s.candidate is None
+        if s.skills:
+            w.go(2)
+            key = j.gem_key(s.skills[0])
+            w.mark(key, True)
+            assert s.checks[key]
+        if s.builds:
+            w.change_stage(s.builds[-1]["path"])
+            assert s.stage == s.builds[-1]
+            w.change_stage("")
+            assert s.stage == s.auto
+        w.go(0)
+        w.close()
+        t = Session(directory, planner, log)
+        assert t.items["Weapon1"]["name"] == "Oak Edge"
+        assert t.checks == s.checks
+        result = {
+            "source": "fixture" if synthetic else "local",
+            "stages": len(s.builds),
+            "groups": len(s.groups),
+            "level": s.level,
+            "zone": s.snap["zone"],
+            "total": len(s.known),
+            "match": len(s.hit),
+            "target": len(s.targets),
+            "path": s.path_nodes,
+            "quest": s.qkey,
+            "alerts": errors,
+            "verified": True,
+        }
+        (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+        QApplication.windowIcon().pixmap(256, 256).save(str(out / "Waystone.ico"))
+    return 0

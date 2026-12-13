@@ -1,0 +1,800 @@
+"""Top-level desktop hint panel and explicit Windows hotkeys."""
+
+import ctypes
+import re
+from ctypes import wintypes
+from typing import ClassVar
+
+from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, Qt, QTimer
+from PySide6.QtWidgets import QApplication, QLabel, QScrollArea, QVBoxLayout, QWidget
+
+import journey as j
+import swap
+import tier_view
+from design import COLOR, GOLD, MINT, Atlas, Badge, btn, frame, hud_font, line, row, txt
+
+TRANSPARENCY = (0, 15, 28, 35, 45)
+SCALE = (("Мелкий", "small"), ("Обычный", "normal"), ("Крупный", "large"))
+
+
+class Hotkeys(QAbstractNativeEventFilter):
+    ALT: ClassVar = {
+        4101: ("Q", False, "inspect"),
+        4102: ("E", False, "save"),
+        4103: ("W", False, "toggle"),
+        4104: ("T", False, "cycle"),
+        4105: ("Q", True, "inspect"),
+        4106: ("E", True, "save"),
+    }
+    FN: ClassVar = {
+        4101: ("F5", False, "inspect"),
+        4102: ("F6", False, "save"),
+        4103: ("F9", False, "toggle"),
+        4104: ("F7", False, "cycle"),
+        4105: ("F5", True, "inspect"),
+        4106: ("F6", True, "save"),
+    }
+
+    @property
+    def BINDINGS(self):
+        return self.ALT if self.main.s.data.get("alt") else self.FN
+
+    def __init__(self, main):
+        super().__init__()
+        self.main = main
+        self.bound, self.busy = [], []
+        self.active = False
+        self.api = ctypes.WinDLL("user32", use_last_error=True)
+        self.api.GetForegroundWindow.restype = wintypes.HWND
+        self.api.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+        self.api.RegisterHotKey.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT)
+        self.api.UnregisterHotKey.argtypes = (wintypes.HWND, ctypes.c_int)
+        self.handle = int(main.winId())
+        application = QApplication.instance()
+        if application is None:
+            raise RuntimeError("Нет активного приложения Qt")
+        application.installNativeEventFilter(self)
+
+    def in_game(self):
+        h = self.api.GetForegroundWindow()
+        buf = ctypes.create_unicode_buffer(512)
+        if not h or not self.api.GetWindowTextW(h, buf, len(buf)):
+            return False
+        # A browser tab with a PoE guide can start with the game's name too.
+        return buf.value.strip().casefold() == "path of exile 2"
+
+    def enable(self, enabled):
+        if enabled == self.active:
+            return
+        self.active = enabled
+        self.busy.clear()
+        if not enabled:
+            for n in self.bound:
+                self.api.UnregisterHotKey(self.handle, n)
+            self.bound.clear()
+            return
+        for n, (key, shifted, _) in self.BINDINGS.items():
+            # MOD_NOREPEAT and optional MOD_ALT and MOD_SHIFT.
+            alt = len(key) == 1
+            vk = ord(key) if alt else 111 + int(key[1:])
+            if self.api.RegisterHotKey(self.handle, n, 0x4000 | int(alt) | (4 if shifted else 0), vk):
+                self.bound.append(n)
+            else:
+                self.busy.append(("Alt+" if alt else "") + ("Shift+" if shifted else "") + key)
+
+    def stop(self):
+        self.enable(False)
+        application = QApplication.instance()
+        if application is not None:
+            application.removeNativeEventFilter(self)
+
+    def nativeEventFilter(self, event_type, message):
+        if bytes(event_type) in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == 0x0312 and msg.wParam in self.bound:
+                _, shifted, action = self.BINDINGS[msg.wParam]
+                if self.in_game() or self.main.isActiveWindow() or self.main.global_shortcuts():
+                    # Dispatch in Win32 order. Deferring only some actions would
+                    # reorder F6, F5 and ring selection during a quick sequence.
+                    self.main.shortcut(action, shifted)
+                return True, 0
+        return False, 0
+
+
+class Overlay(QWidget):
+    MODES = ("Маршрут", "Камни", "Зона", "Добыча", "Дерево")
+
+    def __init__(self, main):
+        flags = (
+            Qt.WindowType.Tool
+            | Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.WindowStaysOnTopHint
+            | Qt.WindowType.WindowDoesNotAcceptFocus
+        )
+        super().__init__(None, flags)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setWindowTitle("Waystone · панель")
+        self.main = main
+        self.applied = None
+        self.base_style = """
+            QPushButton#hudMode, QPushButton#hudActive {
+                background:transparent; border:0; border-bottom:2px solid #2d4151;
+                border-radius:0; padding:2px 3px 4px; color:#a6bdcb; font-size:13px;}
+            QPushButton#hudActive {color:#f4cb8a; border-color:#edbc72;}
+            QPushButton#hudMode:hover, QPushButton#hudActive:hover {background:#213344;color:#f6e7d5;}
+            QPushButton#hudCycle, QPushButton#hudClose {
+                background:transparent; border:0; padding:2px 5px; font-size:12px; color:#afc7d6;}
+            QPushButton#hudClose {font-size:18px; color:#cadce3;}
+            QPushButton#hudCycle:hover, QPushButton#hudClose:hover {background:#283e50;}
+            QLabel#hudKey {
+                background:#213649; border:1px solid #3b5266; border-radius:4px;
+                color:#e2ecf3; font-size:12px; font-weight:600; padding:1px 5px;}
+            QPushButton#hudAction {
+                background:#285049; border:1px solid #44786f; border-radius:6px;
+                color:#b4f1e2; font-size:13px; font-weight:600; padding:3px 10px;}
+            QPushButton#hudAction:hover {background:#32655d;}
+            QPushButton#ringChoice {padding:4px 8px; background:#1b2a3a; color:#b2c6d6;
+                border:1px solid #36495d; font-size:13px;}
+            QPushButton#ringChoice:hover {background:#233a4a;}
+            QPushButton#ringChoice:checked {background:#303032; color:#f5cf91; border-color:#a08355;}
+            QScrollArea#hudScroll, QScrollArea#hudScroll>QWidget>QWidget {
+                background:transparent; border:0;}
+        """
+        self.lay = QVBoxLayout(self)
+        self.lay.setContentsMargins(0, 0, 0, 0)
+        self.lay.setSpacing(0)
+        self.offset = None
+        self.anchor = QPoint()
+        self.mode = 0
+        self.message = ""
+        self.kind = ""
+        self.tone = "neutral"
+        self.card = None
+        self.timeout = QTimer(self)
+        self.timeout.setSingleShot(True)
+        self.timeout.timeout.connect(self.clear)
+        self.reset_position()
+        self.refresh()
+
+    def appearance(self):
+        data = self.main.s.data
+        opacity = data.get("hud_transparency", 28)
+        if type(opacity) is not int or opacity not in TRANSPARENCY:
+            opacity = 28
+        scale = data.get("hud_scale", "normal")
+        size = 1 if scale == "large" else -1 if scale == "small" else 0
+        if self.applied == (opacity, size):
+            return
+        self.applied = (opacity, size)
+        self.setFixedWidth((356, 388, 432)[size + 1])
+        # Alpha on the background only. Text, hotkeys and icons stay opaque.
+        alpha = round(255 * (1 - opacity / 100))
+        font = hud_font()
+        self.setStyleSheet(
+            self.base_style
+            + f"""
+            QFrame#hud {{background:rgba(9,18,27,{alpha}); border:1px solid rgba(143,184,186,143); border-radius:12px;}}
+            QLabel, QPushButton {{font-family:"{font}"; font-size:{15 + size * 2}px;}}
+            QLabel#strong {{font-size:{16 + size * 2}px;font-weight:600;}}
+            QLabel#title {{font-size:{18 + size * 2}px;font-weight:600;}}
+            QLabel#caption {{font-size:{14 + size * 2}px;color:#d6e2ec;}}
+            QLabel#small {{font-size:{12 + size}px;color:#c6d8e4;}}
+            QLabel#gold {{font-size:{14 + size}px;color:#ffda9c;}}
+            QLabel#hudKey {{font-size:{12 + size}px;}}
+            QPushButton#hudMode,QPushButton#hudActive {{font-size:{14 + size}px; padding:2px 3px 5px;}}
+            QPushButton#hudMode {{color:#ccdde6;}}
+            QPushButton#hudCycle, QPushButton#hudAction, QPushButton#mini, QPushButton#ringChoice {{
+                font-size:{13 + size}px;}}
+            QPushButton#hudLight {{font-family:"Segoe UI Symbol";font-size:18px;
+                color:#d4e5eb; background:transparent; border:0; padding:2px 4px;}}
+            QPushButton#hudLight:hover {{background:#314657; color:#ffdb96;}}
+        """
+        )
+
+    def change_transparency(self):
+        current = self.applied[0] if self.applied else 28
+        value = TRANSPARENCY[(TRANSPARENCY.index(current) + 1) % len(TRANSPARENCY)]
+        self.main.setting("hud_transparency", value)
+
+    def reset_position(self):
+        rect = self.main.screen().availableGeometry()
+        xy = self.main.s.data.get("pos")
+        self.anchor = rect.topLeft() + QPoint(22, 130)
+        if (
+            isinstance(xy, (list, tuple))
+            and len(xy) == 2
+            and all(type(n) is int and abs(n) < 1_000_000 for n in xy)
+        ):
+            pos = QPoint(*xy)
+            if QApplication.screenAt(pos):
+                self.anchor = pos
+        self.clamp()
+
+    def mousePressEvent(self, ev):
+        if ev.button() == Qt.MouseButton.LeftButton:
+            self.offset = ev.globalPosition().toPoint() - self.pos()
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            ev.accept()
+
+    def mouseMoveEvent(self, ev):
+        if self.offset is not None and ev.buttons() & Qt.MouseButton.LeftButton:
+            self.move(ev.globalPosition().toPoint() - self.offset)
+            ev.accept()
+
+    def mouseReleaseEvent(self, ev):
+        if self.offset is not None and ev.button() == Qt.MouseButton.LeftButton:
+            self.offset = None
+            self.unsetCursor()
+            self.anchor = self.pos()
+            self.clamp(QApplication.screenAt(ev.globalPosition().toPoint()))
+            self.anchor = self.pos()
+            self.main.s.data["pos"] = [self.x(), self.y()]
+            self.main.s.save()
+            ev.accept()
+
+    def clamp(self, screen=None):
+        if self.offset is not None:
+            return
+        # Keep the user's anchor when a taller mode briefly has to shift upwards.
+        rect = (screen or QApplication.screenAt(self.anchor) or self.main.screen()).availableGeometry()
+        self.move(
+            max(rect.left(), min(rect.right() - self.width() + 1, self.anchor.x())),
+            max(rect.top(), min(rect.bottom() - self.height() + 1, self.anchor.y())),
+        )
+
+    def dismiss(self):
+        self.timeout.stop()
+        self.message = ""
+        self.kind = ""
+
+    def clear(self):
+        self.dismiss()
+        self.refresh()
+        self.main.visibility()
+
+    def select(self, index):
+        self.mode = index
+        self.clear()
+
+    def cycle(self):
+        self.select((self.mode + 1) % len(self.MODES))
+
+    def notice(self, msg, tone="neutral", duration=11500, *, kind="info"):
+        self.kind = kind
+        self.message, self.tone = msg, tone
+        self.refresh()
+        self.timeout.start(duration)
+        self.main.visibility()
+
+    def compare(self):
+        """The slot, verdict and numbers always come from the same current comparison."""
+        self.notice("", kind="comparison")
+
+    def _current_comparison(self, s):
+        if self.kind != "comparison":
+            return None
+        result = s.comparison()
+        if result is None or not s.candidate:
+            self.dismiss()
+            return None
+        lines = [result["verdict"], j.SLOTS[s.slot] + "   ·   " + s.candidate["name"]]
+        lines.extend(f"{r[0]} {r[-1]}" for r in result["rows"] if r[-1].startswith(("+", "-", "−")))
+        self.message = "\n".join(lines)
+        self.tone = result["tone"]
+        return result
+
+    def _ring_choices(self, col, s):
+        buttons = []
+        for slot in ("Ring1", "Ring2"):
+            old = s.items.get(slot)
+            label = j.SLOTS[slot]
+            hint = old["name"] if old else "В слоте пока нет отметки"
+            active = slot == s.slot
+            button = btn(
+                ("✓  " if active else "") + label,
+                lambda key=slot: self.main.change_slot(key),
+                "ringChoice",
+                hint,
+            )
+            button.setCheckable(True)
+            button.setChecked(active)
+            button.setAccessibleName(label)
+            buttons.append((button, 1))
+        col.addWidget(row(*buttons, gap=7))
+        current = s.items.get(s.slot)
+        if current:
+            col.addWidget(txt("Надето   ·   " + current["name"], "caption", True))
+
+    def _heading(self, col, s):
+        _, _, toggle, cycle = self.main.hot
+        keys = s.data.get("keys", True)
+        emblem = Badge(38, s.level or "–")
+        emblem.setToolTip("Уровень героя. Перетащи панель за заголовок.")
+        emblem.setCursor(Qt.CursorShape.OpenHandCursor)
+        build = txt(j.short_build(s.stage), "strong")
+        build.ensurePolished()
+        build.setToolTip(build.text())
+        build.setText(
+            build.fontMetrics().elidedText(build.text(), Qt.TextElideMode.ElideRight, self.width() - 240)
+        )
+        build.setCursor(Qt.CursorShape.OpenHandCursor)
+        light = btn(
+            "◐",
+            self.change_transparency,
+            "hudLight",
+            f"Прозрачность фона {self.applied[0] if self.applied else 28}%. Нажми, чтобы изменить.",
+        )
+        light.setAccessibleName("Прозрачность фона")
+        col.addWidget(
+            row(
+                emblem,
+                build,
+                None,
+                btn(f"{cycle}   Режим  ›" if keys else "Режим  ›", self.cycle, "hudCycle", "Следующий режим"),
+                light,
+                btn("×", self.main.close_hud, "hudClose", "Скрыть панель   " + (toggle if keys else "")),
+                gap=5,
+            )
+        )
+        tabs = row(
+            *(
+                btn(
+                    title,
+                    lambda n=i: self.select(n),
+                    "hudActive" if i == self.mode and not self.message else "hudMode",
+                )
+                for i, title in enumerate(self.MODES)
+            ),
+            gap=0,
+        )
+        col.addWidget(tabs)
+
+    def _choose_character(self):
+        self.main.restore_window()
+        self.main.confirm_dialog()
+
+    def _login(self, col, s):
+        col.addWidget(txt(f"Сейчас играешь за {s.snap['name']}?", "title", True))
+        if s.snap["zone"]:
+            col.addWidget(txt(s.snap["zone"], "strong", True, MINT))
+        if s.snap["error"]:
+            col.addWidget(txt(s.snap["error"], "caption", True, GOLD))
+        if s.candidate:
+            col.addWidget(txt("Скопировано   ·   " + s.candidate["name"], "strong", True, GOLD))
+            hint = "Вещь пока не сохранена. Подтверди героя для сравнения."
+        elif self.message and self.tone == "warn":
+            hint = self.message
+        else:
+            hint = "Пока журнал не сообщил имя, выбери героя для подсказок и отметок."
+        col.addWidget(txt(hint, "caption", True))
+        col.addWidget(
+            row(
+                (btn("Это я", self.main.confirm, "hudAction"), 1),
+                (btn("Указать героя", self._choose_character, "mini"), 1),
+            )
+        )
+
+    def _warnings(self, col, s):
+        if self.main.gear_link.pending and not self.message and not self.main.kit.active:
+            col.addWidget(
+                row(
+                    (txt("Комплект в файле изменился", "caption", True, GOLD), 1),
+                    btn("Проверить", self.main.open_kit, "mini"),
+                )
+            )
+        if s.snap["error"]:
+            col.addWidget(txt(s.snap["error"], "caption", True, GOLD))
+        elif not s.snap["character_confirmed"]:
+            name = s.snap["name"]
+            hint = f"Сейчас играешь за {name}?" if name else "Выбери героя до первого повышения уровня."
+            col.addWidget(
+                row(
+                    (txt(hint, "caption", True, GOLD), 1),
+                    btn("Это я", self.main.confirm, "hudAction")
+                    if name
+                    else btn("Выбрать", self.main.restore_window, "mini"),
+                )
+            )
+        busy = self.main.keys.busy if self.main.keys else []
+        if busy:
+            col.addWidget(txt("Клавиши заняты · " + ", ".join(busy), "caption", True, GOLD))
+
+    def _notification(self, col, s, result):
+        title, *notes = self.message.splitlines()
+        if result and s.slot in ("Ring1", "Ring2"):
+            self._ring_choices(col, s)
+        col.addWidget(txt(title, "title", True, COLOR.get(self.tone)))
+        extra = 0
+        if result:
+            item = s.candidate["name"]
+            label = "Находка" if s.slot in ("Ring1", "Ring2") else j.SLOTS[s.slot]
+            flask = s.candidate.get("kind") in {"life_flask", "mana_flask"}
+            if flask:
+                label = "Флакон жизни" if s.candidate["kind"] == "life_flask" else "Флакон маны"
+                label += " " + ("II" if s.slot == "Flask2" else "I")
+            col.addWidget(txt(label + "   ·   " + item, "strong", True))
+            if flask and s.items.get(s.slot):
+                col.addWidget(txt("Надето   ·   " + s.items[s.slot]["name"], "caption", True))
+            effect = result.get("effect", {})
+            urgent = effect.get("risks", [])
+            thresholds = result.get("thresholds", [])
+            dangers = [(k, pct) for k, pct in effect.get("damage_pct", {}).items() if pct > 0]
+            blocked = result.get("equip_error")
+            mismatch = effect.get("set_mismatch")
+            incomplete = result.get("incomplete") and title != "Часть свойств не учтена"
+            if blocked:
+                col.addWidget(txt(result["reasons"][0], "strong", True, COLOR["bad"]))
+            if mismatch:
+                col.addWidget(txt(mismatch, "caption", True, GOLD))
+            if urgent:
+                col.addWidget(txt(urgent[0], "caption", True, COLOR["bad"]))
+            elif thresholds and not dangers:
+                col.addWidget(txt(thresholds[0], "caption", True, GOLD))
+            flags = []
+            if len(urgent) > 1:
+                flags.append(f"Ещё рисков — {len(urgent) - 1}")
+            if incomplete:
+                flags.append("Часть свойств не учтена")
+            if flags:
+                col.addWidget(txt("   ·   ".join(flags), "caption", True, GOLD))
+            if dangers:
+                key, pct = max(dangers, key=lambda p: p[1])
+                col.addWidget(
+                    txt(
+                        f"Входящий урон {swap.RESIST_LABEL[key]} {swap.number(pct)}%",
+                        "strong",
+                        True,
+                        COLOR["bad"],
+                    )
+                )
+            deltas = [r for r in result["rows"] if r[-1].startswith(("+", "-", "−"))]
+            if blocked or (
+                self.tone == "bad" and not title.startswith("Лучше оставить") and not urgent and not flask
+            ):
+                deltas = []
+            limit = 2 if urgent or dangers else 3 if thresholds else 4
+            shown = deltas[:limit]
+            if len(deltas) > limit and len({d[-1][0] for d in shown}) == 1:
+                shown[-1] = next((r for r in deltas[limit:] if r[-1][0] != shown[0][-1][0]), shown[-1])
+            extra = len(deltas) - len(shown)
+            if shown:
+                block, lines = frame(gap=1)
+                values = []
+                for label, before, after, change in shown:
+                    color = MINT if change.startswith("+") else COLOR["bad"]
+                    if label.startswith("Длительность"):
+                        color = GOLD
+                    amount = txt(change, "gold", color=color)
+                    amount.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+                    values.append(amount)
+                    lines.addWidget(
+                        row(
+                            (txt(label, "caption", True), 1),
+                            txt(before + " → " + after, "caption"),
+                            amount,
+                            gap=8,
+                        )
+                    )
+                # The row is measured before Qt reparents it into the HUD. Use
+                # the actual bundled typeface and selected size for the numbers.
+                from PySide6.QtGui import QFont, QFontMetrics
+
+                number_font = QFont(hud_font())
+                number_font.setPixelSize(14 + (self.applied[1] if self.applied else 0))
+                number_font.setWeight(QFont.Weight.DemiBold)
+                metrics = QFontMetrics(number_font)
+                change_width = max(metrics.horizontalAdvance(amount.text()) for amount in values) + 5
+                for amount in values:
+                    amount.setFixedWidth(change_width)
+                col.addWidget(block)
+            if result.get("conditional") and not result.get("incomplete") and not blocked:
+                derived = result["conditional"][0]
+                col.addWidget(
+                    txt(
+                        f"{derived['label']}   {swap.number(derived['delta'])} до множителей",
+                        "caption",
+                        True,
+                        GOLD,
+                    )
+                )
+            notes = [n for n in result["reasons"] if not shown or not n.startswith(("Получишь ", "Потери "))][
+                :2
+            ]
+            if blocked or mismatch or urgent or dangers or (thresholds and not result.get("incomplete")):
+                notes = []
+            elif result.get("lead") and shown:
+                if (
+                    result.get("incomplete")
+                    or result.get("reserve")
+                    or title.startswith(("Проверь", "Сравни особые"))
+                ):
+                    notes = (
+                        ["Изменился запас сверх предела. Проверь подробности."]
+                        if result.get("reserve") and not result.get("incomplete")
+                        else [result["lead"]]
+                    )
+                else:
+                    notes = []
+            if result.get("is_flask"):
+                notes = [result["lead"]]
+            elif s.stale and not urgent and not dangers and not blocked:
+                notes = ["Показатели устарели. Учтены только свойства вещей."]
+            if result.get("personal", {}).get("direction") and not notes:
+                notes = [result["personal"]["status"].split(" Для этого слота")[0]]
+        for note in notes:
+            col.addWidget(txt(note, "caption" if result else "", True))
+        if result:
+            label = "Сравнение" + (f" · ещё {extra}" if extra else "")
+            actions = [btn(label, lambda: self.main.restore_window(3), "hudAction"), None]
+            if result.get("affixes"):
+                h = result.get("highlight")
+                action = tier_view.hud_label(h)
+                b = btn(
+                    action,
+                    lambda: self.main.open_tiers(tier_view.NOW),
+                    "mini",
+                    tier_view.piece_label(h) if h else "Показать диапазоны и тиры",
+                )
+                b.setAccessibleName("Свойства находки")
+                actions.append(b)
+            if not result.get("equip_error"):
+                actions.append(
+                    btn("Уже надето", self.main.equip, "mini", "Запомнить в слоте «" + j.SLOTS[s.slot] + "»")
+                )
+            col.addWidget(row(*actions, gap=6))
+        elif self.kind == "saved" and s.undo:
+            col.addWidget(
+                row(
+                    btn("Отменить", self.main.undo_gear, "mini"),
+                    None,
+                    btn("К подсказке", self.clear, "hudAction"),
+                )
+            )
+
+    def _tree(self, col, s, show_map):
+        path = s.path_nodes
+        if len(path) < 2:
+            col.addWidget(txt(self.main.no_path(), "caption", True))
+            return
+        name, stat = j.title(path[1]), j.describe(path[1])
+        node = txt("Взять " + name, "strong", True, GOLD)
+        details = txt(stat, "caption", True)
+        node.ensurePolished()
+        details.ensurePolished()
+        if (
+            node.fontMetrics().horizontalAdvance(node.text()) + details.fontMetrics().horizontalAdvance(stat)
+            < 307
+        ):
+            node.setMinimumWidth(node.fontMetrics().horizontalAdvance(node.text()) + 4)
+            col.addWidget(row(node, details, gap=8))
+        else:
+            col.addWidget(node)
+            if stat:
+                col.addWidget(details)
+        count = len(path) - 1
+        cost = (
+            "очко"
+            if count % 10 == 1 and count % 100 != 11
+            else ("очка" if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14) else "очков")
+        )
+        source = j.title(path[0])
+        col.addWidget(txt(f"{source}  →  {j.title(path[-1])}   ·   {count} {cost}", "caption", True))
+        if show_map:
+            atlas = Atlas(s)
+            atlas.setFixedHeight(155)
+            atlas.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            col.addWidget(atlas)
+
+    def _zone(self, col, s, actions):
+        zone = s.snap["zone"]
+        place = txt(zone or "Жду входа в зону", "title" if actions else "strong", True, MINT)
+        area = s.snap.get("area_level")
+        if area and zone:
+            col.addWidget(row((place, 1), txt(f"Ур. зоны {area}", "small"), gap=5))
+        else:
+            col.addWidget(place)
+        if s.quest:
+            if not j.matches(s.quest, zone):
+                col.addWidget(txt("Дальше  →  " + s.quest[0], "gold", True))
+            col.addWidget(txt(s.quest[1], "", True))
+            if s.quest[2]:
+                col.addWidget(txt(s.quest[2], "caption", True, GOLD))
+            if actions:
+                key = s.qkey
+                col.addWidget(
+                    row(
+                        btn("Отметить шаг", lambda: self.main.mark(key, True), "hudAction"),
+                        None,
+                        btn("Кампания", lambda: self.main.restore_window(4), "mini"),
+                    )
+                )
+        nearby = j.zone_sidequests(s.snap, s.checks, s.profile, s.qkey)
+        if nearby:
+            for side in nearby if actions else nearby[:1]:
+                col.addWidget(line())
+                label = "Важная награда" if side["important"] else "По желанию"
+                if len(nearby) > 1 and not actions:
+                    label += f"   ·   ещё {len(nearby) - 1}"
+                if actions:
+                    col.addWidget(
+                        row(
+                            txt(label, "gold"),
+                            None,
+                            btn("К заданию", lambda k=side["key"]: self.main.sidequest(k), "mini"),
+                        )
+                    )
+                else:
+                    col.addWidget(txt(label, "gold"))
+                col.addWidget(txt(side["action"], "caption", True, "#edf4f6"))
+                if side["reward"]:
+                    col.addWidget(txt(side["reward"], "caption", True, MINT))
+        elif not actions or not s.quest:
+            col.addWidget(line())
+            col.addWidget(txt(s.tip, "caption", True))
+
+    def _list(self, col, s):
+        if self.mode == 3:
+            col.addWidget(
+                row(
+                    btn("Мой комплект", self.main.open_kit, "hudAction"),
+                    None,
+                    txt(f"Сохранено   ·   {len(s.items)}", "caption"),
+                )
+            )
+            groups = j.loot(s)
+        else:
+            skills = [x for x in s.skills if x["active"]][:3]
+            groups = [
+                (
+                    ("✓  " if s.checks.get(j.gem_key(skill)) else "") + skill["name"],
+                    "  ·  ".join(skill.get("active_supports", skill["supports"]))
+                    or skill["note"]
+                    or "Без поддержек на этом уровне",
+                )
+                for skill in skills
+            ]
+        if not groups:
+            col.addWidget(
+                txt(
+                    "На этом этапе нет активных умений."
+                    if s.skills
+                    else "Добавь гайд во вкладке «Настройки».",
+                    "",
+                    True,
+                )
+            )
+        for label, value in groups:
+            label = label or "Предмет"
+            group, lines = frame(gap=2)
+            lines.addWidget(txt(label, "strong", True, MINT if label.startswith("✓") else GOLD))
+            lines.addWidget(txt(value, "caption", True, "#cfdee7"))
+            col.addWidget(group)
+
+    def refresh(self):
+        self.appearance()
+        if self.card is not None:
+            self.lay.removeWidget(self.card)
+            self.card.hide()
+            self.card.deleteLater()
+        s = self.main.s
+        result = self._current_comparison(s)
+        self.card, col = frame("hud", (12, 6, 12, 8), 6)
+        self.lay.addWidget(self.card)
+        if s.awaiting_hero:
+            col.addWidget(
+                row(
+                    Badge(30),
+                    txt("НОВЫЙ ВХОД", "eyebrow"),
+                    None,
+                    btn("×", self.main.close_hud, "hudClose", "Скрыть панель"),
+                )
+            )
+            col.addWidget(line())
+        else:
+            self._heading(col, s)
+        body, content = frame(gap=6)
+        if not s.awaiting_hero:
+            self._warnings(content, s)
+        if s.awaiting_hero:
+            self._login(content, s)
+        elif self.main.kit.active:
+            self.main.kit.show(content)
+        elif self.message:
+            self._notification(content, s, result)
+        elif self.mode in (1, 3):
+            self._list(content, s)
+        else:
+            if self.mode in (0, 4):
+                self._tree(content, s, self.mode == 4)
+            if self.mode in (0, 2):
+                if self.mode == 0:
+                    content.addWidget(line())
+                self._zone(content, s, self.mode == 2)
+
+        # Scroll only unusually long builds or warnings. Controls stay in view.
+        scroll = QScrollArea()
+        scroll.setObjectName("hudScroll")
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # Allow exceptionally long uninterrupted item or character names to wrap.
+        for label in body.findChildren(QLabel):
+            if label.wordWrap():
+                label.setText(re.sub(r"([^\s\u200b]{15})(?=[^\s\u200b]{6})", r"\1" + "\u200b", label.text()))
+        scroll.setWidget(body)
+        col.addWidget(scroll)
+        col.addWidget(line())
+        inspect, save, _, _ = self.main.hot
+        if s.awaiting_hero:
+            col.addWidget(txt("При повышении уровня герой определится сам.", "small", True))
+        elif self.main.kit.active:
+            col.addWidget(row(txt("Ctrl+C", "hudKey"), txt("Добавить вещь в список", "small"), None))
+        elif not s.data.get("keys", True):
+            col.addWidget(txt("Горячие клавиши выключены в настройках", "small", True))
+        elif self.main.quick_f5:
+            second = (result and s.slot == "Ring2") or (
+                self.kind == "saved" and s.undo and s.undo[0] == "Ring2"
+            )
+            hints = [txt("F5", "hudKey"), txt("Сравнить в игре", "small"), None]
+            if not (result and result.get("equip_error")):
+                hints.extend(
+                    [
+                        txt("Ctrl+C", "hudKey"),
+                        txt("→", "caption"),
+                        txt("Shift+F6" if second else "F6", "hudKey"),
+                        txt("Надето II" if second else "Надето", "small"),
+                    ]
+                )
+            col.addWidget(row(*hints, gap=5))
+        elif result and result.get("equip_error"):
+            key = "Shift+" + inspect if s.slot == "Ring2" else inspect
+            col.addWidget(
+                row(
+                    txt("Ctrl+C", "hudKey"),
+                    txt("→", "caption"),
+                    txt(key, "hudKey"),
+                    txt("Сравнить другую вещь", "small"),
+                    None,
+                    gap=5,
+                )
+            )
+        elif (result and s.slot == "Ring2") or (self.kind == "saved" and s.undo and s.undo[0] == "Ring2"):
+            col.addWidget(
+                row(
+                    txt("Shift+" + inspect, "hudKey"),
+                    txt("Сравнить II", "small"),
+                    None,
+                    txt("Shift+" + save, "hudKey"),
+                    txt("Надето II", "small"),
+                    gap=4,
+                )
+            )
+        else:
+            col.addWidget(
+                row(
+                    txt("Ctrl+C", "hudKey"),
+                    txt("→", "caption"),
+                    txt(inspect, "hudKey"),
+                    txt("Сравнить", "small"),
+                    None,
+                    txt(save, "hudKey"),
+                    txt("Запомнить", "small"),
+                    gap=5,
+                )
+            )
+        self.card.show()
+        self.card.ensurePolished()
+        self.lay.activate()
+        height = (QApplication.screenAt(self.anchor) or self.main.screen()).availableGeometry().height()
+        limit = max(190, min(304, int(height * 0.40) - 104))
+        width = self.width() - 26
+        needed = (
+            content.totalHeightForWidth(width) if content.hasHeightForWidth() else content.sizeHint().height()
+        )
+        if needed > limit:
+            width -= scroll.verticalScrollBar().sizeHint().width() + 3
+            if content.hasHeightForWidth():
+                needed = content.totalHeightForWidth(width)
+        body.setFixedSize(width, needed)
+        scroll.setFixedHeight(min(limit, needed))
+        self.setFixedHeight(self.card.sizeHint().height())
+        self.clamp()

@@ -1,0 +1,878 @@
+"""Waystone pages. All imported strings go into plain-text widgets."""
+
+import re
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QSizePolicy
+
+import journey as j
+from artwork import Landscape, with_icon
+from design import (
+    GOLD,
+    MINT,
+    MUTED,
+    TEXT,
+    Atlas,
+    btn,
+    check,
+    combo,
+    frame,
+    line,
+    row,
+    txt,
+)
+from gearpage import equipment as build_equipment
+from overlay import SCALE, TRANSPARENCY
+
+if TYPE_CHECKING:
+    from waystone import Window
+
+TABS = ["Сейчас", "Дерево", "Камни", "Вещи", "Кампания", "Настройки", "Мои гайды"]
+
+
+def section(head, *actions):
+    return row(txt(head, "heading"), None, *actions)
+
+
+def columns(*values):
+    w = row(*values, gap=16)
+    for value in values:
+        inner = value[0] if isinstance(value, tuple) else value
+        inner.setMinimumWidth(0)
+        inner.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+    return w
+
+
+def panel(label, action=None, role="panel", pad: int | tuple[int, int, int, int] = 18, gap=9):
+    f, col = frame(role, pad, gap)
+    if label:
+        col.addWidget(row(txt(label, "eyebrow"), None, action) if action else txt(label, "eyebrow"))
+    return f, col
+
+
+def pack_title(key, builds, i):
+    b = builds[0]
+    name = j.short_build(b)
+    return f"{name}  ·  {b['author'] or 'без автора'}  ·  {len(builds)} эт." + (
+        f"  ·  импорт {i}"
+        if not key.startswith(("https://", "http://")) and re.match("[a-f0-9]{32}/", key)
+        else ""
+    )
+
+
+def wrap_name(v, length=30):
+    return v if len(v) <= length else v[: length - 1] + "…"
+
+
+def supports(skill):
+    parts = []
+    for piece in skill["support_details"]:
+        tail = ""
+        if piece["has_interval"] and not piece["active"]:
+            tail = f" ({piece['start']}–{piece['end']})"
+        parts.append(piece["name"] + tail)
+    return "   ·   ".join(parts)
+
+
+def badge_link(text, fn, mark):
+    return with_icon(btn(text, fn, "ghost"), mark, MINT, 17)
+
+
+def dashboard(self: "Window", lay):
+    s = self.s
+    lay.addWidget(Landscape(s))
+    if not s.stage:
+        box, body = panel("НАЧАЛО РАБОТЫ", gap=13)
+        body.addWidget(
+            txt("Выбери гайд для своего героя" if s.groups else "Начни со своего гайда", "heading", True)
+        )
+        body.addWidget(
+            txt(
+                f"Найдено гайдов — {len(s.groups)}. Открой библиотеку и выбери сборку. Выбор сохранится для этого героя."
+                if s.groups
+                else "Перетащи сюда .build или ZIP с этапами. Для статьи или видео можно записать подсказки по уровням.",
+                "body",
+                True,
+            )
+        )
+        body.addWidget(
+            row(
+                btn("Мои гайды", lambda: self.go(6), "primary")
+                if s.groups
+                else btn("Добавить .build или ZIP", self.import_files, "primary"),
+                btn("Из текста", self.create_notes),
+                btn("Как загрузить", lambda: self.go(6), "ghost")
+                if not s.groups
+                else btn("Добавить .build или ZIP", self.import_files),
+                None,
+            )
+        )
+        body.addWidget(line())
+        status = (
+            "Укажи Client.txt из папки logs установленной игры."
+            if s.snap["error"]
+            else "Журнал подключён. Выбери гайд, чтобы сравнить цели с прогрессом."
+        )
+        body.addWidget(
+            row(
+                (txt(status, "caption", True), 1),
+                btn("Указать героя", self.confirm_dialog, "mini")
+                if not s.snap["name"]
+                else btn("Настройки", lambda: self.go(5), "mini"),
+            )
+        )
+        lay.addWidget(box)
+        return
+    path = s.path_nodes
+    is_notes = not s.stage.get("passives") and bool(s.description)
+    left, a = panel(
+        "ПОДСКАЗКА ЭТАПА" if is_notes else "СЛЕДУЮЩЕЕ ОЧКО",
+        badge_link("Мои гайды", lambda: self.go(6), "book")
+        if is_notes
+        else badge_link("Дерево", lambda: self.go(1), "tree"),
+        gap=8,
+    )
+    if path:
+        a.addWidget(txt(j.title(path[1]), "heading", True))
+        a.addWidget(txt(j.describe(path[1]) or "Сверь свойство в дереве", "strong", True, MINT))
+        atlas = Atlas(s)
+        if not s.awaiting_hero:
+            atlas.picked.connect(self.goal)
+        atlas.setFixedHeight(171)
+        a.addWidget(atlas)
+        a.addWidget(
+            row((txt(j.title(path[-1]), "title", True), 1), txt(f"{len(path) - 1} очк. до цели", "gold"))
+        )
+        a.addWidget(
+            txt(
+                f"Взято по гайду   {len(s.hit)} / {len(s.targets)}     ·     Вне этапа   {len(s.known) - len(s.hit)}",
+                "caption",
+                True,
+            )
+        )
+    elif is_notes:
+        a.addWidget(txt(j.readable_stage(s.stage), "heading", True))
+        a.addWidget(txt(s.description[:490] + ("…" if len(s.description) > 490 else ""), "body", True))
+        a.addStretch()
+        a.addWidget(btn("Открыть весь текст", lambda: self.go(2), "go"))
+    elif not j.NODES and s.targets:
+        a.addWidget(txt("Подключи карту пассивок", "display", True))
+        a.addWidget(
+            txt(
+                "Для расчёта пути нужен справочник GGG. Загрузи его один раз во вкладке «Дерево». Камни и сравнение вещей уже доступны.",
+                "body",
+                True,
+            )
+        )
+        a.addWidget(btn("Подключить дерево", lambda: self.go(1), "primary"))
+        a.addStretch()
+    else:
+        a.addWidget(txt("Сверь дерево в игре", "display", True))
+        a.addWidget(txt(self.no_path(), "body", True))
+        a.addStretch()
+    right, side = frame(gap=14)
+    here = s.snap["zone"] or s.snap["area_id"] or "Неизвестная зона"
+    zone_label = (f"АКТ {s.act}" if s.act else "МАРШРУТ") + (
+        f"   /   ЗОНА УР. {s.snap['area_level']}" if s.snap["area_level"] else ""
+    )
+    place, q = panel(zone_label, badge_link("Кампания", lambda: self.go(4), "map"), gap=7)
+    q.addWidget(txt(here, "section", True))
+    if s.quest:
+        target = ("" if j.matches(s.quest, here) else s.quest[0] + "   ·   ") + s.quest[1]
+        q.addWidget(txt(target, "body", True))
+        q.addStretch()
+        q.addWidget(
+            row(
+                (
+                    txt(
+                        s.quest[2] or "Отметь после выполнения",
+                        "caption",
+                        True,
+                        MINT if s.quest[2] else MUTED,
+                    ),
+                    1,
+                ),
+                self.player_control(btn("Отметить шаг", lambda: self.mark(s.qkey, True), "go")),
+            )
+        )
+        pending = j.zone_sidequests(s.snap, s.checks, s.profile, s.qkey)
+        if pending:
+            sidequest = pending[0]
+            q.addWidget(line())
+            q.addWidget(
+                row(
+                    (txt("Важная награда" if sidequest["important"] else "По желанию", "gold"), 1),
+                    btn("Подробнее", lambda: self.sidequest(sidequest["key"]), "ghost"),
+                )
+            )
+            q.addWidget(txt(sidequest["action"], "", True))
+            if sidequest["reward"]:
+                q.addWidget(txt(sidequest["reward"], "caption", True, MINT))
+    else:
+        q.addWidget(txt("Нет шага для текущей зоны. Открой маршрут и выбери акт.", "body", True))
+        q.addStretch()
+    skills, k = panel(
+        "СВЯЗКА УМЕНИЙ" if s.skills else "ВАЖНЫЕ СВОЙСТВА",
+        badge_link("Камни", lambda: self.go(2), "gem")
+        if s.skills
+        else badge_link("Вещи", lambda: self.go(3), "gear"),
+        gap=7,
+    )
+    choice = next((x for x in s.skills if x["active"] and not s.checks.get(j.gem_key(x))), None)
+    if choice:
+        k.addWidget(txt(choice["name"], "section", True))
+        if active := choice.get("active_supports", choice["supports"]):
+            k.addWidget(txt("   ·   ".join(active), "caption", True, GOLD))
+    if not s.skills and s.profile == "generic":
+        k.addWidget(txt("Выбери, какие свойства искать на вещах для этого гайда.", "body", True))
+        k.addWidget(self.player_control(btn("Приоритеты вещей", self.edit_priorities, "go")))
+    else:
+        k.addWidget(txt(s.tip, "body", True))
+    if s.next_level:
+        k.addWidget(txt(f"Следующее изменение по файлу   ·   ур. {s.next_level}", "caption", True, MINT))
+    k.addStretch()
+    side.addWidget(place)
+    side.addWidget(skills)
+    lay.addWidget(columns((left, 11), (right, 10)))
+    inv, v = panel("", pad=(17, 14, 17, 14), gap=10)
+    v.addWidget(
+        row(
+            (txt("Сравнить находку" if s.items else "С чего начать сравнение", "title", True), 1),
+            badge_link(f"Вещи  ·  {len(s.items)}", lambda: self.go(3), "gear"),
+        )
+    )
+    if s.data.get("keys", True):
+
+        def step(hot, description):
+            if self.quick_f5 and hot == "F5":
+                return row(txt("F5", "keycap"), (txt("Сравнить под курсором в игре", "", True), 1), gap=8)
+            return row(
+                txt("Ctrl+C", "keycap"),
+                txt("→", "caption"),
+                txt(hot, "keycap"),
+                (txt(description, "", True), 1),
+                gap=8,
+            )
+
+        v.addWidget(
+            columns(
+                (
+                    step(self.hot[1], "Запомнить одну вещь")
+                    if s.items
+                    else row(
+                        self.player_control(btn("Мой комплект", self.open_kit, "go")),
+                        (txt("Все вещи без F6", "caption", True), 1),
+                    ),
+                    1,
+                ),
+                (step(self.hot[0], "Сравнить находку"), 1),
+            )
+        )
+    else:
+        v.addWidget(
+            txt("Открой «Вещи» и вставь скопированный предмет. Горячие клавиши выключены.", "caption", True)
+        )
+    lay.addWidget(inv)
+    if preview := j.upcoming(s):
+        following = next((a for a in s.builds if not a["manual"] and a["start"] > s.level), None)
+        lay.addWidget(
+            row(
+                (txt(preview, "caption", True), 1),
+                btn("Посмотреть этап", lambda: self.preview_stage(following), "ghost"),
+            )
+        )
+
+
+def no_path(self: "Window"):
+    s = self.s
+    return (
+        "Выбери гайд во вкладке «Мои гайды»."
+        if not s.stage
+        else "В файле нет узлов для этого уровня. Проверь заметки и этап гайда."
+        if not s.targets
+        else "Подключи справочник GGG во вкладке «Дерево»."
+        if not j.NODES
+        else "Не вижу взятых узлов в журнале. Открой в игре P → Build Planner и возьми первый узел по подсветке."
+        if not s.known
+        else "Все узлы файла найдены в журнале. Проверь следующий этап."
+        if len(s.hit) == len(s.targets)
+        else "От известных узлов нет прямого маршрута по этому этапу. Проверь класс, пропуски в журнале и очки восхождения."
+    )
+
+
+def tree(self: "Window", lay):
+    s = self.s
+    if not j.NODES:
+        lay.addWidget(section("Дерево пассивок"))
+        box, body = panel("СПРАВОЧНИК GGG", role="hero", gap=12)
+        body.addWidget(txt("Один раз загрузи карту", "display", True))
+        body.addWidget(
+            txt(
+                "Карта нужна для названий узлов и маршрута. Кнопка получит общедоступный файл с GitHub Grinding Gear Games. Профиль и журнал игры не отправляются.",
+                "body",
+                True,
+            )
+        )
+        body.addWidget(
+            txt(
+                "Можно также выбрать файл data.json из этой же выгрузки. Программа проверит содержимое и сохранит его на этом компьютере.",
+                "caption",
+                True,
+            )
+        )
+        fetch = btn("Получить с GitHub", self.download_tree, "primary")
+        local = btn("Выбрать data.json", self.pick_tree)
+        for action in (fetch, local):
+            action.setEnabled(not self.loading_tree)
+        body.addWidget(row(fetch, local, btn("Источник  ↗", self.tree_source_link, "ghost"), None))
+        if self.tree_message:
+            body.addWidget(txt(self.tree_message, "strong", True, GOLD))
+        lay.addWidget(box)
+        if s.targets:
+            lay.addWidget(
+                txt(
+                    f"Из журнала совпало {len(s.hit)} из {len(s.targets)} идентификаторов этапа.",
+                    "caption",
+                    True,
+                )
+            )
+        return
+    if self.tree_message:
+        lay.addWidget(txt(self.tree_message, "caption", True, MINT))
+    path = s.path_nodes
+    atlas = Atlas(s, True)
+    if not s.awaiting_hero:
+        atlas.picked.connect(self.goal)
+    lay.addWidget(
+        section(
+            "Дерево пассивок",
+            btn("Вся ветка", lambda: atlas.fit(True)),
+            btn("К цели", lambda: atlas.fit(False)),
+        )
+    )
+    left, col = panel("", pad=12)
+    col.addWidget(atlas, 1)
+    col.addWidget(
+        row(
+            txt("●  Взято", "caption", color=MINT),
+            txt("◉  Путь", "caption", color=GOLD),
+            txt("○  В гайде", "caption"),
+            txt("●  Вне этапа", "caption", color="#c3ace2"),
+            None,
+        )
+    )
+    col.addWidget(
+        txt(
+            "Колесо меняет масштаб. Перетаскивай карту мышью. Чтобы выбрать цель, нажми на узел гайда или его название.",
+            "caption",
+            True,
+        )
+    )
+    right, r = panel("БЛИЖАЙШАЯ ЦЕЛЬ")
+    if path:
+        vals = [("Авто · ближайшая ветка", "")]
+        vals.extend(
+            (f"{j.title(p[-1])}   ·   {len(p) - 1} очк.", p[-1])
+            for p in s.routes
+            if j.NODES[p[-1]]["big"] or p[-1] == s.player.get("goal")
+        )
+        goal_combo = combo(vals, s.player.get("goal", ""), self.goal, 245)
+        goal_combo.setMinimumWidth(0)
+        goal_combo.setMaximumWidth(420)
+        goal_combo.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        r.addWidget(self.player_control(goal_combo))
+        r.addWidget(txt(j.title(path[-1]), "heading", True))
+        r.addWidget(txt(j.describe(path[-1]), "", True, GOLD))
+        r.addWidget(line())
+        r.addWidget(txt(f"От узла {j.title(path[0])}   ·   {path[0]}", "caption", True))
+        for i, k in enumerate(path[1:7], 1):
+            r.addWidget(txt(f"{i}   {j.title(k)}", "strong", True, MINT if i == 1 else TEXT))
+            if i == 1:
+                r.addWidget(txt(f"{j.describe(k)}   ·   {k}", "caption", True))
+        if len(path) > 7:
+            r.addWidget(txt(f"Дальше ещё {len(path) - 7} очк.", "caption"))
+    else:
+        atlas.fit(True)
+        r.addWidget(txt(self.no_path(), "body", True))
+    r.addStretch()
+    r.addWidget(line())
+    r.addWidget(
+        txt(
+            "Путь предлагает Waystone. Порядок автора, свободные очки и набор оружия в журнале не указаны. Сверь с P → Build Planner.",
+            "caption",
+            True,
+        )
+    )
+    lay.addWidget(columns((left, 16), (right, 10)))
+    extra = [k for k in s.known if k not in s.targets]
+    unknown = [k for k in s.targets if k not in j.NODES]
+    lay.addWidget(
+        txt(
+            f"В журнале {len(s.known)} узлов   ·   В этапе {len(s.targets)}   ·   Совпало {len(s.hit)}   ·   Вне этапа {len(extra)}",
+            "strong",
+            True,
+        )
+    )
+    if extra:
+        later = {
+            k
+            for build in s.builds
+            if not build["manual"] and build["start"] > s.level
+            for k in stage_passives(build)
+        }
+        lay.addWidget(
+            txt(
+                "Вне этапа   ·   "
+                + ", ".join(s.known[k] + (" (есть дальше)" if k in later else "") for k in extra)
+                + ". Перед сбросом проверь в игре.",
+                "",
+                True,
+                GOLD,
+            )
+        )
+    if unknown:
+        lay.addWidget(txt("Нет в справочнике GGG 1.0   ·   " + ", ".join(unknown), "caption", True))
+    lay.addWidget(
+        row(
+            txt("Узлы этапа", "display"),
+            None,
+            combo(
+                [("Все узлы", 0), ("Только взятые", 1), ("Пока не видны", 2), ("Восхождение", 3)],
+                self.treefilter,
+                self.filter_nodes,
+            ),
+        )
+    )
+    for key in s.targets:
+        taken = key in s.known
+        if (
+            (self.treefilter == 1 and not taken)
+            or (self.treefilter == 2 and taken)
+            or (self.treefilter == 3 and not j.NODES.get(key, {}).get("special"))
+        ):
+            continue
+        name = j.title(key)
+        actions = (
+            [self.player_control(btn("Цель", lambda t=key: self.goal(t), "mini"))]
+            if any(p[-1] == key for p in s.routes)
+            else []
+        )
+        lay.addWidget(
+            row(
+                txt("●" if taken else "○", "strong", color=MINT if taken else MUTED),
+                (txt(name, "strong", True), 4),
+                (txt(j.describe(key) or key, "caption", True), 7),
+                *actions,
+            )
+        )
+        for piece in s.passive_details:
+            if piece["id"] == key and piece["active"] and piece["note"]:
+                lay.addWidget(txt(piece["note"], "caption", True, GOLD))
+        lay.addWidget(line())
+
+
+def stage_passives(build):
+    return (x if isinstance(x, str) else x["id"] for x in build.get("passives", []))
+
+
+def skills_page(self: "Window", lay):
+    s = self.s
+    count = sum(1 for skill in s.skills if s.checks.get(j.gem_key(skill)))
+    lay.addWidget(
+        section(
+            "Камни и ротация" if s.skills else "Заметки этапа",
+            txt(
+                f"Связки проверены   {count} / {len(s.skills)}" if s.skills else j.readable_stage(s.stage),
+                "gold",
+            ),
+        )
+    )
+    if s.description:
+        notes, body = panel("ОПИСАНИЕ ИЗ ГАЙДА")
+        body.addWidget(txt(s.description, "body", True))
+        lay.addWidget(notes)
+    if not s.skills and s.description:
+        return
+    box, r = panel("ПОСЛЕДОВАТЕЛЬНОСТЬ И УСЛОВИЯ", role="hero", pad=16, gap=7)
+    for x in s.tips or [s.tip]:
+        r.addWidget(txt(x, "", True))
+    lay.addWidget(box)
+    lay.addWidget(
+        txt(
+            "Отметь связку после проверки в игре. Если поддержки на новом этапе изменятся, отметка для этой связки будет отдельной. Уровни указаны по файлу.",
+            "caption",
+            True,
+        )
+    )
+    for skill in s.skills:
+        key = j.gem_key(skill)
+        card, c = panel("", pad=(16, 12, 16, 12), gap=5)
+        name = skill["name"]
+        when = f"с ур. {skill['start']}" if skill["has_interval"] else "без порога в файле"
+        if skill["end"] < 100:
+            when = f"ур. {skill['start']}–{skill['end']}"
+        label = check("", s.checks.get(key), lambda flag, k=key: self.mark(k, flag))
+        self.player_control(label)
+        label.setAccessibleName(name)
+        c.addWidget(
+            row(
+                label,
+                (txt(name, "title", True, MINT if s.checks.get(key) else TEXT), 1),
+                txt(when, "caption", color=MUTED if skill["active"] else GOLD),
+            )
+        )
+        if skill["supports"]:
+            c.addWidget(txt("      " + supports(skill), "", True, GOLD))
+        if skill["note"]:
+            c.addWidget(txt("      " + skill["note"], "caption", True))
+        for support in skill["support_details"]:
+            if support["active"] and support["note"]:
+                c.addWidget(txt(support["name"] + "   ·   " + support["note"], "caption", True, MINT))
+        lay.addWidget(card)
+
+
+def _campaign_focus(self: "Window", rows):
+    s = self.s
+    current = s.quest
+    key = s.qkey
+    following, detours = j.campaign_preview(rows, key, s.checks)
+    label = {"route": "ТЕКУЩИЙ ШАГ", "bonus": "ДОПОЛНИТЕЛЬНО", "league": "ЗАДАНИЕ ЛИГИ"}[current[3]]
+    block, body = panel("", role="hero", pad=(17, 15, 17, 15), gap=12)
+    now, col = frame(gap=6)
+    col.addWidget(txt(label, "eyebrow"))
+    col.addWidget(txt(current[0], "section", True))
+    col.addWidget(txt(current[1], "body", True))
+    if current[2]:
+        col.addWidget(txt(current[2], "caption", True, GOLD))
+    col.addStretch()
+    col.addWidget(
+        row(
+            self.player_control(btn("Отметить шаг", lambda: self.mark(key, True), "primary")),
+            btn(
+                "Показать в списке",
+                lambda: self.show_quest(key),
+                "ghost",
+                "Перейти к текущему шагу в списке акта",
+            ),
+            None,
+        )
+    )
+    if following:
+        after, future = frame("nextQuest", (15, 12, 15, 12), gap=6)
+        future.addWidget(txt("ДАЛЬШЕ ПО СЮЖЕТУ", "eyebrow", color=GOLD))
+        future.addWidget(txt(following[0], "display", True))
+        future.addWidget(txt(following[1], "", True))
+        if following[2]:
+            future.addWidget(txt(following[2], "caption", True, GOLD))
+        future.addStretch()
+        body.addWidget(columns((now, 11), (after, 10)))
+    else:
+        body.addWidget(now)
+    nearby = j.zone_sidequests(s.snap, s.checks, s.profile, s.qkey)
+    for extra in nearby:
+        body.addWidget(line())
+        body.addWidget(
+            row(
+                txt("Важно" if extra["important"] else "По желанию", "gold"),
+                (txt(extra["action"], "", True), 1),
+                btn("К заданию", lambda k=extra["key"]: self.show_quest(k), "go"),
+            )
+        )
+        if extra["reward"]:
+            body.addWidget(txt(extra["reward"], "caption", True, MINT))
+    detours = [
+        step for step in detours if not any(e["zone"] == step[0] and e["reward"] == step[2] for e in nearby)
+    ]
+    if detours:
+        body.addWidget(line())
+        names = [f"{step[0]}   ·   {step[2]}" if step[2] else step[0] for step in detours]
+        body.addWidget(row(txt("Дополнительно", "gold"), (txt("    /    ".join(names), "", True), 1)))
+    return block
+
+
+def campaign(self: "Window", lay):
+    s = self.s
+    act = self.act_choice or s.act or 1
+    values = [(f"Авто   ·   Акт {s.act}" if s.act else "Авто", 0)] + [(f"Акт {i}", i) for i in range(1, 7)]
+    options = [
+        ("Все задачи", "all"),
+        ("В текущей зоне", "zone"),
+        ("Важные бонусы", "important"),
+        ("По желанию", "optional"),
+        ("С наградами", "rewards"),
+        ("Лига", "league"),
+        ("Не сделано", "todo"),
+    ]
+    acts = combo(values, self.act_choice, self.set_act, 155)
+    kinds = combo(options, self.quest_filter, self.filter_tasks, 189)
+    acts.setAccessibleName("Акт кампании")
+    kinds.setAccessibleName("Задачи кампании")
+    lay.addWidget(section("Кампания", acts, kinds))
+    rows = j.tasks(act, s.profile)
+    filtered = j.campaign_rows(rows, s.checks, self.quest_filter, s.snap.get("zone", ""))
+    active = s.qkey if act == s.act and s.quest else ""
+    if active and self.quest_filter in ("all", "todo") and any(k == active for k, _ in filtered):
+        lay.addWidget(_campaign_focus(self, rows))
+    if filtered:
+        count = sum(bool(s.checks.get(k)) for k, _ in filtered)
+        section_name = next(name for name, choice in options if choice == self.quest_filter)
+        summary = (
+            f"Осталось   {len(filtered)} из {len(rows)}"
+            if self.quest_filter == "todo"
+            else f"Отмечено   {count} из {len(filtered)}"
+        )
+        lay.addWidget(row(txt(section_name, "display"), None, txt(summary, "gold")))
+        lay.addWidget(
+            txt(
+                "Зона считается посещённой по журналу. Галочку ставь после выполнения задания.",
+                "caption",
+                True,
+            )
+        )
+    else:
+        empty, info = panel("", pad=18)
+        title = {
+            "league": "В этом акте нет заданий лиги в путеводителе",
+            "rewards": "Для этого акта в путеводителе не указаны награды",
+            "todo": "Ты отметил все задачи этого акта",
+            "zone": "Для текущей зоны в выбранном акте нет заданий",
+            "important": "Для этого акта нет отдельных важных бонусов",
+            "optional": "В этом акте нет дополнительных задач в списке",
+        }.get(self.quest_filter, "Задачи не найдены")
+        info.addWidget(txt(title, "display", True))
+        info.addWidget(row(btn("Показать все задачи", lambda: self.filter_tasks("all"), "go"), None))
+        lay.addWidget(empty)
+    visited = s.snap.get("visited", [])
+    if filtered:
+        list_box, stack = panel("", pad=(16, 11, 16, 11), gap=10)
+        for i, (key, data) in enumerate(filtered):
+            z, a, reward, kind = data
+            if i:
+                stack.addWidget(line())
+            seen = any(j.matches(data, v) for v in visited)
+            done = bool(s.checks.get(key))
+            state = "Выполнено" if done else "Посещено" if seen else "Нет визита в журнале"
+            tag = check("", done, lambda flag, k=key: self.mark(k, flag))
+            self.player_control(tag)
+            tag.setObjectName(key)
+            tag.setAccessibleName(z)
+            info, details = frame(gap=3)
+            name = txt(z, "strong", True, MINT if key == active else MUTED if done else TEXT)
+            marks = []
+            if key == active:
+                marks.append(txt("Сейчас", "gold"))
+            if kind != "route" and self.quest_filter != "league":
+                marks.append(txt("Лига" if kind == "league" else "Дополнительно", "caption", color=GOLD))
+            details.addWidget(row((name, 1), *marks, txt(state, "small", color=MINT if done else MUTED)))
+            details.addWidget(txt(a, "caption" if done else "", True))
+            if reward:
+                details.addWidget(txt(reward, "caption", True, MUTED if done else GOLD))
+            stack.addWidget(row(tag, (info, 1)))
+        lay.addWidget(list_box)
+    if s.snap["rewards"] and self.quest_filter == "all":
+        lay.addWidget(txt("Выдача очков по журналу за все акты", "display"))
+        for msg in s.snap["rewards"]:
+            lay.addWidget(txt(msg, "caption", True))
+    lay.addWidget(
+        btn(
+            "Открыть прохождение акта  ↗",
+            lambda: QDesktopServices.openUrl(
+                QUrl(f"https://pathofexile.gg/path-of-exile-2-act-{act}-walkthrough/")
+            ),
+            "ghost",
+        )
+    )
+
+
+def equipment(self: "Window", lay):
+    return build_equipment(self, lay)
+
+
+def settings(self: "Window", lay):
+    s = self.s
+    lay.addWidget(
+        section(
+            "Настройки",
+            btn("Перечитать папки", self.rescan),
+            btn("Добавить .build или ZIP", self.import_files, "primary"),
+        )
+    )
+    box, b = panel("ГАЙД И ПЕРСОНАЖ")
+    if s.builds and s.stage:
+        b.addWidget(
+            row(
+                (txt("Гайд", "strong", True), 1),
+                self.player_control(
+                    combo(
+                        [(pack_title(k, v, i), k) for i, (k, v) in enumerate(s.groups.items())],
+                        s.group,
+                        self.change_guide,
+                        425,
+                    )
+                ),
+            )
+        )
+        b.addWidget(txt(s.stage["path"], "caption", True))
+        b.addWidget(
+            txt(
+                "Выбор этапа находится вверху окна. В режиме «Авто» этапы меняются по уровню. Варианты эндгейма выбирай вручную.",
+                "",
+                True,
+            )
+        )
+        if s.stage.get("source_url"):
+            b.addWidget(
+                row(
+                    btn("Открыть гайд автора  ↗", self.source, "ghost"),
+                    (
+                        txt(
+                            "Откроется внешний сайт. Содержимое файлов .build само не изменится.",
+                            "caption",
+                            True,
+                        ),
+                        1,
+                    ),
+                )
+            )
+    else:
+        b.addWidget(
+            txt(
+                "Скачай этапы из Build Planner. Добавь .build или ZIP с файлами .build. Ссылки на страницы сами по себе не содержат данных для программы.",
+                "",
+                True,
+            )
+        )
+    b.addWidget(txt(f"Папка игры для гайдов   ·   {s.planner}", "caption", True))
+    if s.bad:
+        b.addWidget(txt("Не прочитано   ·   " + " | ".join(s.bad)[:800], "caption", True, GOLD))
+    b.addWidget(line())
+    b.addWidget(txt(f"Журнал   ·   {s.track.path or 'не найден'}", "", True))
+    b.addWidget(
+        row(
+            btn("Выбрать Client.txt", self.pick_log),
+            btn("Автопоиск", lambda: self.set_log(None)),
+            None,
+            btn("Подтвердить персонажа", self.confirm_dialog),
+        )
+    )
+    b.addWidget(
+        txt(
+            "При новом входе игра может сообщить имя только на следующем уровне. До этого подтверди, за кого играешь. При смене героя и при обрезанном журнале список пассивок может быть неполным.",
+            "caption",
+            True,
+        )
+    )
+    lay.addWidget(box)
+    box, b = panel("ПАНЕЛЬ И КЛАВИШИ")
+    alpha = combo(
+        [(f"{p}%" if p else "Непрозрачный", p) for p in TRANSPARENCY],
+        s.data.get("hud_transparency", 28),
+        lambda v: self.setting("hud_transparency", v),
+        172,
+    )
+    alpha.setAccessibleName("Прозрачность фона")
+    size = combo(SCALE, s.data.get("hud_scale", "normal"), lambda v: self.setting("hud_scale", v), 158)
+    size.setAccessibleName("Размер текста панели")
+    b.addWidget(row(txt("Прозрачность фона", "strong"), alpha, None, txt("Текст", "strong"), size))
+    b.addWidget(
+        txt(
+            "Круг рядом с крестиком меняет прозрачность прямо в игре. Буквы остаются непрозрачными.",
+            "caption",
+            True,
+        )
+    )
+    b.addWidget(
+        check(
+            "Показывать панель поверх Path of Exile 2",
+            s.data.get("auto_hud", True),
+            lambda v: self.setting("auto_hud", v),
+        )
+    )
+    b.addWidget(
+        check(
+            "Включать горячие клавиши в игре и в Waystone",
+            s.data.get("keys", True),
+            lambda v: self.setting("keys", v),
+        )
+    )
+    fast = check(
+        "F5 копирует предмет под курсором в PoE 2 и сразу сравнивает",
+        s.data.get("quick_f5", True),
+        lambda v: self.setting("quick_f5", v),
+    )
+    fast.setEnabled(s.data.get("keys", True) and not s.data.get("alt", False))
+    b.addWidget(fast)
+    if self.quick_f5 and s.data.get("keys", True):
+        b.addWidget(
+            txt(
+                "Одно нажатие F5 отправляет Ctrl+C в активную игру и заменяет содержимое буфера. Если карточки нет, прежняя вещь не используется.",
+                "caption",
+                True,
+            )
+        )
+    b.addWidget(
+        check(
+            "Использовать Alt+Q, Alt+E, Alt+W и Alt+T вместо F5, F6, F9 и F7",
+            s.data.get("alt", False),
+            lambda v: self.setting("alt", v),
+        )
+    )
+    b.addWidget(
+        check(
+            "Разрешить сочетания во всех окнах, пока панель закреплена вручную",
+            s.data.get("global", False),
+            lambda v: self.setting("global", v),
+        )
+    )
+    b.addWidget(
+        row(
+            btn("Вернуть панель в левый угол", self.reset_panel, "mini"),
+            (
+                txt("Перетаскивай за свободную область. Лучше играть в окне без рамки.", "caption", True),
+                1,
+            ),
+        )
+    )
+    inspect, save, toggle, cycle = self.hot
+    b.addWidget(
+        txt(
+            f"{toggle}   скрыть или показать    ·    {cycle}   сменить подсказку    ·    {inspect}   сравнить    ·    {save}   запомнить",
+            "",
+            True,
+        )
+    )
+    b.addWidget(
+        txt(
+            (
+                "Сравнение — F5 в игре. Для записи надетой вещи нажми Ctrl+C, отпусти и нажми F6. Для второго кольца выбери «Кольцо II» на панели."
+                if self.quick_f5
+                else f"Нажми Ctrl+C на вещи и отпусти клавиши перед {inspect} или {save}. Для второго кольца добавь Shift."
+            ),
+            "caption",
+            True,
+        )
+    )
+    if self.keys and self.keys.busy:
+        b.addWidget(txt("Не удалось назначить " + ", ".join(self.keys.busy), "strong", True, GOLD))
+    lay.addWidget(box)
+    box, b = panel("ИСТОРИЯ И ДАННЫЕ")
+    for msg in s.snap["history"]:
+        b.addWidget(txt(msg, "caption", True))
+    b.addWidget(
+        txt(
+            "Waystone читает события Client.txt и выбранные файлы. Буфер читается по твоей команде. В режиме сбора это одно чтение на Ctrl+C в игре в течение 90 секунд. Обновления выбранного JSON можно включить до конца сессии героя. Текст буфера, чата и исходный экспорт не сохраняются. Сетевой синхронизации нет.",
+            "",
+            True,
+        )
+    )
+    b.addWidget(txt(f"Профиль   ·   {s.path}", "caption", True))
+    b.addWidget(
+        txt(
+            "Waystone 2.0   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "caption",
+            True,
+        )
+    )
+    lay.addWidget(box)

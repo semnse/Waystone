@@ -1,0 +1,1113 @@
+"""Waystone • a local Path of Exile 2 campaign companion for Windows."""
+
+import ctypes
+import datetime
+import os
+import sys
+import traceback
+from ctypes import wintypes
+from pathlib import Path
+from queue import Empty, SimpleQueue
+from threading import Thread
+
+from PySide6.QtCore import QLockFile, QPoint, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QFrame,
+    QLineEdit,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QScrollArea,
+    QSizePolicy,
+    QSpinBox,
+    QVBoxLayout,
+)
+
+import impact_view
+import journey as j
+import library
+import point_compare
+import tier_view
+import tree_source
+import views
+import wardrobe
+from artwork import with_icon
+from design import GOLD, QSS, Badge, btn, combo, frame, hud_font, icon, row, txt
+from overlay import Hotkeys, Overlay
+from session import Session, import_pack
+from tracking import Tracker, discover_log
+from views import TABS, wrap_name
+
+
+def game_builds():
+    return (
+        Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation))
+        / "My Games"
+        / "Path of Exile 2"
+        / "BuildPlanner"
+    )
+
+
+def app_home():
+    return Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Waystone"
+
+
+class Window(QMainWindow):
+    def no_path(self):
+        return views.no_path(self)
+
+    def __init__(self, session, testing=False):
+        hud_font()
+        super().__init__()
+        self.s, self.testing = session, testing
+        self.import_notice = ""
+        self.tree_message = ""
+        self.loading_tree = False
+        self.tree_queue = SimpleQueue()
+        self.tree_timer = QTimer(self)
+        self.tree_timer.timeout.connect(self.finish_tree)
+        self.setAcceptDrops(True)
+        self.setWindowTitle("Waystone   /   Path of Exile 2")
+        self.setWindowIcon(QApplication.windowIcon())
+        self.setMinimumSize(910, 610)
+        screen = self.screen().availableGeometry()
+        self.resize(min(1150, screen.width() - 30), min(865, screen.height() - 62))
+        self.page = 0
+        self.treefilter = self.act_choice = 0
+        self.quest_filter = "all"
+        self.pinned = False
+        self.notice_text, self.notice_tone = "", "neutral"
+        self.keys = None
+        self.game = False
+        self.head = self.banner = None
+        self.mainbox, outer = frame("root", gap=0, horiz=True)
+        self.setCentralWidget(self.mainbox)
+        self.nav, tabs = frame("rail", (11, 12, 11, 14), gap=6)
+        self.body, self.base = frame("root", gap=0)
+        outer.addWidget(self.nav)
+        outer.addWidget(self.body, 1)
+        self.brand = txt("Waystone", "wordmark")
+        self.brandbox = row(Badge(37), self.brand, gap=7)
+        tabs.addWidget(self.brandbox)
+        tabs.addSpacing(22)
+        self.tabs = []
+        marks = ["home", "tree", "gem", "gear", "map", "settings", "book"]
+        for i, label in enumerate(TABS):
+            tab = with_icon(btn(label, lambda n=i: self.go(n), "tab"), marks[i], size=21)
+            tab.setCheckable(True)
+            tab.setToolTip(label)
+            tab.setAccessibleName(label)
+            self.tabs.append(tab)
+            if i == 5:
+                tabs.addStretch()
+            if i == 6:
+                tabs.insertWidget(tabs.count() - 2, tab)
+            else:
+                tabs.addWidget(tab)
+        self.external = with_icon(btn("Гайд автора", self.source, "guide"), "external", size=18)
+        self.external.setAccessibleName("Гайд автора")
+        self.external.setToolTip("Открыть гайд автора в браузере")
+        tabs.addWidget(self.external)
+        self.compact = None
+        self.adjust_navigation()
+        self.view = QScrollArea()
+        self.view.setFrameShape(QFrame.Shape.NoFrame)
+        self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.view.setWidgetResizable(True)
+        self.base.addWidget(self.view, 1)
+        self.footer, foot = frame("footer", (20, 8, 20, 8), gap=9, horiz=True)
+        self.bottom = txt("", "small")
+        self.help = txt("", "small")
+        foot.addWidget(self.bottom, 1)
+        foot.addWidget(self.help)
+        self.base.addWidget(self.footer)
+        if not testing and sys.platform == "win32":
+            self.keys = Hotkeys(self)
+        self.gear_link = wardrobe.EquipmentLink()
+        backend = point_compare.GameCopy(int(self.winId())) if self.keys else None
+        self.point = point_compare.PointCompare(self, backend)
+        self.kit = wardrobe.ManualCopy(self)
+        self.overlay = Overlay(self)
+        self.refresh_screen(False)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.poll)
+        self.timer.start(950)
+        self.hudtimer = QTimer(self)
+        self.hudtimer.timeout.connect(self.visibility)
+        if not testing:
+            self.hudtimer.start(250)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, "compact"):
+            self.adjust_navigation()
+
+    def adjust_navigation(self):
+        compact = self.width() < 1040
+        if self.compact == compact:
+            return
+        self.compact = compact
+        self.nav.setFixedWidth(70 if compact else 176)
+        self.brand.setVisible(not compact)
+        self.external.setText("" if compact else "  Гайд автора")
+        for tab, label in zip(self.tabs, TABS, strict=True):
+            tab.setText("" if compact else "  " + label)
+            tab.setProperty("compact", compact)
+            tab.style().unpolish(tab)
+            tab.style().polish(tab)
+
+    def topbar(self):
+        s = self.s
+        if self.head:
+            self.head.hide()
+            self.base.removeWidget(self.head)
+            self.head.deleteLater()
+        self.head, h = frame("bar", (22, 15, 22, 15), gap=14, horiz=True)
+        active = txt(wrap_name(j.short_build(s.stage), 27), "brand")
+        active.setMinimumWidth(0)
+        active.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        active.setToolTip(j.short_build(s.stage))
+        h.addWidget(active)
+        if s.stage and s.stage.get("author"):
+            h.addWidget(txt(wrap_name(s.stage["author"], 16), "caption"))
+        h.addStretch()
+        stages = [(f"Авто   ·   {j.readable_stage(s.auto)}", "")]
+        stages.extend((j.readable_stage(b), b["path"]) for b in s.builds)
+        self.stage_combo = combo(stages, s.fixed["path"] if s.fixed else "", self.change_stage, 212)
+        self.stage_combo.setVisible(bool(s.stage))
+        self.player_control(self.stage_combo)
+        h.addWidget(self.stage_combo)
+        self.panel_button = btn(
+            "Панель поверх игры",
+            self.pin_panel,
+            "primary",
+            "Открыть панель сейчас. В игре она появляется автоматически.",
+        )
+        with_icon(self.panel_button, "hud", "#17212e", 17)
+        h.addWidget(self.panel_button)
+        self.base.insertWidget(0, self.head)
+        self.external.setVisible(bool(s.stage and s.stage.get("source_url")))
+        if self.banner:
+            self.base.removeWidget(self.banner)
+            self.banner.hide()
+            self.banner.deleteLater()
+            self.banner = None
+        controls = []
+        if s.warning:
+            controls.append((txt(s.warning, "caption", True, GOLD), 1))
+        if s.awaiting_hero:
+            name = wrap_name(s.snap["name"], 28)
+            controls.extend(
+                [
+                    (
+                        txt(
+                            f"Новый вход. Профиль {name} открыт для просмотра. Выбери героя, чтобы продолжить.",
+                            "caption",
+                            True,
+                            GOLD,
+                        ),
+                        1,
+                    ),
+                    btn("Это я", self.confirm, "primary"),
+                    btn("Указать героя", self.confirm_dialog, "mini"),
+                ]
+            )
+        elif s.snap["error"] or not s.stage:
+            what = s.snap["error"] or (
+                "Выбери гайд для этого персонажа."
+                if s.groups
+                else "Гайд не найден. Добавь .build или ZIP с этапами."
+            )
+            if s.missing_group:
+                what = "Ранее выбранный гайд не найден. Выбери его заново."
+            controls.extend(
+                [
+                    (txt(what, "caption", True, GOLD), 1),
+                    btn("Настроить", lambda: self.go(5), "mini")
+                    if s.snap["error"] and not s.missing_group
+                    else btn("Мои гайды", lambda: self.go(6), "mini"),
+                ]
+            )
+        elif not s.snap["character_confirmed"]:
+            who = s.snap["name"]
+            controls.append(
+                (
+                    txt(
+                        f"Жду повышения уровня. Последний герой — {who}. Подтверди, чтобы учесть новые узлы."
+                        if who
+                        else "В журнале ещё нет имени героя. Укажи его или дождись повышения уровня.",
+                        "caption",
+                        True,
+                        GOLD,
+                    ),
+                    1,
+                )
+            )
+            if who:
+                controls.append(btn("Это я", self.confirm, "mini"))
+            controls.append(btn("Указать героя", self.confirm_dialog, "mini"))
+        elif (
+            s.level
+            and s.stage
+            and not s.stage["manual"]
+            and not s.stage["start"] <= s.level <= s.stage["end"]
+        ):
+            controls.extend(
+                [
+                    (
+                        txt(
+                            f"У героя уровень {s.level}. Выбранный этап вне этого диапазона. Проверь этап наверху.",
+                            "caption",
+                            True,
+                            GOLD,
+                        ),
+                        1,
+                    )
+                ]
+            )
+        if controls:
+            self.banner = row(*controls)
+            self.banner.setContentsMargins(22, 9, 22, 0)
+            self.base.insertWidget(1, self.banner)
+        msg = (
+            "Журнал недоступен"
+            if s.snap["error"]
+            else "Игра закрыта"
+            if s.snap["online"] is False
+            else "Из журнала"
+            if s.snap["character_confirmed"]
+            else "Жду героя"
+        )
+        self.bottom.setText(f"{msg}   ·   {s.snap['last_event'][-8:]}   ·   ур. {s.level or '—'}")
+        self.bottom.setToolTip(f"{s.snap['last_event']}   {s.track.path or ''}")
+        self.refresh_hotkeys()
+
+    @property
+    def hot(self):
+        return ("Alt+Q", "Alt+E", "Alt+W", "Alt+T") if self.s.data.get("alt") else ("F5", "F6", "F9", "F7")
+
+    @property
+    def quick_f5(self):
+        return self.s.data.get("quick_f5", True) and not self.s.data.get("alt", False)
+
+    def refresh_hotkeys(self):
+        if self.keys and self.keys.busy:
+            self.help.setText(
+                "Заняты " + ", ".join(self.keys.busy) + "   ·   используй кнопки во вкладке «Вещи»"
+            )
+        elif not self.s.data.get("keys", True):
+            self.help.setText("Горячие клавиши выключены")
+        else:
+            inspect, save, toggle, cycle = self.hot
+            self.help.setText(
+                f"{inspect}  Сравнить      {save}  Надето      {toggle}  Панель      {cycle}  Вид"
+            )
+
+    def refresh_screen(self, keep=True):
+        scroll = self.view.verticalScrollBar()
+        y = scroll.value() if keep else 0
+        self.topbar()
+        for i, t in enumerate(self.tabs):
+            t.setChecked(self.page == i)
+        content, body = frame(pad=(21, 18, 21, 18), gap=14)
+        renderer = (
+            views.dashboard,
+            views.tree,
+            views.skills_page,
+            views.equipment,
+            views.campaign,
+            views.settings,
+            library.guide_library,
+        )[self.page]
+        renderer(self, body)
+        body.addStretch()
+        old = self.view.takeWidget()
+        if old is not None:
+            old.hide()
+            old.deleteLater()
+        self.view.setWidget(content)
+        content.show()
+        if y:
+            QTimer.singleShot(0, lambda: scroll.setValue(y))
+        self.overlay.refresh()
+        self.visibility()
+
+    def go(self, n):
+        self.page = n
+        self.refresh_screen(False)
+
+    def restore_window(self, page=None):
+        if page is not None:
+            self.go(page)
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def poll(self):
+        before = self.s.snap
+        previous = self.s.context
+        old_stage = self.s.stage
+        changed = self.s.tick()
+        linked = self.gear_link.poll(self.s.context)
+        if not changed:
+            if linked:
+                self.refresh_screen()
+            return
+        if previous != self.s.context:
+            self.point.cancel()
+            self.kit.discard()
+            for dialog in self.findChildren(tier_view.TierDialog):
+                dialog.reject()
+            self.notice_text = ""
+            self.act_choice = 0
+            self.quest_filter = "all"
+            self.overlay.dismiss()
+        elif not before["character_confirmed"] and self.s.snap["character_confirmed"]:
+            self.resume_comparison()
+        if self.overlay.kind == "comparison" and self.s.candidate:
+            # Keep the item visible. The HUD will recalculate requirements at the new level.
+            self.refresh_screen()
+            return
+        if old_stage != self.s.stage:
+            self.overlay.notice(
+                "Этап изменился\n" + j.readable_stage(self.s.stage) + "   ·   " + self.s.tip, "good"
+            )
+        elif self.s.snap["level"] > before["level"] and self.s.path_nodes:
+            path = self.s.path_nodes
+            self.overlay.notice(
+                f"Уровень {self.s.level}   ·   {j.title(path[1])}\n{j.describe(path[1])}\nЦель   ·   {j.title(path[-1])}\n{self.s.tip}",
+                "good",
+                8500,
+            )
+        self.refresh_screen()
+
+    def global_shortcuts(self):
+        return self.pinned and self.s.data.get("global", False)
+
+    def visibility(self):
+        if self.keys:
+            self.game = self.keys.in_game()
+            enable = (self.game or self.isActiveWindow() or self.global_shortcuts()) and self.s.data.get(
+                "keys", True
+            )
+            if enable != self.keys.active:
+                self.keys.enable(enable)
+                self.refresh_hotkeys()
+                if self.keys.busy:
+                    self.overlay.refresh()
+        show = bool(
+            self.pinned
+            or (self.game and (self.s.data.get("auto_hud", True) or self.overlay.message or self.kit.active))
+        )
+        if self.overlay.isVisible() != show:
+            self.overlay.setVisible(show)
+            if show:
+                self.overlay.clamp()
+        label = "Скрыть панель" if show else "Панель поверх игры"
+        if hasattr(self, "panel_button") and self.panel_button.text() != label:
+            self.panel_button.setText(label)
+
+    def pin_panel(self):
+        self.pinned = not self.pinned
+        self.visibility()
+
+    def close_hud(self):
+        self.point.cancel()
+        self.kit.stop()
+        self.pinned = False
+        if self.game:
+            self.s.data["auto_hud"] = False
+            self.s.save()
+        self.overlay.clear()
+        if self.page == 3:
+            self.refresh_screen()
+
+    def reset_panel(self):
+        self.s.data.pop("pos", None)
+        self.s.save()
+        self.pinned = True
+        self.overlay.reset_position()
+        self.visibility()
+
+    def setting(self, key, value):
+        if key in ("keys", "alt", "quick_f5"):
+            self.point.cancel()
+        if key == "alt" and self.keys:
+            self.keys.enable(False)
+        self.s.data[key] = value
+        if key == "auto_hud":
+            self.pinned = False
+            if not value:
+                self.kit.stop()
+        self.s.save()
+        self.visibility()
+        self.refresh_screen()
+
+    def shortcut(self, action, shifted=False):
+        if action == "inspect" and not shifted and self.quick_f5 and self.point.backend is not None:
+            self.point.start()
+            return
+        self.point.cancel()
+        if action == "toggle":
+            if self.game:
+                enabled = not self.overlay.isVisible()
+                self.overlay.dismiss()
+                self.setting("auto_hud", enabled)
+            else:
+                self.pin_panel()
+        elif action == "cycle":
+            self.overlay.cycle()
+            if not self.game:
+                self.pinned = True
+            elif not self.s.data.get("auto_hud", True):
+                self.setting("auto_hud", True)
+            self.visibility()
+        else:
+            self.clip(action, shifted)
+
+    def source(self):
+        if self.s.stage:
+            url = QUrl(self.s.stage["source_url"])
+            if url.isValid() and url.scheme() in ("http", "https") and url.host():
+                QDesktopServices.openUrl(url)
+
+    def player_control(self, widget):
+        if self.s.awaiting_hero:
+            widget.setEnabled(False)
+            widget.setToolTip("Подтверди героя после входа, чтобы изменить профиль.")
+        return widget
+
+    def player_ready(self):
+        # An input can land in the gap between a login and the next timer tick.
+        previous = self.s.context
+        self.poll()
+        return previous == self.s.context and not self.s.awaiting_hero
+
+    def change_stage(self, path):
+        if not self.player_ready():
+            return
+        self.s.select(fixed=path, goal="")
+        self.refresh_screen(False)
+
+    def preview_stage(self, stage):
+        from guides import advice
+
+        content = advice(stage, stage["start"])
+        lines = [j.readable_stage(stage), *content["tips"], "", "Умения и поддержки из файла"]
+        lines.extend(
+            x["name"] + ("   ·   " + ", ".join(x["supports"]) if x["supports"] else "")
+            for x in content["skills"]
+        )
+        win = QDialog(self)
+        win.setWindowTitle("Следующий этап   ·   текущий выбор не изменится")
+        win.resize(680, 510)
+        lay = QVBoxLayout(win)
+        field = QPlainTextEdit()
+        field.setReadOnly(True)
+        field.setPlainText("\n\n".join(lines))
+        lay.addWidget(field)
+        lay.addWidget(btn("Назад к герою", win.accept, "primary"))
+        win.exec()
+
+    def change_guide(self, group):
+        if not self.player_ready():
+            return
+        if group not in self.s.groups:
+            self.rescan()
+            return
+        self.s.select(group=group, fixed="", goal="")
+        self.treefilter = 0
+        self.import_notice = ""
+        self.overlay.dismiss()
+        self.notice_text = ""
+        self.go(0)
+
+    def goal(self, key):
+        if not self.player_ready():
+            return
+        if key and not any(path[-1] == key for path in self.s.routes):
+            return
+        self.s.select(goal=key)
+        self.go(1)
+
+    def mark(self, key, value):
+        if not self.player_ready():
+            return
+        self.s.mark(key, value)
+        self.refresh_screen()
+
+    def filter_nodes(self, idx):
+        self.treefilter = idx
+        self.refresh_screen()
+
+    def set_act(self, n):
+        self.act_choice = n
+        self.refresh_screen(False)
+
+    def filter_tasks(self, f):
+        if f == "zone":
+            self.act_choice = 0
+        self.quest_filter = f
+        self.refresh_screen(False)
+
+    def sidequest(self, key):
+        self.act_choice = 0
+        self.quest_filter = "all"
+        self.restore_window(4)
+        self.show_quest(key)
+
+    def show_quest(self, key):
+        content = self.view.widget()
+        if self.page != 4 or content is None:
+            return
+        check = content.findChild(QCheckBox, key)
+        if check is not None:
+            # The checkbox is vertically centred; align the task title even on multi-line rewards.
+            task_row = check.parentWidget() or check
+            self.view.verticalScrollBar().setValue(task_row.mapTo(content, QPoint()).y() - 10)
+
+    def rescan(self):
+        self.import_notice = ""
+        self.s.scan()
+        self.s.refresh()
+        self.refresh_screen()
+
+    def edited_pack(self, key):
+        self.s.scan()
+        self.s.refresh()
+        prefix = key.split("/", 1)[0] + "/"
+        matching = [k for k in self.s.groups if k.startswith(prefix)]
+        if len(matching) == 1 and self.player_ready():
+            self.change_guide(matching[0])
+            return
+        self.import_notice = (
+            f"Добавлено гайдов — {len(matching)}. Выбери нужный."
+            if matching
+            else "Не удалось перечитать добавленные файлы."
+        )
+        self.go(6)
+
+    def load_paths(self, paths):
+        try:
+            key = import_pack(paths, self.s.home / "guides")
+            self.edited_pack(key)
+            return True
+        except (ValueError, OSError) as e:
+            self.import_notice = "Импорт не выполнен. " + str(e)
+            self.go(6)
+            return False
+
+    @staticmethod
+    def dropped_paths(mime):
+        if not mime or not mime.hasUrls():
+            return []
+        urls = mime.urls()
+        if not urls or len(urls) > 80 or any(not u.isLocalFile() or u.host() for u in urls):
+            return []
+        paths = [Path(u.toLocalFile()) for u in urls]
+        if any(
+            not p.is_absolute() or p.suffix.lower() not in (".build", ".zip") or str(p).startswith("\\\\")
+            for p in paths
+        ):
+            return []
+        return paths
+
+    def dragEnterEvent(self, event):
+        if self.dropped_paths(event.mimeData()):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):
+        paths = self.dropped_paths(event.mimeData())
+        if paths and self.load_paths(paths):
+            event.setDropAction(Qt.DropAction.CopyAction)
+            event.accept()
+        else:
+            event.ignore()
+
+    def create_notes(self):
+        win = library.NotesDialog(self)
+        if win.exec():
+            try:
+                key = library.save_notes(
+                    win.title_edit.text(), win.editor.toPlainText(), self.s.home / "guides"
+                )
+                self.edited_pack(key)
+            except (OSError, ValueError) as exc:
+                self.import_notice = "Текст не сохранён. " + str(exc)
+                self.go(6)
+
+    def edit_priorities(self):
+        if not self.s.group or not self.player_ready():
+            return
+        dialog = library.PrioritiesDialog(self)
+        if dialog.exec() and self.player_ready() and self.s.group == dialog.guide:
+            self.s.set_priorities(dialog.chosen)
+            self.notice_text = ""
+            self.refresh_screen(False)
+
+    def edit_sheet(self):
+        if not self.player_ready():
+            return
+        dialog = impact_view.HeroDialog(self)
+        if dialog.exec() and self.player_ready():
+            if dialog.context != self.s.context or dialog.fingerprint != self.s.sheet_signature():
+                self.notice_text = "Герой или комплект изменились. Сверь показатели ещё раз."
+                self.notice_tone = "warn"
+            else:
+                self.s.set_sheet(dialog.values)
+                self.notice_text = ""
+                if self.s.candidate:
+                    self.overlay.compare()
+            self.refresh_screen(False)
+
+    def rate(self, take):
+        if self.player_ready() and self.s.vote(take):
+            self.refresh_screen()
+
+    def clear_feedback(self):
+        if not self.player_ready():
+            return
+        key = (self.s.context, self.s.choice_key)
+        confirm = QMessageBox.question(
+            self,
+            "История выбора",
+            "Удалить только голоса этого героя для текущего гайда? Экипировка и отметки останутся.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if (
+            confirm == QMessageBox.StandardButton.Yes
+            and self.player_ready()
+            and key == (self.s.context, self.s.choice_key)
+        ):
+            self.s.clear_choices()
+            self.refresh_screen()
+
+    def open_tiers(self, key=""):
+        self.point.cancel()
+        if not self.testing:
+            self.restore_window(3)
+        if not key and self.s.candidate:
+            key = tier_view.NOW
+        dialog = tier_view.TierDialog(self, key)
+        dialog.exec()
+        dialog.deleteLater()
+
+    def explain_math(self):
+        win = QDialog(self)
+        win.setWindowTitle("Как Waystone проверяет замену")
+        win.resize(650, 550)
+        col = QVBoxLayout(win)
+        text = QPlainTextEdit()
+        text.setReadOnly(True)
+        text.setPlainText(
+            "1. Условия замены\nПроверяю опознание, уровень, слот, совместимость и особые эффекты. Для находки смотрю характеристики без бонуса снимаемой вещи. Для остальных сохранённых предметов проверяю значения после замены. Прогноз не запрещает записать то, что ты уже надел в игре.\n\n"
+            "2. Все сопоставимые показатели\nВ каждой строке разница равна новому значению минус старое. Прочерк означает неизвестное. Разные единицы в общий балл не складываются. Прирост по одному приоритету не скрывает потерю остальных. Условные и неизвестные эффекты сверяй вручную.\n\n"
+            "3. Сопротивления\nК значению до ограничения прибавляю разницу вещей и применяю новый предел. Относительное изменение входящего урона одного типа = ((100 − защита после) / (100 − защита до) − 1) × 100%. Например, 75% → 60% даёт 40 урона вместо 25 из каждой сотни, то есть на 60% больше при прочих равных.\n\n"
+            "4. Другие эффекты\nОбычно единица силы даёт 2 базового здоровья, ловкости — 6 меткости, интеллекта — 2 маны. Эти оценки показаны отдельно. Если билд меняет бонусы характеристик, итог будет другим. Урон оружия в секунду не учитывает весь билд и умения.\n\n"
+            "5. Твои решения\nЛокальная модель анализирует только явные голоса для этого героя, гайда и типа слота. Сохраняет разницы и отпечаток пары. Для прогноза нужны минимум 10 разных пар, оба варианта решения и похожие примеры. При рисках или неполных данных модель может воздержаться. Прогноз не меняет расчёт. История ограничена 160 парами на героя и гайд."
+        )
+        col.addWidget(text)
+        col.addWidget(btn("Вернуться к сравнению", win.accept, "primary"))
+        win.exec()
+
+    def tree_source_link(self):
+        QDesktopServices.openUrl(QUrl(tree_source.SOURCE_URL))
+
+    def pick_tree(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Выгрузка дерева GGG", str(Path.home() / "Downloads"), "Выгрузка (data.json *.json)"
+        )
+        if path:
+            self.start_tree(Path(path))
+
+    def download_tree(self):
+        self.start_tree(None)
+
+    def start_tree(self, path):
+        if self.loading_tree:
+            return
+        self.loading_tree = True
+        self.tree_message = "Проверяю справочник…" if path else "Загружаю дерево из официальной выгрузки GGG…"
+        self.refresh_screen()
+        queue = self.tree_queue
+
+        def source():
+            try:
+                if path:
+                    with path.open("rb") as f:
+                        data = tree_source.encode_tree(f.read(tree_source.MAX_SOURCE_BYTES + 1))
+                else:
+                    data = tree_source.fetch_tree()
+                queue.put((data, tree_source.decode_tree(data), ""))
+            except (OSError, ValueError, RuntimeError) as exc:
+                queue.put(
+                    (
+                        None,
+                        None,
+                        "Не удалось подключить дерево. Проверь интернет или выбери исходный data.json из ссылки «Источник». "
+                        + str(exc)[:150],
+                    )
+                )
+
+        Thread(target=source, daemon=True).start()
+        self.tree_timer.start(120)
+
+    def finish_tree(self):
+        try:
+            data, nodes, message = self.tree_queue.get_nowait()
+        except Empty:
+            return
+        self.tree_timer.stop()
+        self.loading_tree = False
+        self.tree_message = message
+        if nodes:
+            j.activate_tree(nodes)
+            self.s.refresh()
+            try:
+                p = self.s.home / j.TREE_CACHE
+                p.parent.mkdir(exist_ok=True, parents=True)
+                new = p.with_suffix(".tmp")
+                new.write_bytes(data)
+                new.replace(p)
+                self.tree_message = "Карта подключена и доступна без интернета."
+            except OSError:
+                self.tree_message = "Карта включена до закрытия программы. Не удалось записать файл на диск."
+        self.refresh_screen(False)
+
+    def import_files(self):
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            "Выберите гайд или архив с этапами",
+            str(Path.home() / "Downloads"),
+            "Файлы гайда (*.build *.zip)",
+        )
+        if paths:
+            self.load_paths(paths)
+
+    def pick_log(self):
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Журнал PoE 2",
+            str(self.s.track.path or Path.home()),
+            "Журнал (Client.txt LatestClient.txt *.txt)",
+        )
+        if path:
+            self.set_log(path)
+
+    def set_log(self, path):
+        self.point.cancel()
+        self.kit.discard()
+        self.gear_link.clear()
+        self.overlay.dismiss()
+        self.notice_text = ""
+        self.s.candidate = None
+        self.s.slot = ""
+        self.s.undo = None
+        self.s.data["log"] = path
+        self.s.save()
+        self.s.track = Tracker(path or discover_log())
+        self.s.tick()
+        self.refresh_screen(False)
+
+    def confirm(self):
+        previous = self.s.context
+        self.poll()
+        if previous != self.s.context or self.s.snap["character_confirmed"]:
+            return
+        try:
+            self.s.track.confirm_character(self.s.snap["name"])
+            self.s.tick()
+            self.resume_comparison()
+            self.refresh_screen()
+        except ValueError:
+            self.confirm_dialog()
+
+    def confirm_dialog(self):
+        previous = self.s.context
+        win = QDialog(self)
+        win.setWindowTitle("Персонаж")
+        win.setMinimumWidth(440)
+        lay = QVBoxLayout(win)
+        lay.setSpacing(10)
+        lay.addWidget(txt("Имя из игры"))
+        name = QLineEdit(self.s.snap["name"])
+        name.setEnabled(not self.s.snap["character_confirmed"])
+        lay.addWidget(name)
+        lay.addWidget(txt("Уровень, если его нет в журнале"))
+        level = QSpinBox()
+        level.setRange(1, 100)
+        level.setValue(self.s.level or 1)
+        if name.isEnabled():
+            name.textEdited.connect(lambda: level.setValue(1))
+        level.setEnabled(name.isEnabled() or not self.s.snap["level"])
+        lay.addWidget(level)
+        lay.addWidget(txt("Запись о повышении уровня в журнале имеет приоритет.", "caption", True))
+        controls = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        controls.accepted.connect(win.accept)
+        controls.rejected.connect(win.reject)
+        lay.addWidget(controls)
+        if win.exec():
+            self.poll()
+            if previous != self.s.context:
+                return
+            try:
+                self.s.track.confirm_character(name.text())
+                self.s.tick()
+                self.s.select(level=level.value())
+                self.resume_comparison()
+                self.refresh_screen()
+            except ValueError as e:
+                QMessageBox.warning(self, "Персонаж", str(e))
+
+    def manual_text(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Карточка из игры")
+        dialog.resize(490, 440)
+        lay = QVBoxLayout(dialog)
+        lay.addWidget(txt("Скопируй предмет через Ctrl+C и вставь текст сюда.", "caption", True))
+        field = QPlainTextEdit()
+        field.setPlaceholderText("Item Class: …\nRarity: …\n…")
+        lay.addWidget(field)
+        lay.addWidget(btn("Сравнить", dialog.accept, "primary"))
+        if dialog.exec():
+            self.inspect(field.toPlainText())
+
+    def change_slot(self, slot):
+        if not self.s.candidate or slot not in j.slots_for(self.s.candidate):
+            return
+        self.s.slot = slot
+        self.notice_text = ""
+        self.overlay.compare()
+        self.refresh_screen()
+
+    def resume_comparison(self):
+        """Keep a held item for the same player. Never save implicitly after confirmation."""
+        self.notice_text = ""
+        if self.s.candidate:
+            self.overlay.compare()
+        else:
+            self.overlay.dismiss()
+
+    def open_kit(self):
+        self.point.cancel()
+        if not self.player_ready():
+            return
+        self.kit.stop()
+        self.overlay.dismiss()
+        self.restore_window(3)
+        dlg = wardrobe.KitDialog(self)
+        result = dlg.exec()
+        if result == wardrobe.SCAN and dlg.context == self.s.context:
+            self.kit.start()
+        elif result == QDialog.DialogCode.Accepted:
+            self.kit.discard()
+            self.notice_text = f"Комплект сохранён   ·   {dlg.applied}"
+            self.notice_tone = "good"
+            self.overlay.notice(
+                self.notice_text + "\nДля находки нажми Ctrl+C и " + self.hot[0] + ".",
+                "good",
+                8000,
+                kind="saved",
+            )
+            self.refresh_screen(False)
+        else:
+            self.refresh_screen()
+        dlg.deleteLater()
+
+    def unlink_kit(self):
+        self.gear_link.clear()
+        self.refresh_screen()
+
+    def clip(self, action, shift=False):
+        self.point.cancel()
+        # One read in direct response to a button or WM_HOTKEY only.
+        if self.kit.active:
+            if action == "save":
+                if self.player_ready():
+                    self.kit.add(QApplication.clipboard().text(), shift)
+                return
+            self.kit.stop()
+        self.inspect(QApplication.clipboard().text(), action == "save", shift)
+
+    def inspect(self, text, save=False, second=False, *, expected_context=None):
+        self.point.cancel()
+        self.poll()
+        if expected_context is not None and self.s.context != expected_context:
+            return
+        try:
+            self.s.examine(text, second, saving=save)
+            if save:
+                return self.equip()
+            self.notice_text = ""
+            self.overlay.compare()
+        except ValueError as e:
+            if expected_context is not None:
+                self.point.fail(str(e))
+                return
+            self.notice_text, self.notice_tone = str(e), "warn"
+            self.overlay.notice("Не удалось сравнить\n" + str(e), "warn", 6500)
+        self.go(3)
+
+    def equip(self):
+        try:
+            previous = self.s.context
+            self.poll()
+            if previous != self.s.context:
+                return
+            item = self.s.candidate
+            self.s.equip()
+            self.notice_text = "Запомнил   ·   " + j.SLOTS[self.s.slot] + "   ·   " + item["name"]
+            self.notice_tone = "good"
+            if self.s.warning:
+                self.notice_text, self.notice_tone = self.s.warning, "warn"
+                self.overlay.notice(self.s.warning, "warn", 6500)
+            else:
+                hotkey = ("Shift+" if self.s.slot == "Ring2" else "") + self.hot[0]
+                hint = (
+                    (
+                        "Наведи на находку и нажми F5."
+                        if self.quick_f5
+                        else f"Для сравнения скопируй находку и нажми {hotkey}."
+                    )
+                    if self.s.data.get("keys", True)
+                    else "Сравнение доступно во вкладке «Вещи»."
+                )
+                self.overlay.notice(self.notice_text + "\n" + hint, self.notice_tone, 5500, kind="saved")
+        except ValueError as e:
+            self.notice_text, self.notice_tone = str(e), "warn"
+            self.overlay.notice("Не сохранено\n" + str(e), "warn", 6500)
+        self.go(3)
+
+    def remove_item(self, slot):
+        if not self.player_ready() or slot not in self.s.items:
+            return
+        self.s.remove(slot)
+        self.notice_text, self.notice_tone = "Убрано из профиля   ·   " + j.SLOTS[slot], "neutral"
+        if self.s.candidate:
+            self.overlay.compare()
+        else:
+            self.overlay.notice(self.notice_text, "neutral", 5500, kind="saved")
+        self.refresh_screen()
+
+    def undo_gear(self):
+        if not self.player_ready() or not self.s.undo:
+            return
+        slot, previous = self.s.undo
+        if not self.s.restore():
+            self.notice_text, self.notice_tone = self.s.warning, "warn"
+            self.overlay.notice(self.notice_text, "warn")
+            self.refresh_screen()
+            return
+        self.notice_text, self.notice_tone = "Изменение отменено", "neutral"
+        if slot == "@kit":
+            self.notice_text = "Восстановлен предыдущий комплект"
+            self.overlay.notice(self.notice_text, "neutral", 3500)
+        elif self.s.candidate:
+            self.overlay.compare()
+        else:
+            name = previous["name"] if previous else "без отметки"
+            self.overlay.notice(f"Изменение отменено\n{j.SLOTS[slot]}   ·   {name}", "neutral", 2500)
+        self.refresh_screen()
+
+    def closeEvent(self, event):
+        self.point.cancel()
+        self.kit.discard()
+        # The panel is a separate native window. Its notification timer must
+        # not outlive the header buttons of the main window.
+        self.overlay.dismiss()
+        self.timer.stop()
+        self.hudtimer.stop()
+        if self.keys:
+            self.keys.stop()
+        self.overlay.close()
+        event.accept()
+
+
+def main():
+    testing = "--self-test" in sys.argv or "--preview" in sys.argv
+    app = QApplication([sys.argv[0]])
+    app.setApplicationName("Waystone")
+    app.setStyle("Fusion")
+    app.setStyleSheet(QSS)
+    app.setWindowIcon(icon())
+    if "--friends-test" in sys.argv:
+        from friends_trial import run
+
+        return run(
+            app, Window, Path(sys.argv[-1]), "--test-download" in sys.argv, "--test-catalog" in sys.argv
+        )
+    if testing:
+        from rehearsal import rehearse
+
+        return rehearse(app, Window, None if "--fixture" in sys.argv else game_builds(), Path(sys.argv[-1]))
+    home = app_home()
+    home.mkdir(exist_ok=True, parents=True)
+    lock = QLockFile(str(home / "active.lock"))
+    if not lock.tryLock(150):
+        if sys.platform == "win32":
+            u = ctypes.windll.user32
+            u.FindWindowW.restype = wintypes.HWND
+            handle = u.FindWindowW(None, "Waystone   /   Path of Exile 2")
+            if handle:
+                u.ShowWindow(wintypes.HWND(handle), 9)
+                u.SetForegroundWindow(wintypes.HWND(handle))
+                return 0
+        QMessageBox.information(None, "Waystone", "Приложение уже открыто или папка профиля занята.")
+        return 0
+    window = Window(Session(home, game_builds()))
+    if "--resume-panel" in sys.argv:
+        window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        window.showMinimized()
+        window.visibility()
+    else:
+        window.show()
+    result = app.exec()
+    lock.unlock()
+    return result
+
+
+if __name__ == "__main__":
+
+    def fail(typ, value, tb):
+        # Never store the clipboard, trace locals or game chat.
+        try:
+            out = (
+                Path(sys.argv[-1])
+                if any(v in sys.argv for v in ("--friends-test", "--self-test", "--preview"))
+                else app_home()
+            )
+            out.mkdir(exist_ok=True, parents=True)
+            with (out / "error.log").open("a", encoding="utf-8") as f:
+                print(datetime.datetime.now(), typ.__name__, file=f)
+                for entry in traceback.extract_tb(tb):
+                    print(Path(entry.filename).name, entry.name, entry.lineno, file=f)
+        finally:
+            if sys.stderr:
+                sys.__excepthook__(typ, value, tb)
+            if (
+                getattr(sys, "frozen", False)
+                and "--self-test" not in sys.argv
+                and "--preview" not in sys.argv
+                and "--friends-test" not in sys.argv
+            ):
+                ctypes.windll.user32.MessageBoxW(
+                    None,
+                    "Произошла ошибка. Подробности в %LOCALAPPDATA%\\Waystone\\error.log.",
+                    "Waystone",
+                    16,
+                )
+
+    sys.excepthook = fail
+    sys.exit(main())
