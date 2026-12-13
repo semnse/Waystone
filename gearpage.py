@@ -182,7 +182,7 @@ def _item_header(label, item):
     return box
 
 
-def _table(old, item, rows):
+def _table(old, item, rows, buffers=()):
     table = QWidget()
     grid = QGridLayout(table)
     grid.setContentsMargins(0, 0, 0, 0)
@@ -212,7 +212,7 @@ def _table(old, item, rows):
         name, before, after, delta = cells
         change = delta.startswith(("+", "-", "−"))
         color = MINT if delta.startswith("+") else COLOR["bad"] if change else MUTED
-        if name.startswith("Длительность"):
+        if name.startswith("Длительность") or name in buffers:
             color = GOLD if change else MUTED
         primary = i == 2 and change
         grid.addWidget(
@@ -333,7 +333,7 @@ def _comparison(window):
         else:
             col.addWidget(txt(reason, "", True))
     if rows:
-        col.addWidget(_table(old, item, rows))
+        col.addWidget(_table(old, item, rows, impact_view.reserve_labels(result)))
     else:
         col.addWidget(row((_item_header("НАДЕТО", old), 1), (_item_header("НАХОДКА", item), 1)))
     col.addWidget(line())

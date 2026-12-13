@@ -250,6 +250,85 @@ def choice_line(window, result, compact=False):
     return row((hint, 1), *controls, gap=5 if compact else 9)
 
 
+def measured_labels(result):
+    """A resistance and its maximum share a single effect on the character."""
+    return {
+        gear._LABEL[k] for key in result.get("effect", {}).get("resistances", {}) for k in (key, "max_" + key)
+    }
+
+
+def reserve_labels(result):
+    return {gear._LABEL[key] for key in result.get("reserve", [])}
+
+
+def _resistance_line(key, values, damage):
+    before, after = values["before"], values["after"]
+    spare, left = values["spare_before"], values["spare_after"]
+    cap, limit = values["limit_before"], values["limit_after"]
+    label = gear._LABEL[key]
+    if before != after:
+        amount = signed(damage) + "%" if damage else "без изменений"
+        headline = f"Входящий урон {swap.RESIST_LABEL[key]} {amount}"
+        effective = f"сопр. {before:g}% → {after:g}%"
+        if spare != left:
+            text = f"{headline}\nСопр. {before:g}% → {after:g}% · запас {spare:g} → {left:g} п.п."
+        else:
+            text = f"{headline} · {effective}"
+        return text, COLOR["bad"] if after < before else MINT
+    parts = [f"{label} {after:g}%"]
+    if spare != left:
+        parts.append(f"запас {spare:g} → {left:g} п.п.")
+    if cap != limit:
+        parts.append(f"предел {cap:g} → {limit:g}%")
+    elif spare == left:
+        parts.append(f"предел уже {limit:g}%")
+    return " · ".join(parts), GOLD if left < spare or limit < cap else MUTED
+
+
+def resistances(col, result, compact=False):
+    """Use the same numbers in the short and detailed comparison, worst damage first."""
+    effect = result.get("effect", {})
+    measured = effect.get("resistances", {})
+    if not measured:
+        return
+    damage = effect["damage_pct"]
+    urgent = bool(effect["risks"] or any(pct > 0 for pct in damage.values()))
+
+    def rank(key):
+        v = measured[key]
+        if damage[key] > 0:
+            return (0, -damage[key])
+        spent = v["spare_before"] - v["spare_after"]
+        lowered = v["limit_before"] - v["limit_after"]
+        if spent > 0 or lowered > 0:
+            return (1, -max(spent, lowered))
+        return (2, damage[key])
+
+    ordered = sorted(measured, key=rank)
+    assumed = False
+    for key in ordered:
+        values = measured[key]
+        if compact and result.get("equip_error") and damage[key] <= 0:
+            continue
+        if (
+            compact
+            and urgent
+            and values["before"] == values["after"]
+            and values["spare_after"] >= values["spare_before"]
+            and values["limit_after"] >= values["limit_before"]
+        ):
+            # Preserve the red alerts. Harmless surplus gains remain in the full report.
+            continue
+        assumed |= values["assumed"]
+        line_text, color = _resistance_line(key, values, damage[key])
+        status = txt(line_text, "caption" if compact else "", True, color)
+        status.setAccessibleName("После замены · " + gear._LABEL[key])
+        status.setToolTip(next(entry["detail"] for entry in effect["rows"] if entry["key"] == key))
+        col.addWidget(status)
+    if assumed:
+        col.addWidget(txt("Если предел не указан, расчёт по 75%.", "small", True, MUTED))
+
+
 def summary(col, result):
     lead = result.get("lead")
     if not lead:
@@ -281,16 +360,7 @@ def summary(col, result):
             col.addWidget(txt(threshold, "caption", True, GOLD))
     if result["weapon_change"] and not decision.get("damage"):
         col.addWidget(txt("   ·   ".join(result["weapon_change"]), "caption", True))
-    for entry in result["effect"]["rows"]:
-        if entry["key"] in swap.RESISTS and entry["tone"] == "bad":
-            col.addWidget(
-                txt(
-                    f"{entry['label']}   {entry['before']} → {entry['after']}   ·   Входящий урон {swap.RESIST_LABEL[entry['key']]} {signed(result['effect']['damage_pct'][entry['key']])}% при прочих равных.",
-                    "",
-                    True,
-                    COLOR["bad"],
-                )
-            )
+    resistances(col, result)
     for entry in result["conditional"]:
         col.addWidget(
             txt(f"{entry['label']}   {signed(entry['delta'])}   ·   {entry['math']}", "caption", True, GOLD)
@@ -339,6 +409,7 @@ def details(window, result, lay):
         )
     known = result["totals"]
     if known["rows"]:
+        buffers = reserve_labels(result)
         col.addWidget(line())
         col.addWidget(
             txt(
@@ -359,7 +430,11 @@ def details(window, result, lay):
                 row(
                     (txt(label, "", True), 5),
                     (txt(old + "  →  " + new, "", True), 4),
-                    txt(diff, "strong", color=MINT if diff.startswith("+") else COLOR["bad"]),
+                    txt(
+                        diff,
+                        "strong",
+                        color=GOLD if label in buffers else MINT if diff.startswith("+") else COLOR["bad"],
+                    ),
                 )
             )
     if result["priority_names"]:

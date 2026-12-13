@@ -101,11 +101,30 @@ def _resistance(result, sheet, changes, key):
     result["projected"].update({key: total, cap_key: limit})
     result["effective"][key] = change
     result["damage_pct"][key] = damage
+    # Reuse the measured values on both surfaces. An unknown total, a stale
+    # snapshot or an unmeasured cap change must never yield a reserve of zero.
+    result["resistances"][key] = {
+        "before": old,
+        "after": new,
+        "spare_before": spare,
+        "spare_after": remaining,
+        "limit_before": cap,
+        "limit_after": limit,
+        "assumed": assumed,
+    }
     detail = (
         f"Максимум {_fmt(cap)}% → {_fmt(limit)}%, запас {_fmt(spare)} → {_fmt(remaining)} п. п. "
         f"Входящий урон {kind} {_fmt(damage, '%', signed=True) if damage else 'без изменений'}."
     )
-    tone = "good" if change > 0 else "bad" if change < 0 else "warn" if remaining < spare else "neutral"
+    tone = (
+        "good"
+        if change > 0
+        else "bad"
+        if change < 0
+        else "warn"
+        if remaining < spare or limit < cap
+        else "neutral"
+    )
     result["rows"].append(_row(key, label, before, display(total, limit), detail + assumption, tone))
 
 
@@ -230,7 +249,15 @@ def assess(
     damage of each type with its own previous value. projected contains only known
     fields touched by this comparison, not a fresh character snapshot.
     """
-    result = {"rows": [], "risks": [], "notes": [], "effective": {}, "damage_pct": {}, "projected": {}}
+    result = {
+        "rows": [],
+        "risks": [],
+        "notes": [],
+        "effective": {},
+        "damage_pct": {},
+        "projected": {},
+        "resistances": {},
+    }
     notes = result["notes"]
     current = items.get(slot)
     active = sheet.get("weapon_set", 1)

@@ -187,6 +187,20 @@ def impact_check(w, capture):
     assert s.stale
     w.undo_gear()
     assert not s.stale
+    w.inspect(ring("Moon Coil", 20) + "\n+28% to Cold Resistance", True)
+    s.set_sheet({"fire": 89, "cold": 97, "fire_cap": 75, "cold_cap": 75})
+    w.inspect(ring("Dawn Loop", 70) + "\n+8% to Fire Resistance\n+12% to Cold Resistance")
+    for root in (w.view, w.overlay):
+        answers = " ".join(q.text() for q in root.findChildren(QLabel) if q.isVisible())
+        assert "запас 22 → 6" in answers and "запас 14 → 22" in answers
+        assert "потерь по карточке нет" not in answers
+    capture(w.overlay, "resistance-spare")
+    capture(w, "resistance-details")
+    s.set_sheet({"fire": 89, "cold": 90, "fire_cap": 75, "cold_cap": 75})
+    w.refresh_screen(False)
+    harms = s.comparison()
+    assert harms and harms["decision"]["action"] == "block" and harms["effect"]["damage_pct"]["cold"] == 4
+    capture(w.overlay, "resistance-crossing")
     s.set_sheet({})
     w.inspect(ring("Training Ring", 55) + "\n+55 to maximum Mana", True)
     for n in range(1, 13):

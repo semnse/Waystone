@@ -454,16 +454,9 @@ class Overlay(QWidget):
             if flags:
                 col.addWidget(txt("   ·   ".join(flags), "caption", True, GOLD))
             if dangers:
-                key, pct = max(dangers, key=lambda p: p[1])
-                col.addWidget(
-                    txt(
-                        f"Входящий урон {swap.RESIST_LABEL[key]} {swap.number(pct)}%",
-                        "strong",
-                        True,
-                        COLOR["bad"],
-                    )
-                )
-            deltas = [r for r in result["rows"] if r[-1].startswith(("+", "-", "−"))]
+                impact_view.resistances(col, result, compact=True)
+            measured = impact_view.measured_labels(result)
+            deltas = [r for r in result["rows"] if r[0] not in measured and r[-1].startswith(("+", "-", "−"))]
             if blocked or (
                 self.tone == "bad" and not title.startswith("Лучше оставить") and not urgent and not flask
             ):
@@ -514,8 +507,8 @@ class Overlay(QWidget):
                     )
                 )
             notes = []
-            if result.get("reserve") and not (urgent or blocked or dangers):
-                notes.append("Изменился запас сверх предела. Проверь подробности.")
+            if not dangers:
+                impact_view.resistances(col, result, compact=True)
             if (
                 decision
                 and decision["detail"]
@@ -547,7 +540,7 @@ class Overlay(QWidget):
                 actions.append(
                     btn("Уже надето", self.main.equip, "mini", "Запомнить в слоте «" + j.SLOTS[s.slot] + "»")
                 )
-            col.addWidget(row(*actions, gap=6))
+            return row(*actions, gap=6)
         elif self.kind == "saved" and s.undo:
             col.addWidget(
                 row(
@@ -732,6 +725,7 @@ class Overlay(QWidget):
         else:
             self._heading(col, s)
         body, content = frame(gap=6)
+        compare_actions = None
         if not s.awaiting_hero:
             self._warnings(content, s)
         if s.awaiting_hero:
@@ -739,7 +733,7 @@ class Overlay(QWidget):
         elif self.main.kit.active:
             self.main.kit.show(content)
         elif self.message:
-            self._notification(content, s, result)
+            compare_actions = self._notification(content, s, result)
         elif self.mode in (1, 3):
             self._list(content, s)
         else:
@@ -760,6 +754,8 @@ class Overlay(QWidget):
                 label.setText(re.sub(r"([^\s\u200b]{15})(?=[^\s\u200b]{6})", r"\1" + "\u200b", label.text()))
         scroll.setWidget(body)
         col.addWidget(scroll)
+        if compare_actions is not None:
+            col.addWidget(compare_actions)
         if not (s.awaiting_hero or self.main.kit.active or self.message) and s.nav.go:
             col.addWidget(line())
             arrow = txt("Дальше  →  " + s.nav.go, "gold", True, GOLD)

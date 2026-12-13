@@ -957,7 +957,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.4.1   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.4.2   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )

@@ -62,6 +62,23 @@ def _names(keys):
     return ", ".join(gear._LABEL[k].lower() for k in keys[:2])
 
 
+def _benefit(numeric, key, effect):
+    """Separate the gain on an item from the resistance actually used by the hero."""
+    measured = effect.get("resistances", {})
+    if not measured:
+        return _stat(numeric, key) + " · потерь по карточке нет"
+    kind = key.removeprefix("max_")
+    if kind in measured:
+        net = effect["effective"][kind]
+        return gear._LABEL[kind] + " " + gear._fmt(net, kind, True) + " у героя"
+    change = _stat(numeric, key)
+    if any(v["limit_after"] < v["limit_before"] for v in measured.values()):
+        return change + " · снизится предел сопротивления"
+    if any(v["spare_after"] < v["spare_before"] for v in measured.values()):
+        return change + " · запас сопротивления снизится"
+    return change
+
+
 def decide(r, new, old, slot, profile, priorities, stale):
     verdict = r["verdict"]
     effect = r.get("effect", {})
@@ -204,6 +221,8 @@ def decide(r, new, old, slot, profile, priorities, stale):
     gain = next((k for k in positives if k in keys), None)
     loss = next((k for k in losses if k in keys), None)
     if not positives:
+        if r.get("reserve") and not losses and not partial:
+            return action("keep", "Действующее сопротивление не изменится.", source="Защита")
         return action(
             "keep",
             ("Станет ниже. " + _stat(numeric, losses[0], end=True))
@@ -221,7 +240,7 @@ def decide(r, new, old, slot, profile, priorities, stale):
         if not keys or gain:
             return action(
                 "take",
-                _stat(numeric, gain or positives[0]) + " · потерь по карточке нет",
+                _benefit(numeric, gain or positives[0], effect),
                 source=rule,
             )
         return action(
