@@ -168,10 +168,12 @@ def _attribute(result, sheet, current, item, others, changes, key):
         if available is None:
             details.append("Проверь бонус снятой вещи.")
         elif available < need:
+            result["before_requirements"][key] = (available, need)
             risks.append(
                 f"Без прежней вещи останется {_fmt(available)} {unit}. Чтобы надеть находку, нужно {_fmt(need)}."
             )
         elif final is not None and final < need:
+            result["requirements"].setdefault(key, {})["new"] = need
             risks.append(f"Находка требует {_fmt(need)} {unit}, после замены останется {_fmt(final)}.")
     if scaled:
         details.append("Для процентного бонуса нужна база до множителей. Сверь требования в игре.")
@@ -191,6 +193,7 @@ def _attribute(result, sheet, current, item, others, changes, key):
             risks.append(
                 f"«{name}» может отключиться. Нужно {_fmt(required)} {unit}, останется {_fmt(final)}."
             )
+            result["requirements"].setdefault(key, {})[slot] = required
             details.append(f"Для «{name}» нужно {_fmt(required)}.")
     if not details:
         details.append("Проверь требования камней." if final < base else "Учтены прямые бонусы вещей.")
@@ -220,6 +223,7 @@ def _spirit(result, sheet, changes):
     elif balance < 0:
         after, tone = f"Дефицит {_fmt(-balance)}", "bad"
         detail = "Проверь постоянные эффекты и приспешников."
+        result["spirit_shortage"] = -balance
         result["risks"].append(f"Для прежнего резервирования не хватит {_fmt(-balance)} духа.")
     else:
         detail, tone = "При том же резервировании.", "good" if balance > free else "warn"
@@ -252,6 +256,8 @@ def assess(
     result = {
         "rows": [],
         "risks": [],
+        "before_requirements": {},
+        "requirements": {},
         "notes": [],
         "effective": {},
         "damage_pct": {},

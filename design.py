@@ -117,8 +117,8 @@ QMessageBox {background:#17242f;}
 """
 
 
-class GuideLabel(QLabel):
-    """Fit a guide title or author after the parent stylesheet and layout take effect."""
+class ElidedLabel(QLabel):
+    """Fit one line after layout and keep the complete text accessible."""
 
     def __init__(self, value, role):
         super().__init__()

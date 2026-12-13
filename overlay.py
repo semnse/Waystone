@@ -19,7 +19,7 @@ from design import (
     MINT,
     Atlas,
     Badge,
-    GuideLabel,
+    ElidedLabel,
     btn,
     frame,
     hud_font,
@@ -166,6 +166,9 @@ class Overlay(QWidget):
         self.kind = ""
         self.tone = "neutral"
         self.card = None
+        self._zone_key = None
+        self._zone_scroll = None
+        self._zone_offset = 0
         self.timeout = QTimer(self)
         self.timeout.setSingleShot(True)
         self.timeout.timeout.connect(self.clear)
@@ -317,9 +320,6 @@ class Overlay(QWidget):
             button.setAccessibleName(label)
             buttons.append((button, 1))
         col.addWidget(row(*buttons, gap=7))
-        current = s.items.get(s.slot)
-        if current:
-            col.addWidget(txt("Надето   ·   " + current["name"], "caption", True))
 
     def _heading(self, col, s, show_mode):
         _, _, toggle, cycle = self.main.hot
@@ -327,7 +327,7 @@ class Overlay(QWidget):
         emblem = Badge(38, s.level or "–")
         emblem.setToolTip("Уровень героя. Перетащи панель за заголовок.")
         emblem.setCursor(Qt.CursorShape.OpenHandCursor)
-        build = GuideLabel(j.short_build(s.stage), "strong")
+        build = ElidedLabel(j.short_build(s.stage), "strong")
         build.setCursor(Qt.CursorShape.OpenHandCursor)
         light = btn(
             "◐",
@@ -434,8 +434,13 @@ class Overlay(QWidget):
 
     def _notification(self, col, s, result):
         title, *notes = self.message.splitlines()
-        if result and s.slot in ("Ring1", "Ring2"):
-            self._ring_choices(col, s)
+        ring = result and s.slot in ("Ring1", "Ring2") and s.items.get(s.slot)
+        effect = result.get("effect", {}) if result else {}
+        urgent = effect.get("risks", [])
+        dangers = [key for key, pct in effect.get("damage_pct", {}).items() if pct > 0]
+        dense = len(urgent) + len(dangers) > 1
+        if ring and not dense:
+            col.addWidget(txt("Надето   ·   " + ring["name"], "caption", True))
         decision = result.get("decision") if result else None
         weapon = bool(result and s.slot.startswith("Weapon") and s.items.get(s.slot))
         if decision:
@@ -454,17 +459,23 @@ class Overlay(QWidget):
             if flask:
                 label = "Флакон жизни" if s.candidate["kind"] == "life_flask" else "Флакон маны"
                 label += " " + ("II" if s.slot == "Flask2" else "I")
-            if weapon:
+            if ring and dense:
+                col.addWidget(
+                    row(
+                        (ElidedLabel(ring["name"], "caption"), 1),
+                        txt("→", "caption", color=MINT),
+                        (ElidedLabel(item, "strong"), 1),
+                        gap=5,
+                    )
+                )
+            elif weapon:
                 old = impact_view.short(s.items[s.slot]["name"], 23)
                 col.addWidget(txt(old + "   →   " + impact_view.short(item, 27), "strong", True))
             else:
                 col.addWidget(txt(label + "   ·   " + item, "strong", True))
             if flask and s.items.get(s.slot):
                 col.addWidget(txt("Надето   ·   " + s.items[s.slot]["name"], "caption", True))
-            effect = result.get("effect", {})
-            urgent = effect.get("risks", [])
             thresholds = result.get("thresholds", [])
-            dangers = [(k, pct) for k, pct in effect.get("damage_pct", {}).items() if pct > 0]
             blocked = result.get("equip_error")
             mismatch = effect.get("set_mismatch")
             incomplete = result.get("incomplete")
@@ -478,15 +489,19 @@ class Overlay(QWidget):
                 col.addWidget(txt(result["reasons"][0], "strong", True, COLOR["bad"]))
             if mismatch:
                 col.addWidget(txt(mismatch, "caption", True, GOLD))
+            requirements = impact_view.compact_requirements(effect) if urgent else ""
             if urgent:
-                col.addWidget(txt(urgent[0], "caption", True, COLOR["bad"]))
+                warning = txt(requirements or urgent[0], "caption", True, COLOR["bad"])
+                if requirements:
+                    warning.setToolTip(escape("\n".join(urgent)).replace("\n", "<br>"))
+                col.addWidget(warning)
             elif thresholds and not dangers:
                 col.addWidget(txt(thresholds[0], "caption", True, GOLD))
             flags = []
-            if len(urgent) > 1:
+            if len(urgent) > 1 and not requirements:
                 flags.append(f"Ещё рисков — {len(urgent) - 1}")
             if incomplete:
-                flags.append("Часть свойств не учтена")
+                flags.append(impact_view.partial_label(result))
             if flags:
                 col.addWidget(txt("   ·   ".join(flags), "caption", True, GOLD))
             if dangers:
@@ -650,7 +665,7 @@ class Overlay(QWidget):
             bar.append(txt(tag, "small", color=GOLD))
         if here:
             bar.append(done(s.qkey, "Готово", s.quest[1]))
-        if s.last_task:
+        if s.last_task and not actions:
             key = s.last_task[2]
             bar.append(
                 btn(
@@ -782,13 +797,40 @@ class Overlay(QWidget):
             lines.addWidget(txt(value, "caption", True, "#cfdee7"))
             col.addWidget(group)
 
+    def _remember_zone(self, s):
+        # Each refresh replaces the scroll area. Only a scroll from this same
+        # hero and zone may survive, including a temporary item comparison.
+        key = (s.context, s.snap["zone"]) if self.mode == 2 and not s.awaiting_hero else None
+        if key is None or key != self._zone_key:
+            self._zone_offset = 0
+        elif self._zone_scroll is not None:
+            bar = self._zone_scroll.verticalScrollBar()
+            if bar.maximum():
+                self._zone_offset = -1 if bar.value() == bar.maximum() else bar.value()
+        self._zone_key = key
+        self._zone_scroll = None
+
+    def _zone_receipt(self, col, s):
+        ctx, zone, key = s.last_task
+        record = next((r for k, r in j.tasks(s.act, s.profile) if k == key), None) if s.act else None
+        caption = (record[2] or record[1]) if record else "Шаг кампании"
+        label = ElidedLabel("Отмечено   ·   " + caption, "caption")
+        undo = btn(
+            "Отмена",
+            lambda: self.main.mark_here(key, zone, ctx, True),
+            "mini",
+            "Убрать последнюю отметку в этой зоне",
+        )
+        col.addWidget(row((label, 1), undo))
+
     def refresh(self):
+        s = self.main.s
+        self._remember_zone(s)
         self.appearance()
         if self.card is not None:
             self.lay.removeWidget(self.card)
             self.card.hide()
             self.card.deleteLater()
-        s = self.main.s
         result = self._current_comparison(s)
         inline = self.kind in ("stage", "level") and bool(s.nav.go)
         takeover = bool(self.message) and not inline
@@ -806,6 +848,8 @@ class Overlay(QWidget):
             col.addWidget(line())
         else:
             self._heading(col, s, not takeover)
+        if result and s.slot in ("Ring1", "Ring2") and not (s.awaiting_hero or self.main.kit.active):
+            self._ring_choices(col, s)
         body, content = frame(gap=6)
         compare_actions = None
         if not s.awaiting_hero:
@@ -840,6 +884,10 @@ class Overlay(QWidget):
         col.addWidget(scroll)
         if compare_actions is not None:
             col.addWidget(compare_actions)
+        if self._zone_key and not (self.main.kit.active or takeover):
+            self._zone_scroll = scroll
+            if s.last_task:
+                self._zone_receipt(col, s)
         if not (s.awaiting_hero or self.main.kit.active or takeover) and s.nav.go:
             col.addWidget(line())
             arrow = txt("Дальше  →  " + s.nav.go, "gold", True, GOLD)
@@ -909,6 +957,10 @@ class Overlay(QWidget):
         self.lay.activate()
         height = (QApplication.screenAt(self.anchor) or self.main.screen()).availableGeometry().height()
         limit = max(190, min(304, int(height * 0.40) - 104))
+        if result and result.get("decision", {}).get("action") == "block":
+            # On a short display, leave room for both the gains and the risks.
+            # Never expand past the regular desktop limit or the available height.
+            limit = max(limit, min(304, height - 220))
         width = self.width() - 26
         needed = (
             content.totalHeightForWidth(width) if content.hasHeightForWidth() else content.sizeHint().height()
@@ -920,4 +972,7 @@ class Overlay(QWidget):
         body.setFixedSize(width, needed)
         scroll.setFixedHeight(min(limit, needed))
         self.setFixedHeight(self.card.sizeHint().height())
+        if self._zone_scroll is not None and self._zone_offset:
+            bar = scroll.verticalScrollBar()
+            bar.setValue(bar.maximum() if self._zone_offset == -1 else self._zone_offset)
         self.clamp()

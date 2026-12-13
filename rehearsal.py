@@ -5,11 +5,11 @@ import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QCoreApplication, QEvent, Qt
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QScrollArea
 
 import guides
 import journey as j
-from design import GuideLabel
+from design import ElidedLabel
 from session import Session
 
 BLADE = """Item Class: Two Hand Swords
@@ -774,6 +774,60 @@ def navigation_check(w, capture):
     capture(w.overlay, "island-new-stage")
     labels = " ".join(q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
     assert all(t in labels for t in ("Этап изменился", "Great White One", "Singing Caverns"))
+    arrive("Jungle Ruins")
+    viewport_check(w, capture)
+
+
+def viewport_check(w, capture):
+    """Check a long quest list and an item with competing effects after a stage change."""
+    s, hud = w.s, w.overlay
+    assert w.testing and s.home.is_relative_to(Path(tempfile.gettempdir()))
+
+    def scroll():
+        QApplication.processEvents()
+        return next(q for q in hud.findChildren(QScrollArea, "hudScroll") if q.isVisible())
+
+    hud.select(2)
+    bar = scroll().verticalScrollBar()
+    assert bar.maximum() > 0
+    bar.setValue(bar.maximum())
+    capture(hud, "zone-bottom")
+    previous = dict(s.checks)
+    w.mark_here("quest3.47", s.snap["zone"], s.context)
+    capture(hud, "zone-saved")
+    assert s.checks == {**previous, "quest3.47": True}
+    assert scroll().verticalScrollBar().value() > 0
+    undo = next(b for b in hud.findChildren(QPushButton) if b.isVisible() and b.text() == "Отмена")
+    assert not scroll().isAncestorOf(undo)
+    undo.click()
+    capture(hud, "zone-restored")
+    assert s.checks == previous
+    boots = ring("Silent Step", 22).replace("Rings", "Boots").replace("Iron Ring", "Leather Boots")
+    w.inspect(boots.replace("Level 10", "Level 39, 87 Dex"), True)
+    w.inspect(
+        ring("Штормовой обод", 34)
+        + "\n+28% to all Elemental Resistances\n+24% to Chaos Resistance\n+23 to Dexterity",
+        True,
+    )
+    s.set_priorities(["life"])
+    s.set_sheet(
+        {"dex": 96, "dex_min": 85, "fire": 87, "cold": 95, "lightning": 82, "chaos": 76, "weapon_set": 1}
+    )
+    w.inspect(
+        ring("Солнечный узел", 87) + "\n+7% to all Elemental Resistances\n+4 to Dexterity"
+        "\n+20 to maximum Mana\n+10% increased Attack Speed while moving"
+    )
+    capture(hud, "defence-table")
+    capture(w, "defence-full")
+    risk = s.comparison()
+    assert risk and not risk["personal"] and not risk["sample"]
+    assert risk["effect"]["damage_pct"] == {"lightning": 56, "fire": 36, "cold": 4}
+    assert risk["unknown"] == ["chaos"]
+    for root in (hud, w.view):
+        text = " ".join(q.text() for q in root.findChildren(QLabel) if q.isVisible())
+        assert all(t in text for t in ("молнией +56%", "огнём +36%", "холодом +4%", "+53", "Не надевай"))
+    hud.clear()
+    assert scroll().verticalScrollBar().value() > 0
 
 
 def stage_check(w, capture):
@@ -860,7 +914,7 @@ def rehearse(app, cls, planner, out):
             if not q.isVisible() or q.wordWrap():
                 continue
             needed, available = q.sizeHint().width(), q.width()
-            if isinstance(q, GuideLabel):
+            if isinstance(q, ElidedLabel):
                 # The layout reserves space for the full title if possible.
                 # Check the actual text being painted, including the ellipsis.
                 needed = q.fontMetrics().horizontalAdvance(q.text())

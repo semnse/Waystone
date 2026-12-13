@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QGridLayout, QLineEdit, QVBoxLayout
 
 import gear
+import journey as j
 import local_choice
 import swap
 from design import COLOR, GOLD, MINT, MUTED, TEXT, btn, combo, frame, line, row, txt
@@ -285,6 +286,60 @@ def _resistance_line(key, values, damage):
     return " · ".join(parts), GOLD if left < spare or limit < cap else MUTED
 
 
+def compact_requirements(effect):
+    """Keep checks before equipping distinct from the projected post-swap totals."""
+    before = effect.get("before_requirements", {})
+    required = effect.get("requirements", {})
+    shortage = effect.get("spirit_shortage")
+    count = len(before) + sum(len(slots) for slots in required.values()) + bool(shortage)
+    if count < 2 or count != len(effect["risks"]):
+        return ""
+    lines = [
+        f"Без прежней вещи   ·   {gear._LABEL[key]} {available:g} из {need:g}"
+        for key, (available, need) in before.items()
+    ]
+    names = {**j.SLOTS, "skills": "Умения", "new": "Находка"}
+    for key, limits in required.items():
+        value = effect["projected"][key]
+        lines.append(f"{gear._LABEL[key]} после замены {value:g}   ·   нужно {max(limits.values()):g}")
+        lines.append("   ·   ".join(f"{names.get(slot, slot)} {limit:g}" for slot, limit in limits.items()))
+    if shortage:
+        lines.append(f"Не хватит {shortage:g} духа")
+    return "\n".join(lines)
+
+
+def partial_label(result, compact=True):
+    text = "Часть свойств не учтена"
+    unknown = result.get("unknown", [])
+    if unknown:
+        label = gear._LABEL[unknown[0]]
+        more = f" и ещё {len(unknown) - 1}" if len(unknown) > 1 else ""
+        if compact:
+            return f"{text}   ·   {label}{more} — ?"
+        text += f". Не удалось сравнить «{label}»{more}"
+    return text if compact else text + ". Список ниже."
+
+
+def _damage_table(col, effect, keys):
+    """Keep all simultaneous increases visible with effective defence and surplus."""
+    grid = QGridLayout()
+    grid.setHorizontalSpacing(5)
+    grid.setVerticalSpacing(2)
+    for i, (label, stretch) in enumerate((("Входящий урон", 44), ("Сопр.", 31), ("Запас, п.п.", 25))):
+        grid.setColumnStretch(i, stretch)
+        grid.addWidget(txt(label, "small", True, MUTED), 0, i)
+    for n, key in enumerate(keys, 1):
+        v = effect["resistances"][key]
+        amount = signed(effect["damage_pct"][key])
+        damage = txt(f"{swap.RESIST_LABEL[key]} {amount}%", "caption", True, COLOR["bad"])
+        damage.setAccessibleName("После замены · " + gear._LABEL[key])
+        damage.setToolTip(next(entry["detail"] for entry in effect["rows"] if entry["key"] == key))
+        grid.addWidget(damage, n, 0)
+        grid.addWidget(txt(f"{v['before']:g}% → {v['after']:g}%", "caption", True), n, 1)
+        grid.addWidget(txt(f"{v['spare_before']:g} → {v['spare_after']:g}", "caption", True), n, 2)
+    col.addLayout(grid)
+
+
 def resistances(col, result, compact=False):
     """Use the same numbers in the short and detailed comparison, worst damage first."""
     effect = result.get("effect", {})
@@ -306,6 +361,11 @@ def resistances(col, result, compact=False):
 
     ordered = sorted(measured, key=rank)
     assumed = False
+    dangers = [key for key in ordered if damage[key] > 0]
+    if compact and len(dangers) > 1:
+        _damage_table(col, effect, dangers)
+        assumed = any(measured[key]["assumed"] for key in dangers)
+        ordered = ordered[len(dangers) :]
     for key in ordered:
         values = measured[key]
         if compact and result.get("equip_error") and damage[key] <= 0:
@@ -370,7 +430,7 @@ def summary(col, result):
             txt("При стандартных бонусах характеристик, до множителей и особых эффектов.", "small", True)
         )
     if result["incomplete"]:
-        col.addWidget(txt("Часть свойств не учтена. Список ниже.", "caption", True, GOLD))
+        col.addWidget(txt(partial_label(result, compact=False), "caption", True, GOLD))
     if result.get("recovered_effects"):
         col.addWidget(
             txt(

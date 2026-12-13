@@ -43,7 +43,7 @@ from design import (
     GOLD,
     QSS,
     Badge,
-    GuideLabel,
+    ElidedLabel,
     btn,
     combo,
     frame,
@@ -189,9 +189,9 @@ class Window(QMainWindow):
             self.base.removeWidget(self.head)
             self.head.deleteLater()
         self.head, h = frame("bar", (22, 15, 22, 15), gap=14, horiz=True)
-        h.addWidget(GuideLabel(j.short_build(s.stage), "brand"))
+        h.addWidget(ElidedLabel(j.short_build(s.stage), "brand"))
         if s.stage and s.stage.get("author"):
-            author = GuideLabel(s.stage["author"], "caption")
+            author = ElidedLabel(s.stage["author"], "caption")
             author.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
             author.setMaximumWidth(126)
             h.addWidget(author)

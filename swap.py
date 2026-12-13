@@ -231,6 +231,7 @@ def review(candidate, items, slot, level, profile, priorities, sheet, stale, his
         floor = current.get(key + "_min")
         target = state["projected"].get(key)
         if floor and target is not None and target < floor:
+            state["requirements"].setdefault(key, {})["skills"] = floor
             risks.append(
                 f"{gear._LABEL[key]} после замены {target:g}. Для твоих умений нужно хотя бы {floor}."
             )
