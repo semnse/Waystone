@@ -397,6 +397,14 @@ class Overlay(QWidget):
                     else btn("Выбрать", self.main.restore_window, "mini"),
                 )
             )
+        elif s.stage_notice and not self.message and not self.main.kit.active and self.mode != 2:
+            notice = txt(s.stage_notice, "caption", True, GOLD)
+            if s.fixed:
+                auto = btn("Вернуть авто", lambda: self.main.change_stage(""), "hudAction")
+                auto.setAccessibleName("Вернуть автовыбор этапа")
+                col.addWidget(row((notice, 1), auto))
+            else:
+                col.addWidget(notice)
         busy = self.main.keys.busy if self.main.keys else []
         if busy:
             col.addWidget(txt("Клавиши заняты · " + ", ".join(busy), "caption", True, GOLD))
@@ -553,6 +561,18 @@ class Overlay(QWidget):
     def _tree(self, col, s, show_map):
         path = s.path_nodes
         if len(path) < 2:
+            if not show_map and s.description and not s.targets and not s.stage_gap:
+                note = " ".join(s.description.split())
+                col.addWidget(
+                    txt(
+                        j.readable_stage(s.stage)
+                        + "   ·   "
+                        + (note if len(note) <= 145 else note[:144] + "…"),
+                        "caption",
+                        True,
+                    )
+                )
+                return
             col.addWidget(txt(self.main.no_path(), "caption", True))
             return
         name, stat = j.title(path[1]), j.describe(path[1])
@@ -685,12 +705,29 @@ class Overlay(QWidget):
                 )
                 for skill in skills
             ]
-        if not groups:
+        if not groups and s.stage_gap:
+            col.addWidget(btn("Выбрать этап", lambda: self.main.restore_window(6), "hudAction"))
+        elif not groups and s.description:
+            col.addWidget(txt("Заметки   ·   " + j.readable_stage(s.stage), "strong", True, GOLD))
+            note = s.description
+            col.addWidget(txt(note if len(note) <= 380 else note[:379] + "…", "caption", True))
+            if len(note) > 380:
+                col.addWidget(btn("Весь текст", lambda: self.main.restore_window(2), "hudAction"))
+        elif not groups and s.skills:
+            boundary = s.transition[0] if s.transition else s.stage["end"] + 1
+            starts = [skill["start"] for skill in s.skills if s.level < skill["start"] < boundary]
+            hint = (
+                f"Первые умения появятся с ур. {min(starts)}."
+                if s.level and starts
+                else "На этом уровне нет активных умений."
+            )
+            col.addWidget(txt(hint, "", True))
+        elif not groups:
             col.addWidget(
                 txt(
                     "На этом этапе нет активных умений."
-                    if s.skills
-                    else "Добавь гайд во вкладке «Настройки».",
+                    if s.stage
+                    else "Выбери гайд во вкладке «Мои гайды».",
                     "",
                     True,
                 )

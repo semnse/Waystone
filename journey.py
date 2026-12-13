@@ -264,19 +264,25 @@ def loot(s):
 
 
 def upcoming(s):
-    if not s.stage or s.fixed:
+    if not s.stage or not s.transition:
         return ""
     from guides import advice
 
-    nxt = next((b for b in s.builds if not b["manual"] and b["start"] > s.level), None)
-    if not nxt:
-        return ""
-    future = advice(nxt, nxt["start"])
-    if s.profile == "generic" and future.get("description"):
-        summary = " ".join(future["description"].split())
-        return f"С ур. {nxt['start']}   ·   " + (summary if len(summary) < 130 else summary[:128] + "…")
-    old = {a["id"] for a in s.skills}
-    names = [a["name"] for a in future["skills"] if a["id"] not in old]
+    at, nxt = s.transition
+    future = advice(nxt, at)
+    old = {a["id"] for a in s.skills if a["active"]}
+    skills = [a for a in future["skills"] if a["active"]]
+    names = list(dict.fromkeys(a["name"] for a in skills if a["id"] not in old))
     if names:
-        return f"Этап с ур. {nxt['start']}   ·   В гайде появятся " + ", ".join(names[:3]) + "."
-    return f"Этап с ур. {nxt['start']}   ·   Сверь изменения в камнях и экипировке."
+        return (
+            f"С ур. {at}   ·   Новые умения   ·   " + ", ".join(names[:3]) + ("…" if len(names) > 3 else "")
+        )
+    previous = {gem_key(a) for a in s.skills if a["active"]}
+    changed = next((a for a in skills if gem_key(a) not in previous), None)
+    if changed:
+        links = ", ".join(changed["active_supports"]) or "без поддержек"
+        return f"С ур. {at}   ·   {changed['name']}   ·   {links[:112]}" + ("…" if len(links) > 112 else "")
+    if future.get("description"):
+        summary = " ".join(future["description"].split())
+        return f"С ур. {at}   ·   " + (summary if len(summary) < 130 else summary[:128] + "…")
+    return f"Этап с ур. {at}   ·   Сверь изменения в камнях и экипировке."

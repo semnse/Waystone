@@ -126,15 +126,48 @@ def dashboard(self: "Window", lay):
         lay.addWidget(box)
         return
     path = s.path_nodes
-    is_notes = not s.stage.get("passives") and bool(s.description)
+    is_notes = not s.stage_gap and not s.stage.get("passives") and bool(s.description)
     left, a = panel(
-        "ПОДСКАЗКА ЭТАПА" if is_notes else "СЛЕДУЮЩЕЕ ОЧКО",
+        "ЭТАП ГАЙДА" if s.stage_gap else "ПОДСКАЗКА ЭТАПА" if is_notes else "СЛЕДУЮЩЕЕ ОЧКО",
         badge_link("Мои гайды", lambda: self.go(6), "book")
-        if is_notes
+        if is_notes or s.stage_gap
         else badge_link("Дерево", lambda: self.go(1), "tree"),
         gap=8,
     )
-    if path:
+    if s.stage_gap:
+        if s.transition:
+            at, stage = s.transition
+            a.addWidget(txt("Следующий этап", "display", True))
+            a.addWidget(txt(j.upcoming(s), "body", True))
+            a.addWidget(
+                txt(
+                    "Переключится автоматически. Чтобы изучить этап заранее, открой предпросмотр.",
+                    "caption",
+                    True,
+                )
+            )
+            a.addWidget(row(btn("Посмотреть этап", lambda: self.preview_stage(stage, at), "go"), None))
+        else:
+            a.addWidget(txt("Диапазоны закончились", "display", True))
+            a.addWidget(
+                txt(
+                    "Выбери вариант наверху или проверь обновления в «Моих гайдах». Для просмотра последнего этапа закрепи его вручную.",
+                    "body",
+                    True,
+                )
+            )
+            a.addWidget(
+                row(
+                    btn(
+                        "Закрепить " + j.readable_stage(s.stage),
+                        lambda: self.change_stage(s.stage["path"]),
+                        "go",
+                    ),
+                    None,
+                )
+            )
+        a.addStretch()
+    elif path:
         a.addWidget(txt(j.title(path[1]), "heading", True))
         a.addWidget(txt(j.describe(path[1]) or "Сверь свойство в дереве", "strong", True, MINT))
         atlas = Atlas(s)
@@ -228,7 +261,12 @@ def dashboard(self: "Window", lay):
         if active := choice.get("active_supports", choice["supports"]):
             k.addWidget(txt("   ·   ".join(active), "caption", True, GOLD))
     if not s.skills and s.profile == "generic":
-        k.addWidget(txt("Выбери, какие свойства искать на вещах для этого гайда.", "body", True))
+        from preferences import OPTIONS
+
+        priorities = "   ·   ".join(OPTIONS[key] for key in s.priorities)
+        k.addWidget(
+            txt(priorities or "Выбери, какие свойства искать на вещах для этого гайда.", "body", True)
+        )
         k.addWidget(self.player_control(btn("Приоритеты вещей", self.edit_priorities, "go")))
     else:
         k.addWidget(txt(s.tip, "body", True))
@@ -277,18 +315,20 @@ def dashboard(self: "Window", lay):
             txt("Открой «Вещи» и вставь скопированный предмет. Горячие клавиши выключены.", "caption", True)
         )
     lay.addWidget(inv)
-    if preview := j.upcoming(s):
-        following = next((a for a in s.builds if not a["manual"] and a["start"] > s.level), None)
+    if not s.stage_gap and s.transition and (preview := j.upcoming(s)):
+        at, following = s.transition
         lay.addWidget(
             row(
                 (txt(preview, "caption", True), 1),
-                btn("Посмотреть этап", lambda: self.preview_stage(following), "ghost"),
+                btn("Посмотреть этап", lambda: self.preview_stage(following, at), "ghost"),
             )
         )
 
 
 def no_path(self: "Window"):
     s = self.s
+    if s.stage_gap:
+        return "Выбери диапазон вручную, чтобы посмотреть пассивные умения."
     return (
         "Выбери гайд во вкладке «Мои гайды»."
         if not s.stage
@@ -481,6 +521,13 @@ def stage_passives(build):
 
 def skills_page(self: "Window", lay):
     s = self.s
+    if s.stage_gap:
+        lay.addWidget(section("Камни и ротация"))
+        lay.addWidget(txt("Выбери этап в списке наверху, чтобы увидеть его камни и заметки.", "body", True))
+        if s.transition:
+            at, following = s.transition
+            lay.addWidget(row(btn("Посмотреть этап", lambda: self.preview_stage(following, at), "go"), None))
+        return
     count = sum(1 for skill in s.skills if s.checks.get(j.gem_key(skill)))
     lay.addWidget(
         section(
@@ -957,7 +1004,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.4.2   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.4.3   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )

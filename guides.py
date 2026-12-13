@@ -294,6 +294,57 @@ def choose_stage(builds: list[dict], level: int) -> dict:
     return ranges[0] if ranges else builds[0]
 
 
+def covers(stage: dict | None, level: int) -> bool:
+    """An unknown level cannot prove that an author range was missed."""
+    return bool(stage and (stage["manual"] or not level or stage["start"] <= level <= stage["end"]))
+
+
+def next_stage(builds: list[dict], level: int) -> tuple[int, dict] | None:
+    """Use the same selector as a level-up, including ties and resumed wider ranges."""
+    if not builds or not level:
+        return None
+    current = choose_stage(builds, level)
+    boundaries = {
+        n for b in builds if not b["manual"] for n in (b["start"], b["end"] + 1) if level < n <= 100
+    }
+    for at in sorted(boundaries):
+        stage = choose_stage(builds, at)
+        if covers(stage, at) and (stage is not current or not covers(current, level)):
+            return at, stage
+    return None
+
+
+def stage_preview(stage: dict, at: int, following: tuple[int, dict] | None = None) -> str:
+    """Separate active links from unlocks that still lie ahead at the transition."""
+    end_level = min(stage["end"], following[0] - 1) if following else stage["end"]
+    info = advice({**stage, "end": end_level}, at)
+    active, later = [], []
+    for skill in info["skills"]:
+        start = max(at, skill["start"])
+        end = min(end_level, skill["end"])
+        if start > end:
+            continue
+        if skill["active"]:
+            active.append("  ·  ".join([skill["name"], *skill["active_supports"]]))
+        else:
+            later.append((start, skill["name"]))
+        for link in skill["support_details"]:
+            unlock = max(start, link["start"])
+            if at < unlock <= min(end, link["end"]):
+                later.append((unlock, skill["name"] + " + " + link["name"]))
+    lines = [f"На уровне {at}", *active]
+    if not active:
+        lines.append("На этом уровне в файле нет активных умений.")
+    if later:
+        lines.append("Позже на этапе")
+        lines.extend(f"Ур. {n}   ·   {name}" for n, name in sorted(set(later)))
+    if info["description"]:
+        lines.extend(["Заметки автора", info["description"]])
+    elif info["tips"]:
+        lines.extend(["Подсказки", *info["tips"]])
+    return "\n\n".join(lines)
+
+
 # Some internal ids retain older names, e.g. MartialTempo -> Rapid Attacks I.
 # The first rank is not marked in these ids. Other guides may use unknown gems.
 _NAMES = {

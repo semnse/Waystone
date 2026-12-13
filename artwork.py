@@ -148,12 +148,28 @@ class Rail(QWidget):
         p.setFont(font(12, bold=True))
         y = self.height() / 2
         st = self.stage
-        if not st or st.get("manual") or not self.level or st["end"] <= st["start"]:
+        if (
+            not st
+            or st.get("manual")
+            or not self.level
+            or not st["start"] <= self.level <= st["end"]
+            or st["end"] == st["start"]
+        ):
+            if not self.level:
+                state = "Жду уровень из журнала"
+            elif not st:
+                state = "Выбери гайд"
+            elif st.get("manual"):
+                state = "Этап вручную"
+            elif st["start"] == self.level == st["end"]:
+                state = f"Этап для уровня {self.level}"
+            else:
+                state = f"Вне диапазона {st['start']}–{st['end']}"
             p.setPen(QColor(GOLD))
             p.drawText(
                 self.rect(),
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                "Этап вручную" if st and st.get("manual") else "Жду уровень из журнала",
+                state,
             )
             p.end()
             return

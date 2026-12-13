@@ -732,6 +732,53 @@ def navigation_check(w, capture):
     assert s.checks == initial
     w.filter_tasks("zone")
     capture(w, "island-turn-in")
+    stage_check(w, capture)
+
+
+def stage_check(w, capture):
+    """Exercise a friend's notes, a pinned range and a hole without touching the real planner."""
+    from library import save_notes
+
+    s = w.s
+    assert w.testing and s.home.is_relative_to(Path(tempfile.gettempdir()))
+    original = s.group
+    note = save_notes(
+        "Ледяная стрела", "1–20\nПроверь лук.\n21–50\nДобавь поддержку.\nПроверь ману.", s.home / "guides"
+    )
+    gap = save_notes("Путь мага", "1–35\nПервый набор.\n45–65\nСравни жезлы.", s.home / "guides")
+    s.scan()
+    w.change_guide(note)
+    for mode, name in ((0, "route"), (1, "skills")):
+        w.overlay.select(mode)
+        capture(w.overlay, "guide-note-" + name)
+        text = " ".join(q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
+        assert "Добавь поддержку" in text and "Добавь гайд" not in text
+    w.change_stage(s.builds[0]["path"])
+    w.overlay.select(1)
+    capture(w.overlay, "guide-pin")
+    auto = next(
+        b
+        for b in w.overlay.findChildren(QPushButton)
+        if b.isVisible() and b.accessibleName() == "Вернуть автовыбор этапа"
+    )
+    auto.click()
+    assert not s.fixed and s.stage["start"] == 21
+    w.change_guide(gap)
+    w.overlay.select(1)
+    assert (
+        s.stage_gap
+        and s.transition[0] == 45
+        and s.description == "Первый набор."
+        and "Сравни жезлы" in j.upcoming(s)
+    )
+    for mode in (0, 1):
+        w.overlay.select(mode)
+        QApplication.processEvents()
+        assert not any("Первый набор" in q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
+    capture(w.overlay, "guide-gap")
+    capture(w, "guide-gap-screen")
+    w.change_guide(original)
+    assert s.group == original and not s.stage_gap
 
 
 def rehearse(app, cls, planner, out):

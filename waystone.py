@@ -184,7 +184,7 @@ class Window(QMainWindow):
         if s.stage and s.stage.get("author"):
             h.addWidget(txt(wrap_name(s.stage["author"], 16), "caption"))
         h.addStretch()
-        stages = [(f"Авто   ·   {j.readable_stage(s.auto)}", "")]
+        stages = [("Авто   ·   нет этапа" if s.stage_gap else f"Авто   ·   {j.readable_stage(s.auto)}", "")]
         stages.extend((j.readable_stage(b), b["path"]) for b in s.builds)
         self.stage_combo = combo(stages, s.fixed["path"] if s.fixed else "", self.change_stage, 212)
         self.stage_combo.setVisible(bool(s.stage))
@@ -259,25 +259,10 @@ class Window(QMainWindow):
             if who:
                 controls.append(btn("Это я", self.confirm, "mini"))
             controls.append(btn("Указать героя", self.confirm_dialog, "mini"))
-        elif (
-            s.level
-            and s.stage
-            and not s.stage["manual"]
-            and not s.stage["start"] <= s.level <= s.stage["end"]
-        ):
-            controls.extend(
-                [
-                    (
-                        txt(
-                            f"У героя уровень {s.level}. Выбранный этап вне этого диапазона. Проверь этап наверху.",
-                            "caption",
-                            True,
-                            GOLD,
-                        ),
-                        1,
-                    )
-                ]
-            )
+        elif s.stage_notice:
+            controls.append((txt(s.stage_notice, "caption", True, GOLD), 1))
+            if s.fixed:
+                controls.append(btn("Вернуть авто", lambda: self.change_stage(""), "go"))
         if controls:
             self.banner = row(*controls)
             self.banner.setContentsMargins(22, 9, 22, 0)
@@ -360,6 +345,7 @@ class Window(QMainWindow):
         before = self.s.snap
         previous = self.s.context
         old_stage = self.s.stage
+        was_gap = self.s.stage_gap
         changed = self.s.tick()
         linked = self.gear_link.poll(self.s.context)
         if not changed:
@@ -384,7 +370,9 @@ class Window(QMainWindow):
             # Keep the item visible. The HUD will recalculate requirements at the new level.
             self.refresh_screen()
             return
-        if old_stage != self.s.stage:
+        if self.s.stage_gap and not was_gap:
+            self.overlay.notice("Проверь этап\n" + self.s.stage_notice, "warn", 6000)
+        elif old_stage != self.s.stage or was_gap != self.s.stage_gap:
             self.overlay.notice(
                 "Этап изменился\n" + j.readable_stage(self.s.stage) + "   ·   " + self.s.tip, "good"
             )
@@ -518,22 +506,19 @@ class Window(QMainWindow):
         self.s.select(fixed=path, goal="")
         self.refresh_screen(False)
 
-    def preview_stage(self, stage):
-        from guides import advice
+    def preview_stage(self, stage, at=None):
+        from guides import next_stage, stage_preview
 
-        content = advice(stage, stage["start"])
-        lines = [j.readable_stage(stage), *content["tips"], "", "Умения и поддержки из файла"]
-        lines.extend(
-            x["name"] + ("   ·   " + ", ".join(x["supports"]) if x["supports"] else "")
-            for x in content["skills"]
-        )
         win = QDialog(self)
         win.setWindowTitle("Следующий этап   ·   текущий выбор не изменится")
         win.resize(680, 510)
         lay = QVBoxLayout(win)
+        lay.addWidget(txt("Следующий этап   ·   " + j.readable_stage(stage), "heading", True))
+        lay.addWidget(txt("Предпросмотр. Этап героя останется прежним.", "caption", True))
         field = QPlainTextEdit()
         field.setReadOnly(True)
-        field.setPlainText("\n\n".join(lines))
+        level = at or stage["start"]
+        field.setPlainText(stage_preview(stage, level, next_stage(self.s.builds, level)))
         lay.addWidget(field)
         lay.addWidget(btn("Назад к герою", win.accept, "primary"))
         win.exec()

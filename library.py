@@ -315,7 +315,16 @@ def guide_library(w, lay):
                     )
             if key in w.guide_sync.errors:
                 col.addWidget(txt(w.guide_sync.errors[key], "caption", True, GOLD))
-            if b.get("description_text"):
+            if not guides.covers(b, s.level) and not (active and s.fixed):
+                col.addWidget(
+                    txt(
+                        f"Для уровня {s.level} нет этапа. Диапазон можно выбрать вручную.",
+                        "caption",
+                        True,
+                        GOLD,
+                    )
+                )
+            elif b.get("description_text"):
                 col.addWidget(txt(concise(b["description_text"], 135), "caption", True))
             if active and s.profile == "generic":
                 col.addWidget(

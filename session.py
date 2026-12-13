@@ -257,20 +257,39 @@ class Session:
         fixed = self.player.get("fixed")
         self.fixed = next((b for b in self.builds if b["path"] == fixed), None)
         self.stage = self.fixed or self.auto
-        self.profile = self.stage["profile"] if self.stage else "generic"
+        self.transition = None if self.fixed else guides.next_stage(self.builds, self.level)
+        self.stage_gap = bool(self.stage and not self.fixed and not guides.covers(self.stage, self.level))
+        self.stage_notice = ""
+        if self.fixed and not guides.covers(self.fixed, self.level):
+            self.stage_notice = f"Закреплён {self.fixed['start']}–{self.fixed['end']} · ур. {self.level}"
+        elif self.stage_gap and self.stage:
+            if self.transition:
+                self.stage_notice = f"Для ур. {self.level} нет этапа. Следующий с ур. {self.transition[0]}."
+            else:
+                self.stage_notice = (
+                    f"Этапы по уровням закончились на ур. {self.stage['end']}. Выбери этап вручную."
+                )
+        self.profile = self.stage["profile"] if self.stage and not self.stage_gap else "generic"
         self.priorities = (
             preferences.clean(self.data.get("priorities", {}).get(self.group, [])) if self.group else []
         )
         if self._viewed and self._viewed.scope != self._learning_scope():
             self._viewed = None
-        a = (
-            guides.advice(self.stage, self.level)
-            if self.stage
+        # A reference returned by choose_stage in a hole is still selectable.
+        # Do not advertise its unbounded skills, gear or passives as current.
+        active = self.stage if not self.stage_gap else None
+        if active and self.transition and self.transition[0] <= active["end"]:
+            active = {**active, "end": self.transition[0] - 1}
+        a: dict = (
+            guides.advice(active, self.level)
+            if active
             else {"tips": [], "skills": [], "gear": [], "passives": []}
         )
         self.skills = j.skill_order(a["skills"], self.profile, self.items)
         self.tips, self.targets, self.planned = a["tips"], a["passives"], a["gear"]
-        self.description = a.get("description", "")
+        # Preserve the selected file's description on reload, even if the file
+        # is a reference outside the current level. The UI gates it on stage_gap.
+        self.description = self.stage.get("description_text", "") if self.stage else ""
         self.passive_details = a.get("passive_details", [])
         self.next_level = a.get("next_level")
         self.known = self.snap["passives"]
@@ -282,7 +301,7 @@ class Session:
         self.act, self.qkey, self.quest = self.nav.act, self.nav.key, self.nav.row
         if self.last_task and self.last_task[:2] != (self.context, self.snap["zone"]):
             self.last_task = None
-        self.tip = j.stage_advice(self.stage, self.level, self.items, self.tips)
+        self.tip = self.stage_notice or j.stage_advice(self.stage, self.level, self.items, self.tips)
         if self.groups and not self.stage:
             self.tip = "Открой «Мои гайды» и выбери сборку для этого героя."
 
