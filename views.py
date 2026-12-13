@@ -615,6 +615,16 @@ def campaign(self: "Window", lay):
     kinds.setAccessibleName("Задачи кампании")
     lay.addWidget(section("Кампания", acts, kinds))
     rows = j.tasks(act, s.profile)
+    turn_ins = {
+        x["key"]: x for x in s.nav.nearby if act == s.act and self.quest_filter == "zone" and x.get("turn_in")
+    }
+    if turn_ins:
+        rows = [
+            (key, [item["zone"], item["action"], item["reward"], item["kind"]])
+            if (item := turn_ins.get(key))
+            else (key, data)
+            for key, data in rows
+        ]
     filtered = j.campaign_rows(rows, s.checks, self.quest_filter, s.snap.get("zone", ""))
     active = s.qkey if act == s.act and s.quest else ""
     if s.nav.arrival and active and self.quest_filter == "zone":
@@ -683,7 +693,7 @@ def campaign(self: "Window", lay):
                         "Дальше  →  "
                         + (
                             s.nav.go
-                            if key == active and j.matches(data, s.snap["zone"])
+                            if key in turn_ins or (key == active and j.matches(data, s.snap["zone"]))
                             else j.direction(key)
                         ),
                         "caption",
@@ -947,7 +957,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.4   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.4.1   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )

@@ -1,6 +1,6 @@
-# Waystone 2.4 для Path of Exile 2
+# Waystone 2.4.1 для Path of Exile 2
 
-[**Скачать Waystone 2.4 для Windows x64**](https://github.com/semnse/Waystone/releases/download/v2.4.0/Waystone-2.4-Windows-x64.zip) · [Последний выпуск](https://github.com/semnse/Waystone/releases/latest) · [Сообщить об ошибке](https://github.com/semnse/Waystone/issues/new?template=bug.md)
+[**Скачать Waystone 2.4.1 для Windows x64**](https://github.com/semnse/Waystone/releases/download/v2.4.1/Waystone-2.4.1-Windows-x64.zip) · [Последний выпуск](https://github.com/semnse/Waystone/releases/latest) · [Сообщить об ошибке](https://github.com/semnse/Waystone/issues/new?template=bug.md)
 
 **Публичное тестирование.** Waystone показывает поверх игры цель, важные награды и выход в следующую зону во всех шести актах. Нажми F5 над находкой, чтобы увидеть совет о замене и его причину. Помощник учится на подтверждённых заменах без отдельного голосования.
 
@@ -139,7 +139,7 @@ $python = (Resolve-Path -LiteralPath .\.venv\Scripts\python.exe).Path
 $out = Join-Path $env:TEMP ("Waystone-" + [guid]::NewGuid())
 .\build.ps1 -Python $python -OutRoot $out
 $stage = Get-ChildItem -LiteralPath $out -Directory | Select-Object -First 1
-$zip = Join-Path $stage.FullName "Waystone-2.4-Windows-x64.zip"
+$zip = Join-Path $stage.FullName "Waystone-2.4.1-Windows-x64.zip"
 & $python .\distribution\package_windows.py $stage.FullName $zip
 Write-Output $zip
 ```

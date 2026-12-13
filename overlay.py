@@ -668,7 +668,7 @@ class Overlay(QWidget):
                 actions or side["important"] or not side["local"] or side["key"] == "quest3.28"
             ):
                 col.addWidget(txt(side["reward"], "caption", True, MINT))
-            if actions and side["local"] and j.direction(side["key"]) != nav.go:
+            if actions and side["local"] and not side.get("turn_in") and j.direction(side["key"]) != nav.go:
                 col.addWidget(txt("Путь  →  " + j.direction(side["key"]), "small", True))
 
     def _list(self, col, s):

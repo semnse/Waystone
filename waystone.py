@@ -595,7 +595,8 @@ class Window(QMainWindow):
 
     def sidequest(self, key):
         self.act_choice = 0
-        self.quest_filter = "all"
+        here = any(x["key"] == key and x.get("turn_in") for x in self.s.nav.nearby)
+        self.quest_filter = "zone" if here else "all"
         self.restore_window(4)
         self.show_quest(key)
 

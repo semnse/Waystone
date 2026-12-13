@@ -264,10 +264,16 @@ def _phase(act, zone, previous, visits, checks):
                 return [40]
             return [38]
     if act == 4:
+        if zone == "journey's end":
+            # The proof of a later step changes the hint, never the old checkmarks.
+            if done(22, 23):
+                return [23]
+            if done(47):
+                return [22, 23]
         if zone == "ngakanu":
-            return [29] if done(28, 45, 29, 30) or "excavation" in visits else [6]
+            return [29] if done(28, 45, 29, 30, 46) or "excavation" in visits else [6]
         if zone == "kingsmarch":
-            if previous == "heart of the tribe" or done(30):
+            if previous == "heart of the tribe" or done(30, 46):
                 return [46]
             if previous == "excavation" or done(28, 45):
                 return [45]
@@ -308,6 +314,12 @@ _DREAMS = [(2, 2), (3, 3), (4, 4)]
 _HORN = [(8, 34), (12, 36), (15, 14)]
 _TOMBS = [(11, 11), (12, 12)]
 _MAP_PIECES = (3, 37, 11, 20)
+
+
+def _island_count(visits, checks):
+    """A shore and its interior belong to one branch of The Search."""
+    seen = {_SEA[z] for z in visits if z in _SEA}
+    return sum(end in seen or _passed(checks, 4, end) for end, _ in _ISLANDS)
 
 
 def _pick(act, paths, checks, visits, exclude=None):
@@ -374,7 +386,12 @@ def _next_branch(act, zone, previous, visits, checks, anchor, group):
         if n in (2, 5, 6, 8, 10, 15, 19, 23, 26):
             at_port = zone == "kingsmarch"
             origin = previous if at_port else zone
-            if not done(6) and n != 6 and (done(4) or origin == "singing caverns") and origin != "ngakanu":
+            # Once the player has visited Kaimana, keep the unconfirmed fin as a
+            # reminder but let the main route suggest the next island.
+            fin_trip = origin == "singing caverns" or (
+                done(4) and ("ngakanu" not in visits or origin == "whakapanu island")
+            )
+            if not done(6) and n != 6 and fin_trip and origin != "ngakanu":
                 return follow(6, "С плавником → Ngakanu к Kaimana")
             if origin == "volcanic warrens" and not done(19) and "eye of hinekora" not in visits:
                 return follow(16, "Освободи Matiki → с корабля к Eye of Hinekora")
@@ -404,6 +421,13 @@ def _next_branch(act, zone, previous, visits, checks, anchor, group):
     return None
 
 
+def _port_reward(key, row, action, quick):
+    # A turned-in quest has one ID even when the boss was on another island.
+    item = _bonus(key, row, True)
+    item.update(zone="Kingsmarch", action=action, short=action, quick=quick, turn_in=True)
+    return item
+
+
 def _extras(act, rows, zone, checks, current, local_keys, previous, visits):
     result = []
 
@@ -428,35 +452,69 @@ def _extras(act, rows, zone, checks, current, local_keys, previous, visits):
         if act == 4:
             i = _num(key)
             if zone == "kingsmarch":
-                if i == 7 and previous not in _SEA and not any(z in _SEA for z in visits):
+                final = previous == "heart of the tribe" or done(30) or done(46)
+                if i == 6 and final:
+                    result.append(
+                        _port_reward(
+                            key,
+                            row,
+                            "Если остался Shark Fin, отдай его Kaimana в конце причала и используй урок.",
+                            "Плавник → Kaimana на причале · защита",
+                        )
+                    )
+                    continue
+                if i == 23 and done(22):
+                    result.append(
+                        _port_reward(
+                            key,
+                            row,
+                            "Если победил Omniphobia, забери у Tujen книгу и прочитай её.",
+                            "После Omniphobia → Tujen · +2 очка",
+                        )
+                    )
+                    continue
+                if i == 1 and any(done(k) for k in (24, 25, 26)):
+                    continue
+                if i == 7 and not any(z in _SEA for z in visits):
                     continue
                 if i == 24 and not all(done(k) for k in _MAP_PIECES):
                     continue
                 if i == 26 and previous != "plunder's point" and not done(25):
                     continue
-                if i == 23 and len(visits & _SEA.keys()) >= 2 and not done(30):
+                if i == 23 and _island_count(visits, checks) >= 2 and not final:
                     side = True
-                if i == 6 and (
-                    done(4) or previous in ("whakapanu island", "singing caverns", "heart of the tribe")
-                ):
+                if i == 6 and (done(4) or previous in ("whakapanu island", "singing caverns")):
                     side = True
             if i == 4 and done(6):
                 continue
             if i == 4 and zone == "singing caverns" and not done(4):
                 side = True
-            if i == 6 and zone == "ngakanu" and done(4):
-                side = True
+            if i == 6 and zone == "ngakanu" and "quest4.29" in local_keys:
+                local, side = False, done(4)
         if not local and not side:
             continue
         item = _bonus(key, row, local)
         if key == "quest4.23" and not local:
             item["action"] = item["short"] = "Kedge Bay → Journey’s End. Спаси Freya и вернись к Tujen."
+            item["quick"] = "Kedge Bay → Freya → Tujen · +2 очка"
         if key == "quest4.4" and not local:
             item["action"] = item["short"] = "На Whakapanu Island проверь Shark Pit → Great White One."
-        if key == "quest4.6" and zone == "kingsmarch" and previous == "heart of the tribe":
-            item["action"] = item["short"] = "С плавником к Kaimana на дальний край причала."
+        if key == "quest4.6" and not local:
+            if zone == "ngakanu":
+                item["action"] = item["short"] = (
+                    "Если Kaimana ушла, сохрани плавник до возвращения в Kingsmarch."
+                )
+            else:
+                item["quick"] = "Плавник → Kaimana на Ngakanu · защита"
+        if key == "quest4.24":
+            item["quick"] = "Четыре обрывка → Dannig → Plunder’s Point"
+        if key == "quest4.26":
+            item["quick"] = "Farrow → веризий и наковальня"
         result.append(item)
-    return sorted(result, key=lambda x: (not x["important"], x["kind"] == "league", x["kind"] != "route"))
+    return sorted(
+        result,
+        key=lambda x: (not x["important"], not x.get("turn_in"), x["kind"] == "league", x["kind"] != "route"),
+    )
 
 
 # A turn-in is the same objective. Marking it in town must also mark
@@ -561,6 +619,17 @@ def plan(snap, checks, profile="generic"):
             here = [k for k in bonuses if important(k)] or bonuses or [k for k, _ in local]
     if zone == "whakapanu island":
         here = [k for k in ("quest4.4", "quest4.3") if k != "quest4.4" or not checks.get("quest4.6")]
+    if zone == "ngakanu" and (checks.get("quest4.30") or checks.get("quest4.46")):
+        # The return journey may cross the village after Tavakai. Never send the
+        # player back into the boss arena just because the gate wasn't checked.
+        key = "" if checks.get("quest4.46") else "quest4.46"
+        return Plan(
+            act,
+            key,
+            group.get(key),
+            "Вернись в Kingsmarch → корабль в Oriath Harbour",
+            nearby=_extras(act, rows, zone, checks, key, set(), previous, visits),
+        )
     if not here:
         return Plan(act)
     focus = next((k for k in here if not checks.get(k)), "")

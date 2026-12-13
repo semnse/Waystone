@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton
 
 import itinerary as nav
 from session import Session
@@ -89,6 +89,58 @@ class RouteTests(unittest.TestCase):
         )
         self.assertIn("Dannig", route("Kingsmarch", ["4.3", "4.37", "4.11", "4.20", "4.6"], ["Kedge Bay"]).go)
         self.assertIn("Matiki", route("Volcanic Warrens").go)
+
+    def test_two_rooms_are_not_two_islands_and_the_dock_does_not_loop(self):
+        for island, interior in (
+            ("Whakapanu Island", "Singing Caverns"),
+            ("Остров Вакапану", "Поющие пещеры"),
+            ("Abandoned Prison", "Solitary Confinement"),
+            ("Isle of Kin", "Volcanic Warrens"),
+        ):
+            port = route("Kingsmarch", visits=[island, interior])
+            self.assertNotIn("quest4.23", [extra["key"] for extra in port.nearby])
+        marks = ["4.0", "4.1", "4.2", "4.3", "4.4", "4.5", "4.8"]
+        port = route("Kingsmarch", marks, ["Singing Caverns", "Ngakanu", "Shrike Island"])
+        self.assertNotIn("Ngakanu", port.go)
+        self.assertIn("Abandoned Prison", port.go)
+        extras = {x["key"]: x for x in port.nearby}
+        self.assertIn("quest4.23", extras)
+        self.assertFalse(extras["quest4.6"]["local"])
+        self.assertIn("Kaimana", extras["quest4.6"]["short"])
+
+    def test_late_fin_turn_in_is_available_only_in_the_port(self):
+        flags = ["4.4", "4.28", "4.29", "4.30"]
+        after_boss = route("Ngakanu", flags, ["The Excavation", "Heart of the Tribe"])
+        self.assertIn("Kingsmarch", after_boss.go)
+        self.assertNotIn("Tavakai", after_boss.go)
+        self.assertFalse(any(x["key"] == "quest4.6" and x["local"] for x in after_boss.nearby))
+        for previous in ("Heart of the Tribe", "The Excavation", "Гавань Ориата"):
+            port = route("Кингсмарш", flags, [previous])
+            self.assertIn("Oriath", port.go)
+            fin = next(x for x in port.nearby if x["key"] == "quest4.6")
+            self.assertTrue(fin["local"])
+            self.assertIn("причал", fin["action"])
+            self.assertNotIn("Ngakanu", fin["short"])
+            claimed = route("Кингсмарш", flags + ["4.6"], [previous])
+            self.assertNotIn("Kaimana", str(claimed))
+        before = route("Kingsmarch", ["4.4"], ["Singing Caverns"])
+        self.assertIn("Ngakanu", before.go)
+        self.assertFalse(next(x for x in before.nearby if x["key"] == "quest4.6")["local"])
+
+    def test_spikes_and_totems_prevent_repeating_captain(self):
+        freya = route("Journey's End", ["4.47"], ["Kedge Bay", "Kingsmarch"])
+        self.assertEqual(freya.key, "quest4.22")
+        self.assertNotIn("Hartlin", str(freya))
+        fight = route("Конец странствия", ["4.22"], ["Kingsmarch"])
+        self.assertEqual(fight.key, "quest4.23")
+        port = route("Kingsmarch", ["4.22"], ["Journey's End"])
+        book = next(x for x in port.nearby if x["key"] == "quest4.23")
+        self.assertTrue(book["local"])
+        self.assertIn("Tujen", book["short"])
+        self.assertNotIn("спаси", book["short"].casefold())
+        self.assertNotIn(
+            "quest4.23", [x["key"] for x in route("Kingsmarch", ["4.22", "4.23"], ["Journey's End"]).nearby]
+        )
 
     def test_hubs_and_two_different_time_periods(self):
         for zone, previous, key, where in (
@@ -209,3 +261,23 @@ class PanelNavigation(unittest.TestCase):
         self.assertNotIn("quest4.4", s.checks)
         self.assertIsNone(s.last_task)
         self.assertEqual(s.qkey, "quest4.5")
+        arrive("Heart of the Tribe")
+        w.mark("quest4.30", True)
+        arrive("Kingsmarch")
+        with patch.object(w, "restore_window", side_effect=w.go):
+            w.sidequest("quest4.6")
+        settle()
+        self.assertEqual(w.quest_filter, "zone")
+        rows = w.view.findChildren(QCheckBox, "quest4.6")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].accessibleName(), "Kingsmarch")
+        self.assertTrue(any("Kaimana в конце причала" in q.text() for q in w.view.findChildren(QLabel)))
+        w.overlay.select(2)
+        settle()
+        click("Готово · quest4.6")
+        self.assertFalse(any(x["key"] == "quest4.6" for x in s.nav.nearby))
+        self.assertTrue(Session(home, plan, log).checks["quest4.6"])
+        self.assertNotIn("quest4.4", s.checks)
+        click("Отмена")
+        self.assertNotIn("quest4.6", s.checks)
+        self.assertTrue(s.checks["quest4.30"])

@@ -696,7 +696,28 @@ def navigation_check(w, capture):
     capture(w.overlay, "island-caverns")
     arrive("Kingsmarch")
     assert s.qkey == "quest4.2" and "Kaimana" in s.nav.go
+    assert not any(x["key"] == "quest4.23" for x in s.nav.nearby)
     capture(w.overlay, "island-return")
+    arrive("Heart of the Tribe")
+    arrive("Кингсмарш")
+    assert s.qkey == "quest4.46" and "Oriath" in s.nav.go
+    w.overlay.select(2)
+    capture(w.overlay, "island-dock")
+    take = next(
+        b
+        for b in w.overlay.findChildren(QPushButton)
+        if b.isVisible() and b.accessibleName() == "Готово · quest4.6"
+    )
+    take.click()
+    QApplication.processEvents()
+    assert s.checks == {**initial, "quest4.6": True}
+    w.overlay.select(0)
+    capture(w.overlay, "island-claimed")
+    assert not any("Kaimana" in q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
+    w.mark_here("quest4.6", s.snap["zone"], s.context, True)
+    assert s.checks == initial
+    w.filter_tasks("zone")
+    capture(w, "island-turn-in")
 
 
 def rehearse(app, cls, planner, out):
