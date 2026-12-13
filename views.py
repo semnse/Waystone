@@ -179,6 +179,8 @@ def dashboard(self: "Window", lay):
     )
     place, q = panel(zone_label, badge_link("Кампания", lambda: self.go(4), "map"), gap=7)
     q.addWidget(txt(here, "section", True))
+    if s.nav.go:
+        q.addWidget(txt("Дальше  →  " + s.nav.go, "strong", True, GOLD))
     if s.quest:
         target = ("" if j.matches(s.quest, here) else s.quest[0] + "   ·   ") + s.quest[1]
         q.addWidget(txt(target, "body", True))
@@ -197,20 +199,20 @@ def dashboard(self: "Window", lay):
                 self.player_control(btn("Отметить шаг", lambda: self.mark(s.qkey, True), "go")),
             )
         )
-        pending = j.zone_sidequests(s.snap, s.checks, s.profile, s.qkey)
+        pending = s.nav.nearby
         if pending:
             sidequest = pending[0]
             q.addWidget(line())
             q.addWidget(
                 row(
-                    (txt("Важная награда" if sidequest["important"] else "По желанию", "gold"), 1),
+                    (txt(sidequest["label"], "gold"), 1),
                     btn("Подробнее", lambda: self.sidequest(sidequest["key"]), "ghost"),
                 )
             )
             q.addWidget(txt(sidequest["action"], "", True))
             if sidequest["reward"]:
                 q.addWidget(txt(sidequest["reward"], "caption", True, MINT))
-    else:
+    elif not s.nav.go:
         q.addWidget(txt("Нет шага для текущей зоны. Открой маршрут и выбери акт.", "body", True))
         q.addStretch()
     skills, k = panel(
@@ -537,13 +539,19 @@ def _campaign_focus(self: "Window", rows):
     s = self.s
     current = s.quest
     key = s.qkey
-    following, detours = j.campaign_preview(rows, key, s.checks)
-    label = {"route": "ТЕКУЩИЙ ШАГ", "bonus": "ДОПОЛНИТЕЛЬНО", "league": "ЗАДАНИЕ ЛИГИ"}[current[3]]
+    following = s.nav.next_row
+    label = {
+        "route": "ТЕКУЩИЙ ШАГ",
+        "bonus": "ВАЖНЫЙ БОНУС" if j.important(key) else "ДОПОЛНИТЕЛЬНО",
+        "league": "ЗАДАНИЕ ЛИГИ",
+    }[current[3]]
     block, body = panel("", role="hero", pad=(17, 15, 17, 15), gap=12)
     now, col = frame(gap=6)
     col.addWidget(txt(label, "eyebrow"))
     col.addWidget(txt(current[0], "section", True))
     col.addWidget(txt(current[1], "body", True))
+    if s.nav.progress:
+        col.addWidget(txt(s.nav.progress, "caption", True, MINT))
     if current[2]:
         col.addWidget(txt(current[2], "caption", True, GOLD))
     col.addStretch()
@@ -561,8 +569,9 @@ def _campaign_focus(self: "Window", rows):
     )
     if following:
         after, future = frame("nextQuest", (15, 12, 15, 12), gap=6)
-        future.addWidget(txt("ДАЛЬШЕ ПО СЮЖЕТУ", "eyebrow", color=GOLD))
+        future.addWidget(txt("КУДА ДАЛЬШЕ", "eyebrow", color=GOLD))
         future.addWidget(txt(following[0], "display", True))
+        future.addWidget(txt(s.nav.go, "caption", True, GOLD))
         future.addWidget(txt(following[1], "", True))
         if following[2]:
             future.addWidget(txt(following[2], "caption", True, GOLD))
@@ -570,25 +579,19 @@ def _campaign_focus(self: "Window", rows):
         body.addWidget(columns((now, 11), (after, 10)))
     else:
         body.addWidget(now)
-    nearby = j.zone_sidequests(s.snap, s.checks, s.profile, s.qkey)
+        body.addWidget(txt("Дальше  →  " + s.nav.go, "strong", True, GOLD))
+    nearby = s.nav.nearby
     for extra in nearby:
         body.addWidget(line())
         body.addWidget(
             row(
-                txt("Важно" if extra["important"] else "По желанию", "gold"),
-                (txt(extra["action"], "", True), 1),
+                txt(extra["label"], "gold"),
+                (txt(extra["short"], "", True), 1),
                 btn("К заданию", lambda k=extra["key"]: self.show_quest(k), "go"),
             )
         )
         if extra["reward"]:
             body.addWidget(txt(extra["reward"], "caption", True, MINT))
-    detours = [
-        step for step in detours if not any(e["zone"] == step[0] and e["reward"] == step[2] for e in nearby)
-    ]
-    if detours:
-        body.addWidget(line())
-        names = [f"{step[0]}   ·   {step[2]}" if step[2] else step[0] for step in detours]
-        body.addWidget(row(txt("Дополнительно", "gold"), (txt("    /    ".join(names), "", True), 1)))
     return block
 
 
@@ -598,6 +601,7 @@ def campaign(self: "Window", lay):
     values = [(f"Авто   ·   Акт {s.act}" if s.act else "Авто", 0)] + [(f"Акт {i}", i) for i in range(1, 7)]
     options = [
         ("Все задачи", "all"),
+        ("Маршрут", "route"),
         ("В текущей зоне", "zone"),
         ("Важные бонусы", "important"),
         ("По желанию", "optional"),
@@ -613,6 +617,8 @@ def campaign(self: "Window", lay):
     rows = j.tasks(act, s.profile)
     filtered = j.campaign_rows(rows, s.checks, self.quest_filter, s.snap.get("zone", ""))
     active = s.qkey if act == s.act and s.quest else ""
+    if s.nav.arrival and active and self.quest_filter == "zone":
+        filtered = [(active, s.quest), *((k, r) for k, r in filtered if k != active)]
     if active and self.quest_filter in ("all", "todo") and any(k == active for k, _ in filtered):
         lay.addWidget(_campaign_focus(self, rows))
     if filtered:
@@ -663,12 +669,28 @@ def campaign(self: "Window", lay):
             marks = []
             if key == active:
                 marks.append(txt("Сейчас", "gold"))
-            if kind != "route" and self.quest_filter != "league":
+            if j.important(key):
+                marks.append(txt("Важно", "caption", color=GOLD))
+            elif kind != "route" and self.quest_filter != "league":
                 marks.append(txt("Лига" if kind == "league" else "Дополнительно", "caption", color=GOLD))
             details.addWidget(row((name, 1), *marks, txt(state, "small", color=MINT if done else MUTED)))
             details.addWidget(txt(a, "caption" if done else "", True))
             if reward:
                 details.addWidget(txt(reward, "caption", True, MUTED if done else GOLD))
+            if not done:
+                details.addWidget(
+                    txt(
+                        "Дальше  →  "
+                        + (
+                            s.nav.go
+                            if key == active and j.matches(data, s.snap["zone"])
+                            else j.direction(key)
+                        ),
+                        "caption",
+                        True,
+                        MINT,
+                    )
+                )
             stack.addWidget(row(tag, (info, 1)))
         lay.addWidget(list_box)
     if s.snap["rewards"] and self.quest_filter == "all":
@@ -925,7 +947,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.3   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.4   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )

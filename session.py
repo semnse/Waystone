@@ -176,6 +176,7 @@ class Session:
         self.candidate = self.undo = None
         self._viewed = None
         self._learned = None
+        self.last_task = None
         self._comparison_cache = {}
         self._unknown = {}
         self.slot = ""
@@ -277,7 +278,10 @@ class Session:
         paths = j.routes(self.targets, self.known, self.player.get("goal", ""))
         self.routes = paths
         self.path_nodes = paths[0] if paths else []
-        self.act, self.qkey, self.quest = j.area_hint(self.snap, self.checks, self.profile)
+        self.nav = j.plan(self.snap, self.checks, self.profile)
+        self.act, self.qkey, self.quest = self.nav.act, self.nav.key, self.nav.row
+        if self.last_task and self.last_task[:2] != (self.context, self.snap["zone"]):
+            self.last_task = None
         self.tip = j.stage_advice(self.stage, self.level, self.items, self.tips)
         if self.groups and not self.stage:
             self.tip = "Открой «Мои гайды» и выбери сборку для этого героя."
@@ -399,12 +403,21 @@ class Session:
 
     def mark(self, key, checked):
         self.require_hero()
+        previous = self.checks.get(key)
         if checked:
             self.checks[key] = True
         else:
             self.checks.pop(key, None)
+        if not self.save():
+            if previous is None:
+                self.checks.pop(key, None)
+            else:
+                self.checks[key] = previous
+            return False
+        if key.startswith("quest"):
+            self.last_task = (self.context, self.snap["zone"], key) if checked and not previous else None
         self.refresh()
-        self.save()
+        return True
 
     def clear_candidate(self):
         self.candidate = None

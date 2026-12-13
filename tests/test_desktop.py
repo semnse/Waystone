@@ -412,7 +412,8 @@ class WindowsTests(unittest.TestCase):
         choose("league")
         self.assertNotIn("The Drowned City", texts())
         self.assertIn("Azak Village", texts())
-        self.assertEqual(len(w.view.findChildren(QCheckBox)), 4)
+        self.assertEqual(len(w.view.findChildren(QCheckBox)), 5)
+        self.assertIsNotNone(w.view.findChild(QCheckBox, "quest3.58"))
         self.assertFalse(
             any(b.isVisible() and b.text() == "Отметить шаг" for b in w.view.findChildren(QPushButton))
         )

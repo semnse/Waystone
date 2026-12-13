@@ -1,82 +1,28 @@
 """Static data, graph navigation and campaign cues. Never drives game input."""
 
-import json
-import re
 from collections import deque
 from pathlib import Path
 
+import itinerary
 import tree_source
+
+# Public campaign helpers retained for the desktop and existing callers.
+ACTS = itinerary.ACTS
+area_hint = itinerary.area_hint
+campaign_preview = itinerary.campaign_preview
+campaign_rows = itinerary.campaign_rows
+direction = itinerary.direction
+important = itinerary.important
+matches = itinerary.matches
+norm = itinerary.norm
+plan = itinerary.plan
+tasks = itinerary.tasks
+zone_parts = itinerary.zone_parts
+zone_sidequests = itinerary.zone_sidequests
 
 HERE = Path(__file__).resolve().parent
 TREE_CACHE = "tree-1.0-765bcfa6.json.gz"
 NODES: dict = {}
-ACTS = json.loads((HERE / "campaign.json").read_text(encoding="utf-8"))
-
-# Saved checkmarks use offsets in each act. Append new rows to campaign.json and
-# place them next to a related objective only when displaying the route.
-_AFTER = {3: {28: 13, 29: 0, 30: 1, 31: 3, 32: 4, 33: 7, 34: 17, 35: 17, 36: 19}, 6: {9: 8}}
-_INLINE = {f"quest{act}.{i}": f"quest{act}.{owner}" for act, xs in _AFTER.items() for i, owner in xs.items()}
-_IMPORTANT = {
-    f"quest{act}.{i}"
-    for act, indices in {
-        1: (2, 15, 16, 17, 18, 22),
-        2: (6, 9, 10, 13, 17, 20),
-        3: (1, 2, 5, 6, 10, 12, 19),
-        4: (6, 9, 12, 16, 17, 19, 23, 26),
-        5: (3, 5, 8, 12),
-        6: (5, 9),
-    }.items()
-    for i in indices
-}
-# A useful side area must be visible at the junction, before the player has
-# already chosen the detour. Keys always refer to the destination's own task.
-_DETOURS = {
-    "quest1.16": "Hunting Grounds",
-    "quest3.2": "Jungle Ruins",
-    "quest3.5": "Chimeral Wetlands",
-    "quest3.10": "The Matlan Waterways",
-    "quest3.12": "The Drowned City",
-    "quest3.19": "Utzaal",
-    "quest5.5": "Plaza of Patrons",
-    "quest5.8": "The Hallowed Tombs",
-    "quest5.12": "Fallen Estates",
-    "quest6.9": "Nexus of Nightmare",
-}
-_SHORT = {
-    "quest1.16": "Freythorn · Победи King in the Mists и используй череп.",
-    "quest3.2": "The Venom Crypts · Отнеси яд Servi и выпей выбранное зелье.",
-    "quest3.5": "Temple of Chaos · Возьми ультиматум химеры и пройди испытание.",
-    "quest3.10": "Azak Bog · Победи Ignagduk и используй череп.",
-    "quest3.12": "The Molten Vault · Отнеси молот Mektul Освальду.",
-    "quest3.19": "Сохрани Sacrificial Heart для алтаря в Aggorat.",
-    "quest3.28": "Красный, зелёный и синий грибы положи в котёл у Cauldron Keeper.",
-    "quest3.33": "Paquate's Mechanism меняет вещь непредсказуемо. Возьми запасную.",
-    "quest5.5": "Grand Arena · Победи Thrax и верни Veronica в укрытие.",
-    "quest5.8": "Blighted Crypt · Победи Heart of the Blight и используй череп.",
-    "quest5.12": "Den of Pleasure · Победи Armando и прочитай книгу.",
-    "quest6.9": "После Зверя проверь инвентарь и награды у Doryani.",
-}
-# Names as shown by the Russian client, https://poe2db.tw/ru/Act_3.
-_ZONE_ALIASES = {
-    "занесенное песком болото": "sandswept marsh",
-    "лагерь на зиккурате": "ziggurat encampment",
-    "зараженные земли": "infested barrens",
-    "водотоки матлан": "matlan waterways",
-    "развалины в джунглях": "jungle ruins",
-    "ядовитые крипты": "venom crypts",
-    "топи химеридов": "chimeral wetlands",
-    "машинариум джиквани": "jiquani's machinarium",
-    "святилище джиквани": "jiquani's sanctum",
-    "болото азак": "azak bog",
-    "затопленный город": "drowned city",
-    "расплавленные залы": "molten vault",
-    "храм хаоса": "temple of chaos",
-    "вершина мерзости": "apex of filth",
-    "храм копека": "temple of kopec",
-    "утцааль": "utzaal",
-    "аггорат": "aggorat",
-    "черные залы": "black chambers",
-}
 
 
 def activate_tree(nodes: dict):
@@ -165,137 +111,6 @@ def short_build(b):
         return b["family"]
     parts = b["name"].split(" - ", 1)
     return parts[-1] if len(parts) > 1 and parts[0] == b["title"] else b["name"]
-
-
-def norm(z):
-    key = re.sub(r"^(the |a )", "", z.lower().replace("ё", "е").replace("’", "'").strip())
-    return _ZONE_ALIASES.get(key, key)
-
-
-def zone_parts(row):
-    names = row[0].split(" · ")[0].split(" → ")
-    return {norm(t) for t in names}
-
-
-def matches(row, zone):
-    z = norm(zone)
-    if not z:
-        return False
-    return z in zone_parts(row)
-
-
-def tasks(act, profile="generic"):
-    rows = []
-    after = _AFTER.get(int(act), {})
-    raw = ACTS[str(act)]
-    for i in sorted(range(len(raw)), key=lambda n: after.get(n, n)):
-        original = raw[i]
-        row = original.copy()
-        if profile != "cyclone":
-            if row[0] == "Trial of the Sekhemas":
-                row[1] = (
-                    "Используй Balbala's Barya и пройди испытание. Перед выбором восхождения сверь свой гайд."
-                )
-            elif row[0] == "The Venom Crypts":
-                row[2] = (
-                    "На выбор +25% к порогу оглушения, +30% к порогу стихийных состояний или +25% к регенерации маны"
-                )
-            elif row[0] == "Ngakanu" and i == 6:
-                row[1] = "Если есть Shark Fin, отдай плавник Kaimana и сверь выбор награды со своим гайдом."
-                row[2] = "Постоянный бонус к защите на выбор"
-        rows.append((f"quest{act}.{i}", row))
-    return rows
-
-
-def campaign_rows(rows, checks, selection, zone=""):
-    """Filter only the displayed tasks. Keep the original keys for checkmarks and navigation."""
-
-    def visible(key, row):
-        if selection == "league":
-            return row[3] == "league"
-        if selection == "important":
-            return key in _IMPORTANT
-        if selection == "optional":
-            return row[3] == "bonus" and key not in _IMPORTANT
-        if selection == "zone":
-            return matches(row, zone)
-        if selection == "rewards":
-            return bool(row[2]) and row[3] != "league"
-        if selection == "todo":
-            return not checks.get(key)
-        return True
-
-    return [(key, row) for key, row in rows if visible(key, row)]
-
-
-def campaign_preview(rows, key, checks):
-    """Find the next story step and any optional detours between it and the current task."""
-    index = next((i for i, entry in enumerate(rows) if entry[0] == key), None)
-    if index is None or checks.get(key):
-        return None, []
-    optional = []
-    for other, row in rows[index + 1 :]:
-        if checks.get(other):
-            continue
-        if row[3] == "route":
-            return row, optional
-        if row[3] == "bonus" and (other not in _INLINE or _INLINE[other] == key):
-            optional.append(row)
-    return None, optional
-
-
-def zone_sidequests(snap, checks, profile="generic", current=""):
-    """Pending side objectives in the live zone, never inferred from visit history."""
-    zone = norm(snap.get("zone", ""))
-    if not zone:
-        return []
-    match = re.match(r"G([1-6])(?:_|$)", snap.get("area_id", ""))
-    found = []
-    for act in [int(match[1])] if match else range(1, 7):
-        for key, row in tasks(act, profile):
-            if key == current or checks.get(key) or row[3] == "league":
-                continue
-            important = key in _IMPORTANT
-            if not important and row[3] != "bonus":
-                continue
-            local = matches(row, zone)
-            if not local and norm(_DETOURS.get(key, "")) != zone:
-                continue
-            found.append(
-                {
-                    "key": key,
-                    "zone": row[0],
-                    "action": row[1] if local and key in _DETOURS else _SHORT.get(key, row[1]),
-                    "reward": row[2],
-                    "important": important,
-                }
-            )
-    return sorted(found, key=lambda entry: not entry["important"])
-
-
-def area_hint(snap, checks, profile="generic"):
-    """Visits are for positioning only. Never assume a quest was done."""
-    zone = snap.get("zone", "")
-    match = re.match(r"G([1-6])(?:_|$)", snap.get("area_id", ""))
-    visits = [zone] + list(reversed(snap.get("visited", [])))
-    for z in visits:
-        for act in [int(match[1])] if match else range(1, 7):
-            items = tasks(act, profile)
-            here = [(key, r) for key, r in items if matches(r, z) and key not in _INLINE]
-            if here:
-                # A skipped chest or a league encounter cannot hide the next
-                # story objective. A detour-only zone still has its own target.
-                main = [(key, row) for key, row in here if row[3] == "route"]
-                focus = main or [(key, row) for key, row in here if row[3] == "bonus"] or here
-                for key, row in focus:
-                    if not checks.get(key):
-                        return act, key, row
-                i = items.index(focus[-1])
-                for key, row in items[i + 1 :]:
-                    if row[3] == "route" and not checks.get(key):
-                        return act, key, row
-                return act, "", None
-    return (int(match[1]) if match else 0), "", None
 
 
 SLOTS = {

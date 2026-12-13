@@ -12,7 +12,7 @@ import tracking
 
 class SideQuestTests(unittest.TestCase):
     def test_old_slots_still_address_the_same_rows(self):
-        for act, count in enumerate((31, 27, 28, 35, 22, 9), start=1):
+        for act, count in enumerate((31, 27, 37, 35, 22, 10), start=1):
             rows = j.tasks(act)
             index = dict(rows)
             self.assertEqual(len(index), len(rows))
@@ -22,7 +22,8 @@ class SideQuestTests(unittest.TestCase):
                 self.assertEqual(len(index[key]), 4)
             old_checks = {f"quest{act}.{i}": True for i in range(count)}
             pending = j.campaign_rows(rows, old_checks, "todo")
-            self.assertEqual(len(pending), {3: 9, 6: 1}.get(act, 0))
+            self.assertEqual(len(pending), (18, 23, 23, 13, 21, 6)[act - 1])
+            self.assertEqual({k for k, _ in pending}, {f"quest{act}.{i}" for i in range(count, len(rows))})
         rows = dict(j.tasks(3))
         self.assertEqual(rows["quest3.13"][0], "Apex of Filth")
         self.assertEqual(rows["quest3.14"][0], "Ziggurat Encampment")
@@ -63,7 +64,8 @@ class SideQuestTests(unittest.TestCase):
         rows = j.tasks(3)
         for zone in ("Вершина мерзости", "The Apex of Filth", "Apex of Filth"):
             selected = j.campaign_rows(rows, {}, "zone", zone)
-            self.assertEqual([key for key, _ in selected], ["quest3.13", "quest3.28"])
+            self.assertEqual([key for key, _ in selected], ["quest3.13", "quest3.28", "quest3.58"])
+            self.assertEqual(selected[-1][1][3], "league")
             self.assertIn("Bubbling Respite", selected[1][1][1])
         for zone in ("", "Неизвестная зона", "Лагерь на зиккурате", "Temple of Kopec"):
             snap = {"visited": ["Вершина мерзости"], "zone": zone}

@@ -1,986 +1,2675 @@
 {
  "1": [
-  [
-   "The Riverbank",
-   "Победи Bloated Miller и пройди в Clearfell Encampment.",
-   "",
-   "route"
-  ],
-  [
-   "Clearfell Encampment",
-   "Проверь доступные задания у жителей лагеря. Для первого выхода выбери Clearfell.",
-   "",
-   "route"
-  ],
-  [
-   "Clearfell",
-   "Победи Beira of the Rotten Pack и используй выпавшую голову зимнего волка.",
-   "+10% к сопротивлению холоду",
-   "bonus"
-  ],
-  [
-   "Clearfell",
-   "Открой тайник в Mysterious Campsite.",
-   "Камень умения 1-го уровня",
-   "bonus"
-  ],
-  [
-   "Mud Burrow",
-   "Победи The Devourer и сдай задание у Renly.",
-   "Камень умения и камень поддержки",
-   "bonus"
-  ],
-  [
-   "The Grelwood",
-   "Найди Una и открой точки перехода в The Red Vale и The Grim Tangle.",
-   "",
-   "route"
-  ],
-  [
-   "The Grelwood",
-   "Проверь хижину Areagne и найди Gerung.",
-   "Флаконы и камень поддержки",
-   "bonus"
-  ],
-  [
-   "The Red Vale",
-   "Осмотри три ржавых обелиска, победи Rust King и забери у Renly шипы Runed Spikes.",
-   "",
-   "route"
-  ],
-  [
-   "The Grelwood",
-   "С помощью шипов открой три печати у дерева и освободи Hooded One.",
-   "",
-   "route"
-  ],
-  [
-   "The Grim Tangle",
-   "Позови Una и Farrow. Пройди к кладбищу.",
-   "",
-   "route"
-  ],
-  [
-   "The Grim Tangle",
-   "Победи друида Ervig.",
-   "Камень поддержки",
-   "bonus"
-  ],
-  [
-   "Mausoleum of the Praetor",
-   "Победи Draven и подбери часть ключа Memorial Key.",
-   "",
-   "route"
-  ],
-  [
-   "Tomb of the Consort",
-   "Победи Asinia и забери вторую часть ключа Memorial Key.",
-   "",
-   "route"
-  ],
-  [
-   "Tomb of the Consort",
-   "Проверь тайник Haunted Treasure.",
-   "Камень поддержки и редкий предмет",
-   "bonus"
-  ],
-  [
-   "Cemetery of the Eternals",
-   "Собери части ключа из обеих гробниц, открой ворота и победи Lachlann.",
-   "",
-   "route"
-  ],
-  [
-   "Hunting Grounds",
-   "Победи Crowbell и используй книгу специализации.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "route"
-  ],
-  [
-   "Freythorn",
-   "Активируй три алтаря, победи King in the Mists и используй награду.",
-   "+30 к духу и камень духа",
-   "bonus"
-  ],
-  [
-   "Ogham Farmlands",
-   "Найди лютню Una, верни её хозяйке и прочитай книгу.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "route"
-  ],
-  [
-   "Ogham Village",
-   "Найди инструменты кузнеца и отдай их Renly.",
-   "Верстак разборки",
-   "route"
-  ],
-  [
-   "Ogham Village",
-   "Открой сундук Blacksmith's Chest.",
-   "Artificer's Orb и Blank Rune",
-   "bonus"
-  ],
-  [
-   "Ogham Village",
-   "Победи Executioner и освободи Leitis.",
-   "",
-   "route"
-  ],
-  [
-   "The Manor Ramparts",
-   "По пути к поместью осмотри виселицу Gallows.",
-   "Камень поддержки",
-   "bonus"
-  ],
-  [
-   "Ogham Manor",
-   "Победи Candlemass и используй выпавшую награду.",
-   "+20 к максимуму здоровья",
-   "bonus"
-  ],
-  [
-   "Ogham Manor",
-   "Победи графа Geonor и вернись в лагерь. Прими следующее задание у Hooded One.",
-   "",
-   "route"
-  ],
-  [
-   "Clearfell",
-   "Освободи пленников у конвоя и поговори с Varric о найме бойцов.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Forest Outpost",
-   "Заверши первое сражение отряда.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Corrupted Hamlet",
-   "Освободи захваченный посёлок.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Mausoleum of the Praetor",
-   "Проверь Blood Basin, победи Sanguar Acolyte и забери Reforging Hammer.",
-   "Forged in Blood",
-   "league"
-  ],
-  [
-   "Crimson Cemetery",
-   "Заверши бой и проверь сокровищницу.",
-   "The Restless Dead",
-   "league"
-  ],
-  [
-   "Threatened Village",
-   "Защити деревню вместе с отрядом.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Ogham Prison",
-   "Заверши осаду и освободи пленников.",
-   "Испытание The General",
-   "league"
-  ]
+  {
+   "i": 0,
+   "zone": "The Riverbank",
+   "action": "Поговори с раненым, открой сундук с камнем. У ворот победи Bloated Miller.",
+   "reward": "Первый камень умения",
+   "kind": "route",
+   "go": "В ворота → Clearfell Encampment, к Renly.",
+   "ru": "Берег реки"
+  },
+  {
+   "i": 1,
+   "zone": "Clearfell Encampment",
+   "action": "Поговори с Renly. Возьми награду и узнай про Devourer.",
+   "reward": "Камень умения 1-го уровня",
+   "kind": "route",
+   "go": "Выйди из лагеря в Clearfell.",
+   "ru": "Лагерь Клирфелл"
+  },
+  {
+   "i": 31,
+   "zone": "Clearfell",
+   "action": "Открой точку перехода у Mud Burrow. Для выхода из леса ищи проход в The Grelwood.",
+   "reward": "",
+   "kind": "route",
+   "go": "The Grelwood → дерево душ (Tree of Souls).",
+   "ru": "Клирфелл",
+   "hud": "Открой точку у Mud Burrow и найди выход из леса."
+  },
+  {
+   "i": 2,
+   "zone": "Clearfell",
+   "action": "Найди Beira of the Rotten Pack и победи её. Используй Head of the Winter Wolf из инвентаря.",
+   "reward": "+10% к сопротивлению холоду",
+   "kind": "bonus",
+   "go": "Из Clearfell → The Grelwood.",
+   "important": true,
+   "ru": "Клирфелл",
+   "hud": "Победи Beira и используй Head of the Winter Wolf."
+  },
+  {
+   "i": 3,
+   "zone": "Clearfell",
+   "action": "У Mysterious Campsite обыщи тайник Abandoned Stash.",
+   "reward": "Камень умения 1-го уровня",
+   "kind": "bonus",
+   "go": "Вернись к дороге в The Grelwood.",
+   "ru": "Клирфелл"
+  },
+  {
+   "i": 4,
+   "zone": "Mud Burrow",
+   "action": "В конце норы победи The Devourer. Забери награду за Treacherous Ground у Renly в лагере.",
+   "reward": "Камень умения, у Renly — камень поддержки и золото",
+   "kind": "bonus",
+   "go": "Через точку перехода → Clearfell → The Grelwood.",
+   "ru": "Грязевая нора",
+   "near": "Clearfell",
+   "hint": "Mud Burrow · В конце норы победи The Devourer, затем к Renly.",
+   "hud": "Победи The Devourer и вернись к Renly в лагерь."
+  },
+  {
+   "i": 32,
+   "zone": "Clearfell",
+   "action": "Если встретишь Farrow, помоги ему. Открой Runeshape Tome, нанеси руны и отбей засаду.",
+   "reward": "Начало задания The Runeseeker",
+   "kind": "bonus",
+   "go": "The Grelwood → The Grim Tangle, ищи рунические камни.",
+   "ru": "Клирфелл",
+   "hud": "Помоги Farrow и используй Runeshape Tome."
+  },
+  {
+   "i": 24,
+   "zone": "Clearfell",
+   "action": "У конвоя победи Court Guards, открой повозку и поговори с Varric.",
+   "reward": "A Call to Arms · отряд",
+   "kind": "league",
+   "go": "В The Grelwood собери припасы для Varric.",
+   "ru": "Клирфелл"
+  },
+  {
+   "i": 5,
+   "zone": "The Grelwood",
+   "action": "У дерева душ позови Una. По пути к обелискам открой точку перехода у The Red Vale.",
+   "reward": "",
+   "kind": "route",
+   "go": "The Red Vale → три Obelisks of Rust.",
+   "ru": "Грельвуд",
+   "hud": "Найди Tree of Souls, позови Una и открой точку у The Red Vale."
+  },
+  {
+   "i": 6,
+   "zone": "The Grelwood",
+   "action": "Победи Gerung, the Brambleghast. В хижине победи Areagne и проверь котёл.",
+   "reward": "Флаконы жизни и маны, камень поддержки",
+   "kind": "bonus",
+   "go": "От хижины → The Red Vale.",
+   "ru": "Грельвуд"
+  },
+  {
+   "i": 46,
+   "zone": "The Grelwood",
+   "action": "По просьбе Varric найди припасы в лесу, победи охрану и вернись в лагерь.",
+   "reward": "A Call to Arms · припасы",
+   "kind": "league",
+   "go": "В лагере у Varric выбери Forest Outpost.",
+   "ru": "Грельвуд"
+  },
+  {
+   "i": 25,
+   "zone": "Forest Outpost",
+   "action": "Подготовь отряд, разбей войска и победи Tormund. Подбери Outpost Key и открой кладовую.",
+   "reward": "A Call to Arms · добыча аванпоста",
+   "kind": "league",
+   "go": "Вернись к Varric в Clearfell Encampment.",
+   "ru": "Лесной аванпост"
+  },
+  {
+   "i": 7,
+   "zone": "The Red Vale",
+   "action": "Пробуди все три Obelisks of Rust. Собери руны у каждого, у последнего победи The Rust King.",
+   "reward": "Три руны для Runed Spikes",
+   "kind": "route",
+   "go": "Портал в Clearfell Encampment → отнеси руны Renly.",
+   "ru": "Красная Долина",
+   "hud": "Собери три руны у обелисков. На третьем победи Rust King."
+  },
+  {
+   "i": 33,
+   "zone": "Clearfell Encampment",
+   "action": "Отдай Renly три руны из The Red Vale и забери Runed Spikes.",
+   "reward": "",
+   "kind": "route",
+   "go": "Точка перехода → The Grelwood → Tree of Souls.",
+   "ru": "Лагерь Клирфелл"
+  },
+  {
+   "i": 8,
+   "zone": "The Grelwood",
+   "action": "Если нет шипов, отнеси три руны Renly. Вставь Runed Spikes в три печати на дереве и поговори с Una.",
+   "reward": "",
+   "kind": "route",
+   "go": "Из The Grelwood → The Grim Tangle, к преграде из корней.",
+   "ru": "Грельвуд",
+   "hud": "Нет шипов? К Renly с рунами. Открой три печати на дереве душ."
+  },
+  {
+   "i": 9,
+   "zone": "The Grim Tangle",
+   "action": "Позови Una у корней и поговори с ней, чтобы открыть путь. Пройди по тоннелям.",
+   "reward": "",
+   "kind": "route",
+   "go": "К выходу в Cemetery of the Eternals.",
+   "ru": "Мрачные заросли",
+   "hud": "Позови Una у корней. Иди по открывшемуся проходу."
+  },
+  {
+   "i": 10,
+   "zone": "The Grim Tangle",
+   "action": "По дороге на кладбище победи Ervig, the Rotten Druid.",
+   "reward": "Камень поддержки",
+   "kind": "bonus",
+   "go": "Из The Grim Tangle → Cemetery of the Eternals.",
+   "ru": "Мрачные заросли"
+  },
+  {
+   "i": 34,
+   "zone": "The Grim Tangle",
+   "action": "Коснись Decrepit Runestones, затем позови Farrow и поговори с ним.",
+   "reward": "The Runeseeker · камни в зарослях",
+   "kind": "bonus",
+   "go": "После кладбища ищи следующие камни в Hunting Grounds.",
+   "ru": "Мрачные заросли",
+   "hud": "Коснись Runestones и позови Farrow."
+  },
+  {
+   "i": 26,
+   "zone": "Corrupted Hamlet",
+   "action": "Отбей селение у Bortol. Подбери Hutch Key и открой сокровищницу.",
+   "reward": "A Call to Arms · добыча селения",
+   "kind": "league",
+   "go": "В лагерь к Varric, затем на кладбище.",
+   "ru": "Осквернённое селение"
+  },
+  {
+   "i": 35,
+   "zone": "Cemetery of the Eternals",
+   "action": "Поговори с Lachlann у Memorial Gate. Нужны две части ключа, гробницы можно пройти в любом порядке.",
+   "reward": "",
+   "kind": "route",
+   "go": "Mausoleum of the Praetor и Tomb of the Consort.",
+   "ru": "Кладбище Вечных",
+   "hud": "У ворот найди Lachlann. Собери ключ в двух гробницах."
+  },
+  {
+   "i": 11,
+   "zone": "Mausoleum of the Praetor",
+   "action": "Победи Draven и подбери Draven’s Memorial Key Piece.",
+   "reward": "Часть ключа Draven",
+   "kind": "route",
+   "go": "На кладбище → Tomb of the Consort или с обеими частями к воротам.",
+   "ru": "Мавзолей претора"
+  },
+  {
+   "i": 47,
+   "zone": "Mausoleum of the Praetor",
+   "action": "По пути к Draven проверь тайник Forgotten Riches.",
+   "reward": "Добыча из тайника",
+   "kind": "bonus",
+   "go": "Вернись на путь к Draven в мавзолее.",
+   "ru": "Мавзолей претора"
+  },
+  {
+   "i": 27,
+   "zone": "Mausoleum of the Praetor",
+   "action": "Позови Varric, активируй Blood Basin, победи Sanguar Acolyte и возьми Reforging Hammer.",
+   "reward": "Forged in Blood · Crimson Copper и предмет из тайника",
+   "kind": "league",
+   "go": "В лагере у Varric примени метку и используй Reforging Bench.",
+   "ru": "Мавзолей претора",
+   "hud": "Активируй Blood Basin, победи служителя и забери Reforging Hammer."
+  },
+  {
+   "i": 12,
+   "zone": "Tomb of the Consort",
+   "action": "Победи Asinia и подбери Asinia’s Memorial Key Piece.",
+   "reward": "Часть ключа Asinia",
+   "kind": "route",
+   "go": "На кладбище → Mausoleum of the Praetor или с обеими частями к воротам.",
+   "ru": "Супружеская гробница"
+  },
+  {
+   "i": 13,
+   "zone": "Tomb of the Consort",
+   "action": "В гробнице открой Haunted Treasure и отбей засаду у сундука.",
+   "reward": "Камень поддержки и редкий предмет",
+   "kind": "bonus",
+   "go": "К Asinia, а с частью ключа → на кладбище.",
+   "ru": "Супружеская гробница"
+  },
+  {
+   "i": 14,
+   "zone": "Cemetery of the Eternals",
+   "action": "Если обе части ключа у тебя, открой Memorial Gate. У могилы победи Lachlann, забери кольцо.",
+   "reward": "Count Lachlann’s Ring",
+   "kind": "route",
+   "go": "Открой точку в Hunting Grounds → вернись в лагерь к Una.",
+   "ru": "Кладбище Вечных",
+   "hud": "Открой Memorial Gate. Победи Lachlann и возьми его кольцо."
+  },
+  {
+   "i": 28,
+   "zone": "Crimson Cemetery",
+   "action": "Победи обоих командиров, подбери Crypt Key и открой сокровищницу.",
+   "reward": "The Restless Dead · добыча из склепа",
+   "kind": "league",
+   "go": "Вернись в Clearfell Encampment к Varric.",
+   "ru": "Алый погост"
+  },
+  {
+   "i": 36,
+   "zone": "Clearfell Encampment",
+   "action": "Отдай кольцо Lachlann Уне, дождись пробуждения Hooded One и спроси Renly об инструментах.",
+   "reward": "Доступ к услугам Hooded One",
+   "kind": "route",
+   "go": "Точка в Hunting Grounds или выход через кладбище за воротами.",
+   "ru": "Лагерь Клирфелл",
+   "hud": "Отдай кольцо Una, дождись пробуждения Hooded One. Загляни к Renly."
+  },
+  {
+   "i": 37,
+   "zone": "Hunting Grounds",
+   "action": "Открой точку перехода. Для сюжета нужен проход на фермы. Тропа в Freythorn ведёт к алтарям.",
+   "reward": "",
+   "kind": "route",
+   "go": "Из Hunting Grounds → Ogham Farmlands.",
+   "ru": "Охотничьи угодья",
+   "hud": "Открой точку перехода у дороги к фермам."
+  },
+  {
+   "i": 16,
+   "zone": "Freythorn",
+   "action": "Заверши три малых ритуала. У большого алтаря победи King in the Mists и используй Gembloom Skull.",
+   "reward": "+30 к духу и камень духа",
+   "kind": "bonus",
+   "go": "К Finn в лагерь за оберегом → Hunting Grounds → Ogham Farmlands.",
+   "important": true,
+   "ru": "Фрейторн",
+   "near": "Hunting Grounds",
+   "hint": "Freythorn · Три алтаря, King in the Mists и его череп.",
+   "hud": "Три ритуала → King in the Mists. Используй Gembloom Skull.",
+   "quick": "Freythorn · King in the Mists → +30 духа"
+  },
+  {
+   "i": 15,
+   "zone": "Hunting Grounds",
+   "action": "Найди и победи The Crowbell. Прочитай выпавшую Book of Specialisation.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "bonus",
+   "go": "Freythorn за духом или по сюжету в Ogham Farmlands.",
+   "important": true,
+   "ru": "Охотничьи угодья",
+   "hud": "Победи The Crowbell и прочитай книгу.",
+   "quick": "Crowbell → прочитай книгу на +2 очка"
+  },
+  {
+   "i": 38,
+   "zone": "Hunting Grounds",
+   "action": "Найди Wild Runestones, коснись камней и позови Farrow.",
+   "reward": "The Runeseeker · камни в угодьях",
+   "kind": "bonus",
+   "go": "Следующие камни ищи в Ogham Farmlands.",
+   "ru": "Охотничьи угодья"
+  },
+  {
+   "i": 39,
+   "zone": "Hunting Grounds",
+   "action": "Если встретишь Delwyn, проследуй за духом, победи его носителя и снова поговори с охотником.",
+   "reward": "The Hunt Begins · добыча с охоты",
+   "kind": "bonus",
+   "go": "Вернись к выходу в Ogham Farmlands.",
+   "ru": "Охотничьи угодья",
+   "hud": "У Delwyn проследуй за духом, победи цель и вернись к охотнику."
+  },
+  {
+   "i": 40,
+   "zone": "Ogham Farmlands",
+   "action": "Пройди через поля к горящей деревне. По пути не пропусти дом Una.",
+   "reward": "",
+   "kind": "route",
+   "go": "По дороге с ферм → Ogham Village.",
+   "ru": "Фермерские земли Огама",
+   "hud": "Иди через поля к горящей деревне."
+  },
+  {
+   "i": 17,
+   "zone": "Ogham Farmlands",
+   "action": "В доме Una у контрольной точки открой Lute Box. Верни лютню Una в лагере и прочитай книгу.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "bonus",
+   "go": "Через портал на фермы → Ogham Village.",
+   "important": true,
+   "ru": "Фермерские земли Огама",
+   "hud": "Возьми лютню в доме Una, верни её в лагерь и прочитай книгу.",
+   "quick": "Лютня из дома Una → верни за +2 очка"
+  },
+  {
+   "i": 41,
+   "zone": "Ogham Farmlands",
+   "action": "Коснись Bared Runestones и позови Farrow. Проверь, трогал ли ты камни в зарослях и угодьях.",
+   "reward": "The Runeseeker · камни на фермах",
+   "kind": "bonus",
+   "go": "С тремя находками → The Grelwood → Tree of Souls.",
+   "ru": "Фермерские земли Огама",
+   "hud": "Коснись Runestones на фермах и позови Farrow."
+  },
+  {
+   "i": 42,
+   "zone": "Lost Catacombs",
+   "action": "В The Grelwood позови Farrow у Tree of Souls. В Lost Catacombs позови его снова и расспроси о книге.",
+   "reward": "Verisium Anvil для перековки брони",
+   "kind": "bonus",
+   "go": "В лагере возьми у Farrow веризий, перекуй броню на наковальне.",
+   "important": true,
+   "ru": "Затерянные катакомбы",
+   "near": "Ogham Farmlands",
+   "hint": "С тремя группами камней к Farrow у дерева душ → Lost Catacombs.",
+   "hud": "В катакомбах позови Farrow и узнай о книге.",
+   "quick": "Farrow → Lost Catacombs · наковальня"
+  },
+  {
+   "i": 18,
+   "zone": "Ogham Village",
+   "action": "В мастерской у контрольной точки подбери Renly’s Smithing Tools и отнеси их Renly.",
+   "reward": "Верстак разборки",
+   "kind": "bonus",
+   "go": "Вернись через портал в Ogham Village → к эшафоту.",
+   "important": true,
+   "ru": "Деревня Огам",
+   "hud": "Возьми инструменты из мастерской и отдай Renly в лагере."
+  },
+  {
+   "i": 19,
+   "zone": "Ogham Village",
+   "action": "У мастерской проверь Blacksmith’s Chest. Чистую руну можно обменять у Renly.",
+   "reward": "Artificer’s Orb и Blank Rune",
+   "kind": "bonus",
+   "go": "К площади с эшафотом в Ogham Village.",
+   "ru": "Деревня Огам"
+  },
+  {
+   "i": 20,
+   "zone": "Ogham Village",
+   "action": "На площади победи The Executioner. Освободи Leitis на помосте и поговори с ней.",
+   "reward": "",
+   "kind": "route",
+   "go": "Открой точку у The Manor Ramparts → в лагерь к Leitis.",
+   "ru": "Деревня Огам",
+   "hud": "Победи The Executioner. Освободи Leitis и поговори с ней."
+  },
+  {
+   "i": 43,
+   "zone": "Clearfell Encampment",
+   "action": "Поговори со спасённой Leitis о замке. Если принёс инструменты, передай их Renly.",
+   "reward": "Камень умения 5-го уровня",
+   "kind": "route",
+   "go": "Вернись в The Manor Ramparts через точку перехода.",
+   "ru": "Лагерь Клирфелл",
+   "hud": "Поговори с Leitis. Передай инструменты Renly, если нашёл."
+  },
+  {
+   "i": 29,
+   "zone": "Threatened Village",
+   "action": "Защити деревню, вернись к Varric и проверь наградные сундуки.",
+   "reward": "A Call to Arms · сундуки",
+   "kind": "league",
+   "go": "У Varric проверь доступ к Ogham Prison.",
+   "ru": "Деревня под угрозой"
+  },
+  {
+   "i": 44,
+   "zone": "The Manor Ramparts",
+   "action": "Пройди по крепостным стенам. Ищи вход внутрь замка.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через ворота → Ogham Manor.",
+   "ru": "Стены замка"
+  },
+  {
+   "i": 21,
+   "zone": "The Manor Ramparts",
+   "action": "У контрольной точки осмотри виселицу Gallows.",
+   "reward": "Камень поддержки",
+   "kind": "bonus",
+   "go": "По стене к входу в Ogham Manor.",
+   "ru": "Стены замка"
+  },
+  {
+   "i": 48,
+   "zone": "Root Hollow",
+   "action": "Только если открыта просьба Hooded One, разыщи The Rotten Druid в Яме в корнях.",
+   "reward": "The Hooded One’s Request · награда не подтверждена",
+   "kind": "bonus",
+   "go": "Выйди в The Grelwood. Для финала → Ogham Manor.",
+   "ru": "Яма в корнях",
+   "hud": "Если задание доступно, найди The Rotten Druid."
+  },
+  {
+   "i": 30,
+   "zone": "Ogham Prison",
+   "action": "Победи Moricar, забери Treasury Key и обыщи сокровищницу.",
+   "reward": "The General · награда за осаду",
+   "kind": "league",
+   "go": "Вернись к Varric в лагерь, затем в Ogham Manor.",
+   "ru": "Огамская тюрьма"
+  },
+  {
+   "i": 22,
+   "zone": "Ogham Manor",
+   "action": "На первом этаже победи Candlemass, the Living Rite. Используй Candlemass’ Essence.",
+   "reward": "+20 к максимуму здоровья",
+   "kind": "bonus",
+   "go": "Вернись к лестнице и спускайся к Geonor.",
+   "important": true,
+   "ru": "Замок Огам",
+   "hud": "На первом этаже победи Candlemass и используй эссенцию."
+  },
+  {
+   "i": 23,
+   "zone": "Ogham Manor",
+   "action": "Спустись на нижний этаж и победи графа Geonor в обеих формах.",
+   "reward": "",
+   "kind": "route",
+   "go": "Портал в Clearfell Encampment → к Hooded One.",
+   "ru": "Замок Огам"
+  },
+  {
+   "i": 45,
+   "zone": "Clearfell Encampment",
+   "action": "Поговори с Hooded One и выбери путешествие на восток.",
+   "reward": "Переход в акт 2",
+   "kind": "route",
+   "go": "Акт 2 → Vastiri Outskirts, к каравану.",
+   "ru": "Лагерь Клирфелл"
+  }
  ],
  "2": [
-  [
-   "Vastiri Outskirts",
-   "Победи Rathbreaker и найди Zarka.",
-   "",
-   "route"
-  ],
-  [
-   "The Ardura Caravan",
-   "Поговори с Asala и выбери следующую цель на карте пустыни.",
-   "",
-   "route"
-  ],
-  [
-   "Mawdun Quarry",
-   "По пути к шахте проверь тайник Faridun War Cache у контрольной точки.",
-   "Artificer's Orb",
-   "bonus"
-  ],
-  [
-   "Mawdun Mine",
-   "Следуй вдоль рельсов, победи Rudja и освободи Risu.",
-   "",
-   "route"
-  ],
-  [
-   "Traitor's Passage",
-   "Активируй древнюю печать и три рунические. Победи Balbala и забери монету Balbala's Barya.",
-   "",
-   "route"
-  ],
-  [
-   "The Halani Gates",
-   "Позови Asala, открой ворота и сразись с Jamanra. Открой точку у Trial of the Sekhemas.",
-   "",
-   "route"
-  ],
-  [
-   "Trial of the Sekhemas",
-   "Используй Balbala's Barya и пройди испытание. Для этого билда выбери Master at Arms.",
-   "Первые 2 очка восхождения",
-   "route"
-  ],
-  [
-   "Mastodon Badlands",
-   "Собери с гиен реликвию Sun Clan Relic для алтаря в Valley of the Titans.",
-   "",
-   "route"
-  ],
-  [
-   "The Bone Pits",
-   "Победи Iktab и Ekbab. Забери бивни мастодонта.",
-   "",
-   "route"
-  ],
-  [
-   "Lightless Passage → The Well of Souls",
-   "Спустись к колодцу душ. Поговори с Lurking Creature, затем с Sin.",
-   "Раскрытие осквернённых свойств предметов",
-   "route"
-  ],
-  [
-   "Keth",
-   "Найди у змей Kabala Clan Relic. Победи Kabala и прочитай книгу.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "route"
-  ],
-  [
-   "The Lost City",
-   "Открой Golden Tomb у контрольной точки по дороге в Buried Shrines.",
-   "При первом открытии можно получить камень духа",
-   "bonus"
-  ],
-  [
-   "Buried Shrines",
-   "Сделай подношение, найди Azarian и победи его. Забери Essence of Water.",
-   "",
-   "route"
-  ],
-  [
-   "Valley of the Titans",
-   "Вставь обе реликвии в медальон у точки перехода и выбери бонус.",
-   "Бонус к талисманам можно сменить",
-   "route"
-  ],
-  [
-   "Valley of the Titans",
-   "Активируй три древние печати и спустись в The Titan Grotto.",
-   "",
-   "route"
-  ],
-  [
-   "The Titan Grotto",
-   "Победи Zalmarath и отнеси Flame Ruby в караван, чтобы получить рог.",
-   "",
-   "route"
-  ],
-  [
-   "The Ardura Caravan",
-   "С рогом отправься в Traitor's Passage и протруби с носа каравана. На карте откроется Deshar.",
-   "",
-   "route"
-  ],
-  [
-   "Deshar",
-   "Забери Final Letter с тела Lailuma и верни письмо в караван.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "route"
-  ],
-  [
-   "Deshar",
-   "Победи близнецов Hunin и Mugin.",
-   "Djinn Barya",
-   "bonus"
-  ],
-  [
-   "Path of Mourning",
-   "Иди к выходу в The Spires of Deshar. По пути проверь урны.",
-   "",
-   "route"
-  ],
-  [
-   "The Spires of Deshar",
-   "Активируй святилище Sisters of Garukhan и победи Tor Gul.",
-   "+10% к сопротивлению молнии",
-   "route"
-  ],
-  [
-   "Dreadnought",
-   "Пройди по платформам и победи Jamanra. Поговори с Asala о переходе в следующий акт.",
-   "",
-   "route"
-  ],
-  [
-   "Bandit Caravan",
-   "Разгроми отряд у каравана.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Sacred Temple",
-   "Защити храм.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Arid Reservoir",
-   "Заверши бой у водохранилища.",
-   "Испытание The General",
-   "league"
-  ],
-  [
-   "Serpent Clan Stronghold",
-   "Выполни задание Taming the Serpents.",
-   "Новые союзники",
-   "league"
-  ],
-  [
-   "Fortified Gate",
-   "Заверши сражение у ворот.",
-   "A Call to Arms",
-   "league"
-  ]
+  {
+   "i": 0,
+   "zone": "Vastiri Outskirts",
+   "action": "Поговори с Hooded One, отбейся от гиен, победи Rathbreaker и доложи Zarka.",
+   "reward": "Камень умения 5-го уровня и золото",
+   "kind": "route",
+   "go": "У Zarka поднимись на The Ardura Caravan.",
+   "ru": "Окраины Вастири",
+   "hud": "Победи Rathbreaker и поговори с Zarka у каравана."
+  },
+  {
+   "i": 1,
+   "zone": "The Ardura Caravan",
+   "action": "Поговори с Hooded One и с Asala в головной повозке. Открой Desert Map.",
+   "reward": "",
+   "kind": "route",
+   "go": "На карте → Mawdun Quarry, затем сойди с каравана.",
+   "ru": "Караван Ардура",
+   "hud": "Hooded One → Asala в головной повозке → Desert Map."
+  },
+  {
+   "i": 27,
+   "zone": "Mawdun Quarry",
+   "action": "Пройди через карьер к рельсам. Найди вход в шахту.",
+   "reward": "",
+   "kind": "route",
+   "go": "Вдоль рельсов → Mawdun Mine.",
+   "ru": "Каменоломня Маудун"
+  },
+  {
+   "i": 2,
+   "zone": "Mawdun Quarry",
+   "action": "У контрольной точки открой Faridun War Cache.",
+   "reward": "Artificer’s Orb",
+   "kind": "bonus",
+   "go": "Дальше по карьеру → Mawdun Mine.",
+   "ru": "Каменоломня Маудун"
+  },
+  {
+   "i": 3,
+   "zone": "Mawdun Mine",
+   "action": "Следуй вдоль рельсов, победи Rudja, открой клетку Risu и поговори с ней.",
+   "reward": "",
+   "kind": "route",
+   "go": "Портал в The Ardura Caravan → к Risu и Asala.",
+   "ru": "Шахта Маудун"
+  },
+  {
+   "i": 28,
+   "zone": "The Ardura Caravan",
+   "action": "В головной повозке поговори с Risu и Asala. Если ворота уже проверены, спроси про обход.",
+   "reward": "",
+   "kind": "route",
+   "go": "Desert Map → The Halani Gates. Был там → Traitor’s Passage.",
+   "ru": "Караван Ардура",
+   "hud": "Поговори с Risu и Asala о пути к воротам."
+  },
+  {
+   "i": 29,
+   "zone": "The Halani Gates",
+   "action": "Если ворота закрыты снаружи, поговори с Asala. Для штурма нужен обход через пещеры.",
+   "reward": "",
+   "kind": "route",
+   "go": "В караван к Risu → Asala → Traitor’s Passage.",
+   "ru": "Ворота Халани",
+   "hud": "Ворота заперты снаружи? Поговори с Asala и узнай про обход."
+  },
+  {
+   "i": 30,
+   "zone": "The Ardura Caravan",
+   "action": "Спроси Risu о закрытых воротах, затем сообщи Asala об обходном пути.",
+   "reward": "",
+   "kind": "route",
+   "go": "На карте пустыни → Traitor’s Passage.",
+   "ru": "Караван Ардура"
+  },
+  {
+   "i": 31,
+   "zone": "Traitor's Passage",
+   "action": "Поднимайся по пещерам к воротам. Для восхождения загляни к печатям Balbala.",
+   "reward": "",
+   "kind": "route",
+   "go": "Выход наверху → The Halani Gates. Позови Asala.",
+   "ru": "Тропа Изменницы",
+   "hud": "Ищи верхний выход к воротам. По пути загляни к Balbala."
+  },
+  {
+   "i": 4,
+   "zone": "Traitor's Passage",
+   "action": "У Ancient Seal активируй три рунические печати, победи Balbala и подбери Balbala’s Barya.",
+   "reward": "Ключ к первому восхождению",
+   "kind": "bonus",
+   "go": "После штурма ворот спроси Zarka и Asala об испытании.",
+   "important": true,
+   "ru": "Тропа Изменницы",
+   "hud": "Открой печати и победи Balbala. Забери Balbala’s Barya."
+  },
+  {
+   "i": 32,
+   "zone": "Traitor's Passage",
+   "action": "Проверь звенящий сундук Bell Chest в пещерах.",
+   "reward": "Камень умения",
+   "kind": "bonus",
+   "go": "К верхнему выходу в The Halani Gates.",
+   "ru": "Тропа Изменницы"
+  },
+  {
+   "i": 22,
+   "zone": "Bandit Caravan",
+   "action": "У Varric выбери вылазку. Победи Drakkan, подбери Bandit Key и открой сокровищницу.",
+   "reward": "A Call to Arms · добыча бандитов",
+   "kind": "league",
+   "go": "В караван к Varric, затем на штурм ворот.",
+   "ru": "Караван бандитов"
+  },
+  {
+   "i": 5,
+   "zone": "The Halani Gates",
+   "action": "Со стороны пещер позови Asala. Защищай её у рычагов, победи Jamanra и поднимись по лестнице к буре.",
+   "reward": "",
+   "kind": "route",
+   "go": "Из песчаной бури вернись в караван к Zarka.",
+   "ru": "Ворота Халани",
+   "hud": "Позови Asala, пройди ворота и победи Jamanra. По лестнице к буре."
+  },
+  {
+   "i": 46,
+   "zone": "The Halani Gates",
+   "action": "По пути через открытые ворота проверь передовой пост и победи L’im the Impaler, если встретишь.",
+   "reward": "Камень умения",
+   "kind": "bonus",
+   "go": "Вернись к Asala у следующего рычага.",
+   "ru": "Ворота Халани",
+   "hud": "У передового поста проверь, появился ли L’im the Impaler."
+  },
+  {
+   "i": 33,
+   "zone": "The Ardura Caravan",
+   "action": "Расспроси Zarka о буре и Asala о роге. Нужны бивни, эссенция воды и рубин. Порядок свободный.",
+   "reward": "Камень умения 7-го уровня",
+   "kind": "route",
+   "go": "На карте → Mastodon Badlands. С монетой можно сначала в испытание.",
+   "ru": "Караван Ардура",
+   "hud": "Zarka → Asala. Для рога собери бивни, воду и рубин в любом порядке."
+  },
+  {
+   "i": 6,
+   "zone": "Trial of the Sekhemas",
+   "action": "Вставь монету Balbala в Relic Altar. Победи Rattlecage и выбери восхождение по своему гайду.",
+   "reward": "Первые 2 очка восхождения",
+   "kind": "bonus",
+   "go": "Вернись в караван → на карте выбери Mastodon Badlands.",
+   "important": true,
+   "ru": "Испытание Сехем",
+   "near": "The Halani Gates",
+   "hint": "После боя с монетой Balbala обратись к Zarka → Trial of the Sekhemas.",
+   "hud": "С монетой Balbala пройди испытание и выбери восхождение."
+  },
+  {
+   "i": 34,
+   "zone": "Mastodon Badlands",
+   "action": "Найди вход в Костяные ямы. Отдельный проход в центре зоны ведёт к Колодцу душ.",
+   "reward": "",
+   "kind": "route",
+   "go": "The Bone Pits → арена Blackrib Pit.",
+   "ru": "Бесплодные земли мастодонтов",
+   "hud": "Найди вход в The Bone Pits. Не пропусти путь к Колодцу душ."
+  },
+  {
+   "i": 7,
+   "zone": "Mastodon Badlands",
+   "action": "В соседних The Bone Pits побеждай гиен Sun Clan. Подбери Sun Clan Relic и сохрани для алтаря.",
+   "reward": "Sun Clan Relic для бонуса в Valley of the Titans",
+   "kind": "bonus",
+   "go": "В The Bone Pits → Blackrib Pit, затем в караван.",
+   "important": true,
+   "ru": "Бесплодные земли мастодонтов",
+   "near": "The Bone Pits",
+   "hint": "Побеждай гиен Sun Clan Scavenger до выпадения Sun Clan Relic.",
+   "hud": "В The Bone Pits найди у гиен Sun Clan Relic.",
+   "quick": "В Bone Pits у гиен ищи Sun Clan Relic"
+  },
+  {
+   "i": 9,
+   "zone": "Lightless Passage → The Well of Souls",
+   "action": "По Lightless Passage спустись к The Well of Souls. Поговори с обитателем и используй колодец.",
+   "reward": "Раскрытие осквернённых свойств предметов",
+   "kind": "bonus",
+   "go": "Точка перехода → Mastodon Badlands → The Bone Pits.",
+   "important": true,
+   "ru": "Бессветный проход → Колодец душ",
+   "near": "Mastodon Badlands",
+   "hint": "Из центра зоны по Lightless Passage → к Колодцу душ.",
+   "aliases": [
+    "Бессветный проход",
+    "Колодец душ"
+   ],
+   "hud": "В конце прохода войди в The Well of Souls и используй колодец.",
+   "quick": "Lightless Passage → Well of Souls · раскрытие свойств"
+  },
+  {
+   "i": 8,
+   "zone": "The Bone Pits",
+   "action": "В Blackrib Pit победи Iktab и Ekbab. Подними Mastodon Tusks и отдай их Zarka в караване.",
+   "reward": "Бивни для рога и камень поддержки",
+   "kind": "route",
+   "go": "На карте → Keth. Если уже есть вода, выбери Valley of the Titans.",
+   "ru": "Костяные ямы",
+   "hud": "Победи Iktab и Ekbab. Забери бивни и отнеси Zarka."
+  },
+  {
+   "i": 35,
+   "zone": "The Bone Pits",
+   "action": "Если идёшь по The Runeseeker, коснись рунических камней и позови Farrow.",
+   "reward": "The Runeseeker · камни в костяных ямах",
+   "kind": "bonus",
+   "go": "На карте каравана выбери Keth. Ищи там ещё камни.",
+   "ru": "Костяные ямы",
+   "hud": "У рунических камней позови Farrow."
+  },
+  {
+   "i": 36,
+   "zone": "Keth",
+   "action": "Пересеки руины и найди спуск в затерянный город. По пути проверь логово Kabala.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через подземный вход → The Lost City.",
+   "ru": "Кет",
+   "hud": "Открой точку и найди спуск под город."
+  },
+  {
+   "i": 10,
+   "zone": "Keth",
+   "action": "Победи Kabala, Constrictor Queen и прочитай Book of Specialisation.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "bonus",
+   "go": "Убедись, что взял Kabala Clan Relic, затем в The Lost City.",
+   "important": true,
+   "ru": "Кет",
+   "hud": "Победи Kabala и прочитай книгу.",
+   "quick": "Победи Kabala → книга на +2 очка"
+  },
+  {
+   "i": 37,
+   "zone": "Keth",
+   "action": "У змеелюдов найди Kabala Clan Relic. Это отдельная находка, помимо книги за босса.",
+   "reward": "Kabala Clan Relic для бонуса у алтаря",
+   "kind": "bonus",
+   "go": "В The Lost City. Позже отнеси реликвии в Valley of the Titans.",
+   "important": true,
+   "ru": "Кет",
+   "hud": "Найди у змеелюдов Kabala Clan Relic и сохрани её.",
+   "quick": "У змеелюдов ищи Kabala Clan Relic для алтаря"
+  },
+  {
+   "i": 38,
+   "zone": "Keth",
+   "action": "Коснись рунических камней в Keth, затем позови Farrow.",
+   "reward": "The Runeseeker · камни в Кете",
+   "kind": "bonus",
+   "go": "Спуск в The Lost City. Следующие камни в Deshar.",
+   "ru": "Кет"
+  },
+  {
+   "i": 25,
+   "zone": "Serpent Clan Stronghold",
+   "action": "Начни вылазку у Varric. Победи Elzarah и открой сокровищницу ключом Serpent Key.",
+   "reward": "Taming the Serpents · добыча крепости",
+   "kind": "league",
+   "go": "В караван к Varric, затем продолжай путь через Keth.",
+   "ru": "Твердыня Клана змеи"
+  },
+  {
+   "i": 39,
+   "zone": "The Lost City",
+   "action": "Пройди подземные галереи. Ищи выход к захоронённым святилищам.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через галереи → Buried Shrines.",
+   "ru": "Затерянный город"
+  },
+  {
+   "i": 11,
+   "zone": "The Lost City",
+   "action": "По пути к святилищам открой Golden Tomb у контрольной точки.",
+   "reward": "При первом открытии возможен камень духа",
+   "kind": "bonus",
+   "go": "Вернись в галереи и найди Buried Shrines.",
+   "ru": "Затерянный город"
+  },
+  {
+   "i": 40,
+   "zone": "Buried Shrines",
+   "action": "У Elemental Shrine выбери одно из трёх подношений. Перед Azarian может пригодиться огонь.",
+   "reward": "Кольцо с сопротивлением выбранной стихии",
+   "kind": "bonus",
+   "go": "Ищи зал с Azarian в Buried Shrines.",
+   "ru": "Захоронённые святилища",
+   "hud": "У Elemental Shrine выбери подношение и забери кольцо."
+  },
+  {
+   "i": 12,
+   "zone": "Buried Shrines",
+   "action": "Победи Azarian. За ареной поговори с богиней воды, используй Everburning Cinders и забери Essence of Water.",
+   "reward": "Эссенция воды для рога и камень поддержки",
+   "kind": "route",
+   "go": "Отнеси воду Zarka → на карте выбери Valley of the Titans.",
+   "ru": "Захоронённые святилища",
+   "aliases": [
+    "The Heart of Keth"
+   ],
+   "hud": "Победи Azarian. У Water Goddess примени угли и возьми эссенцию."
+  },
+  {
+   "i": 26,
+   "zone": "Fortified Gate",
+   "action": "У Varric выбери штурм. Победи Vornas, подбери Gate Key и открой сокровищницу.",
+   "reward": "A Call to Arms · добыча у ворот",
+   "kind": "league",
+   "go": "Вернись в The Ardura Caravan к Varric.",
+   "ru": "Укреплённые ворота"
+  },
+  {
+   "i": 13,
+   "zone": "Valley of the Titans",
+   "action": "У точки перехода вставь Sun Clan Relic и Kabala Clan Relic в Medallion. Выбранный эффект можно сменить.",
+   "reward": "+1 слот оберега и +30% к набору зарядов либо длительности эффекта",
+   "kind": "bonus",
+   "go": "В долине найди три печати для The Titan Grotto.",
+   "important": true,
+   "ru": "Долина Титанов",
+   "hud": "Обе реликвии в Medallion у точки перехода. Выбери бонус."
+  },
+  {
+   "i": 14,
+   "zone": "Valley of the Titans",
+   "action": "В долине активируй три Ancient Seals. Вернись к проходу между каменными руками.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через Clasped Entry → The Titan Grotto.",
+   "ru": "Долина Титанов",
+   "hud": "Активируй три Ancient Seals и найди каменные руки."
+  },
+  {
+   "i": 15,
+   "zone": "The Titan Grotto",
+   "action": "У алтаря Rite of Flame победи Zalmarath и подбери Flame Ruby. Отдай его Zarka в караване.",
+   "reward": "Огненный рубин для рога и камень поддержки",
+   "kind": "route",
+   "go": "К Zarka. Если всё собрано, забери Horn of the Vastiri.",
+   "ru": "Грот Титанов",
+   "hud": "Победи Zalmarath и забери Flame Ruby."
+  },
+  {
+   "i": 16,
+   "zone": "The Ardura Caravan",
+   "action": "Передай Zarka бивни, эссенцию воды и рубин. Возьми рог, выбери на карте бурю и протруби с носа каравана.",
+   "reward": "Путь в Deshar",
+   "kind": "route",
+   "go": "После бури поговори с Asala → на карте выбери Deshar.",
+   "ru": "Караван Ардура",
+   "aliases": [
+    "The Sandstorm Barrier"
+   ],
+   "hud": "Возьми рог у Zarka. На карте выбери бурю, протруби с носа каравана."
+  },
+  {
+   "i": 41,
+   "zone": "Deshar",
+   "action": "Найди подъём к погребальным шпилям. До выхода проверь тело Lailuma с письмом.",
+   "reward": "",
+   "kind": "route",
+   "go": "Вверх через Path of Mourning → The Spires of Deshar.",
+   "ru": "Дешар",
+   "hud": "Найди подъём к шпилям."
+  },
+  {
+   "i": 17,
+   "zone": "Deshar",
+   "action": "У подножия башни обыщи Fallen Dekhara. Отнеси письмо Lailuma к Shambrin в караване и прочитай книгу.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "bonus",
+   "go": "Портал в Deshar → подъём на Path of Mourning.",
+   "important": true,
+   "ru": "Дешар",
+   "hud": "Отнеси письмо с тела Fallen Dekhara к Shambrin и прочитай книгу.",
+   "quick": "Final Letter отдай Shambrin → +2 очка"
+  },
+  {
+   "i": 18,
+   "zone": "Deshar",
+   "action": "У Watchful Twins победи Hunin и Mugin. Подбери монету.",
+   "reward": "Djinn Barya для испытания",
+   "kind": "bonus",
+   "go": "К подъёму на Path of Mourning.",
+   "ru": "Дешар"
+  },
+  {
+   "i": 42,
+   "zone": "Deshar",
+   "action": "Коснись рунических камней в Deshar и позови Farrow. Проверь, нашёл ли камни в Keth и The Bone Pits.",
+   "reward": "The Runeseeker · камни в Дешаре",
+   "kind": "bonus",
+   "go": "После трёх находок → на карте каравана Skull of the Titan.",
+   "ru": "Дешар",
+   "hud": "Позови Farrow у камней в Deshar. Нужны также Keth и The Bone Pits."
+  },
+  {
+   "i": 43,
+   "zone": "Skull of the Titan",
+   "action": "Исследуй Ancient Arsenal. Позови Farrow, поговори о книге и изучи Runic Knowledge.",
+   "reward": "The Runeseeker · новые начертания рун",
+   "kind": "bonus",
+   "go": "Через точку перехода → Deshar → Path of Mourning.",
+   "important": true,
+   "ru": "Череп Титана",
+   "near": "Deshar",
+   "hint": "Камни в Bone Pits, Keth и Deshar → на карте Skull of the Titan.",
+   "hud": "В Ancient Arsenal позови Farrow и изучи Runic Knowledge.",
+   "quick": "Skull of the Titan → новые руны у Farrow"
+  },
+  {
+   "i": 23,
+   "zone": "Sacred Temple",
+   "action": "У Varric выбери Sacred Temple. Победи командира и обыщи наградные сундуки.",
+   "reward": "A Call to Arms · сундуки храма",
+   "kind": "league",
+   "go": "В караван к Varric, затем вернись в Deshar.",
+   "ru": "Священный храм"
+  },
+  {
+   "i": 19,
+   "zone": "Path of Mourning",
+   "action": "Пройди по переходам между башнями. Ищи выход к шпилям.",
+   "reward": "",
+   "kind": "route",
+   "go": "По мосткам → The Spires of Deshar.",
+   "ru": "Путь скорби"
+  },
+  {
+   "i": 44,
+   "zone": "Path of Mourning",
+   "action": "У движущихся урн заверши встречу и подбери награду.",
+   "reward": "Камень поддержки",
+   "kind": "bonus",
+   "go": "Продолжай путь к The Spires of Deshar.",
+   "ru": "Путь скорби"
+  },
+  {
+   "i": 20,
+   "zone": "The Spires of Deshar",
+   "action": "До боя с Tor Gul найди святилище Sisters of Garukhan и коснись его.",
+   "reward": "+10% к сопротивлению молнии",
+   "kind": "bonus",
+   "go": "Возвращайся к проходу на арену Tor Gul.",
+   "important": true,
+   "ru": "Шпили Дешара",
+   "hud": "Активируй Sisters of Garukhan до ухода со шпилей."
+  },
+  {
+   "i": 45,
+   "zone": "The Spires of Deshar",
+   "action": "По шпилям доберись до арены Tor Gul и победи его.",
+   "reward": "",
+   "kind": "route",
+   "go": "Портал в караван → поговори с Asala → на карте Dreadnought.",
+   "ru": "Шпили Дешара",
+   "hud": "Победи Tor Gul в конце шпилей."
+  },
+  {
+   "i": 49,
+   "zone": "The Ardura Caravan",
+   "ru": "Караван Ардура",
+   "action": "После Tor Gul поговори с Asala. На карте каравана выбери Dreadnought.",
+   "reward": "",
+   "kind": "route",
+   "go": "Сойди с каравана на Dreadnought → к Jamanra."
+  },
+  {
+   "i": 21,
+   "zone": "Dreadnought",
+   "action": "Перебирайся между повозками к трону, победи Jamanra, the Abomination и вернись в караван.",
+   "reward": "",
+   "kind": "route",
+   "go": "Портал в The Ardura Caravan → святилище на северо-западе.",
+   "ru": "Дредноут",
+   "hud": "Пройди к трону и победи Jamanra, the Abomination.",
+   "aliases": [
+    "Dreadnought Vanguard",
+    "Авангард дредноута"
+   ]
+  },
+  {
+   "i": 24,
+   "zone": "Arid Reservoir",
+   "action": "Собери припасы у Varric, начни бой и победи Azmadi, the Faridun Prince.",
+   "reward": "The General · бой в резервуаре",
+   "kind": "league",
+   "go": "Вернись к Varric в The Ardura Caravan.",
+   "ru": "Высохший резервуар"
+  },
+  {
+   "i": 47,
+   "zone": "The Ardura Caravan",
+   "action": "Если Varric предложил What Lies Sealed, найди Blood Basin по отметке задания и победи Sanguar Acolyte.",
+   "reward": "What Lies Sealed · поручение Varric",
+   "kind": "league",
+   "go": "Вернись к Varric в The Ardura Caravan.",
+   "ru": "Караван Ардура",
+   "hud": "По отметке Varric активируй Blood Basin и победи Sanguar Acolyte."
+  },
+  {
+   "i": 48,
+   "zone": "The Ardura Caravan",
+   "action": "После финального боя пройди пешком к святилищу на северо-западе. Поговори с Hooded One и вернись к Asala.",
+   "reward": "Переход в акт 3",
+   "kind": "route",
+   "go": "У Asala выбери путь на юг → Sandswept Marsh, акт 3.",
+   "ru": "Караван Ардура",
+   "hud": "От центра каравана на северо-запад к Hooded One. Вернись к Asala."
+  }
  ],
  "3": [
-  [
-   "Sandswept Marsh",
-   "Обыщи корзину в Orok Campsite. В лагере поговори с Alva и проверь флаконы.",
-   "Lesser Jeweller’s Orb",
-   "route"
-  ],
-  [
-   "Jungle Ruins",
-   "Победи Mighty Silverfist, прочитай книгу и активируй первый маяк ваал.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "route"
-  ],
-  [
-   "The Venom Crypts",
-   "Активируй второй маяк. Отнеси Orok Poison к Servi и выпей выбранное зелье.",
-   "Постоянный бонус на выбор. Для этого билда подойдёт +25% к порогу оглушения",
-   "bonus"
-  ],
-  [
-   "Infested Barrens",
-   "Найди Alva, открой точку перехода и активируй третий маяк.",
-   "",
-   "route"
-  ],
-  [
-   "Chimeral Wetlands",
-   "Активируй четвёртый маяк. Победи Xyclucian и подбери Chimeral Inscribed Ultimatum.",
-   "",
-   "route"
-  ],
-  [
-   "The Temple of Chaos → The Trial of Chaos",
-   "Вставь ультиматум химеры в алтарь и пройди испытание. В конце забери очки восхождения.",
-   "Ещё 2 очка восхождения",
-   "bonus"
-  ],
-  [
-   "Jiquani's Machinarium",
-   "Открывай двери малыми ядрами душ. Победи Blackjaw и используй Flame Core.",
-   "+10% к сопротивлению огню",
-   "route"
-  ],
-  [
-   "Jiquani's Sanctum",
-   "Запусти оба генератора, победи Zicoatl и возьми Large Soul Core. Активируй пятый маяк.",
-   "",
-   "route"
-  ],
-  [
-   "Jungle Ruins",
-   "Положи Large Soul Core на каменный алтарь у точки перехода. Войди в The Matlan Waterways.",
-   "",
-   "route"
-  ],
-  [
-   "The Matlan Waterways",
-   "Нажми все плиты и потяни за рычаг канала. Активируй шестой маяк.",
-   "После шести маяков откроется путь в Vaal Ruins",
-   "route"
-  ],
-  [
-   "The Azak Bog",
-   "Победи Ignagduk и используй выпавший череп. Копьё Ghastly Spear отнеси Servi.",
-   "+30 к духу за череп, оберег за копьё",
-   "bonus"
-  ],
-  [
-   "The Drowned City",
-   "Открой точку перехода и иди в Apex of Filth за идолом для храма.",
-   "",
-   "route"
-  ],
-  [
-   "The Molten Vault",
-   "Победи Mektul и отнеси Hammer of Kamasa Освальду в лагерь. Для прохода к храму это не требуется.",
-   "Верстак перековки и Artificer's Orb",
-   "bonus"
-  ],
-  [
-   "Apex of Filth",
-   "Победи Queen of Filth и подбери Temple Door Idol. Вернись с идолом к Альве в Ziggurat Encampment.",
-   "",
-   "route"
-  ],
-  [
-   "Ziggurat Encampment",
-   "С идолом из Apex of Filth спустись к Alva у фонтана. Открой дверь за ней в Temple of Kopec.",
-   "",
-   "route"
-  ],
-  [
-   "Temple of Kopec",
-   "Поднимайся по лестницам и держись в тени. Наверху победи Ketzuli.",
-   "",
-   "route"
-  ],
-  [
-   "Temple of Kopec",
-   "Позови Alva, заверши ритуал и поднимись на лифте в лагерь. Пройди через портал в прошлое.",
-   "",
-   "route"
-  ],
-  [
-   "Utzaal",
-   "Иди по дороге к Viper Napuatzi. По пути ищи у голиафов ваал Sacrificial Heart.",
-   "",
-   "route"
-  ],
-  [
-   "Utzaal",
-   "Победи Viper Napuatzi и пройди в Aggorat.",
-   "",
-   "route"
-  ],
-  [
-   "Aggorat",
-   "Положи Sacrificial Heart на жертвенный алтарь и используй лежащий рядом кинжал.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "bonus"
-  ],
-  [
-   "Aggorat",
-   "Пробейся к выходу в The Black Chambers, чтобы найти Alva.",
-   "",
-   "route"
-  ],
-  [
-   "The Black Chambers",
-   "Победи Doryani и вернись в лагерь. Поговори с ним у портала.",
-   "",
-   "route"
-  ],
-  [
-   "The Black Chambers",
-   "В лагере пройди через портал, переживи катаклизм и вернись в настоящее.",
-   "",
-   "route"
-  ],
-  [
-   "The Black Chambers",
-   "Поговори с Doryani в лагере и выбери у Alva переход в Kingsmarch.",
-   "Начало акта 4",
-   "route"
-  ],
-  [
-   "Azak Village",
-   "Заверши сражение в деревне и проверь прогресс испытания The General.",
-   "",
-   "league"
-  ],
-  [
-   "Imperilled Encampment",
-   "Защити лагерь и вернись к Varric.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Menacing Ritual Site",
-   "Выполни поручение Varric у места ритуала.",
-   "Leading the Lost",
-   "league"
-  ],
-  [
-   "Foreboding Village",
-   "Заверши сражение в деревне по поручению Varric.",
-   "Leading the Lost",
-   "league"
-  ],
-  [
-   "Apex of Filth",
-   "Собери в этой зоне красный, зелёный и синий грибы. В Бурлящем укрытии (Bubbling Respite) положи все три в котёл рядом с Cauldron Keeper. Если флаконы уже хорошие, можно пропустить.",
-   "Флаконы жизни и маны · без постоянного бонуса",
-   "bonus"
-  ],
-  [
-   "Sandswept Marsh",
-   "Если нужен ещё один камень, по пути к лагерю победи Rootdredge.",
-   "Неогранённый камень умения",
-   "bonus"
-  ],
-  [
-   "Jungle Ruins",
-   "Загляни в Troubled Camp, проверь торговца и открой сундук.",
-   "Редкая вещь из сундука",
-   "bonus"
-  ],
-  [
-   "Infested Barrens",
-   "Если обновляешь снаряжение, найди Troubled Camp и открой сундук у торговца.",
-   "Редкая вещь из сундука",
-   "bonus"
-  ],
-  [
-   "Chimeral Wetlands",
-   "Проверь сундук в Ravaged Camp. У Toxic Bloom победи редкого монстра.",
-   "Редкая вещь и магический амулет",
-   "bonus"
-  ],
-  [
-   "Jiquani's Sanctum",
-   "У Paquate's Mechanism можно осквернить предмет. Эффект непредсказуем, для эксперимента возьми запасную вещь.",
-   "Осквернение предмета",
-   "bonus"
-  ],
-  [
-   "Utzaal",
-   "Проверь Chaos Statue, если собираешься снова проходить испытание в Temple of Chaos.",
-   "Inscribed Ultimatum для испытания",
-   "bonus"
-  ],
-  [
-   "Utzaal",
-   "По пути осмотри тайники Peculiar Fortunes. Золотых идолов можно продать Освальду в лагере.",
-   "Золото за идолов",
-   "bonus"
-  ],
-  [
-   "Aggorat",
-   "Если нужно золото, собери идолов из тайников Peculiar Fortunes и продай Освальду.",
-   "Золото за идолов",
-   "bonus"
-  ]
+  {
+   "i": 37,
+   "zone": "Sandswept Marsh",
+   "action": "Спроси Hooded One о городе ваал. Найди переправу на краю стоянки и пересеки болото.",
+   "reward": "",
+   "kind": "route",
+   "go": "На другом краю болота войди в Ziggurat Encampment.",
+   "ru": "Занесённое песком болото",
+   "hud": "Поговори с Hooded One. Пересеки болото за переправой."
+  },
+  {
+   "i": 0,
+   "zone": "Sandswept Marsh",
+   "action": "Обыщи корзину у костра Orok Campfire. Забери сферу для дополнительного гнезда поддержки.",
+   "reward": "Lesser Jeweller’s Orb",
+   "kind": "bonus",
+   "go": "Через болото в Ziggurat Encampment к Alva.",
+   "ru": "Занесённое песком болото"
+  },
+  {
+   "i": 29,
+   "zone": "Sandswept Marsh",
+   "action": "У места ритуала победи Rootdredge и подбери камень.",
+   "reward": "Неогранённый камень умения 9-го уровня",
+   "kind": "bonus",
+   "go": "Продолжай через болото в Ziggurat Encampment.",
+   "ru": "Занесённое песком болото"
+  },
+  {
+   "i": 44,
+   "zone": "Sandswept Marsh",
+   "action": "Осмотри тела у Hanging Tree, если нужны кольца.",
+   "reward": "Магические кольца",
+   "kind": "bonus",
+   "go": "Выход из болота ведёт в Ziggurat Encampment.",
+   "ru": "Занесённое песком болото"
+  },
+  {
+   "i": 38,
+   "zone": "Ziggurat Encampment",
+   "action": "Найди Alva и Oswald. Спроси Hooded One, как спустить воду. Проверь флаконы у Servi.",
+   "reward": "",
+   "kind": "route",
+   "go": "В верхней части лагеря выйди в Jungle Ruins.",
+   "ru": "Лагерь на зиккурате",
+   "hud": "Спроси Alva, Oswald и Hooded One, как спустить воду."
+  },
+  {
+   "i": 39,
+   "zone": "Jungle Ruins",
+   "action": "Открой точку перехода у каменного алтаря и позови Alva. До ухода найди Mighty Silverfist.",
+   "reward": "",
+   "kind": "route",
+   "go": "За ядом сверни в The Venom Crypts. Затем в лагерь к Servi.",
+   "ru": "Развалины в джунглях",
+   "hud": "Найди каменный алтарь и позови Alva."
+  },
+  {
+   "i": 2,
+   "zone": "The Venom Crypts",
+   "action": "Обыщи тело у Orok Poison. Возьми Corpse-snake Venom, отнеси яд Servi и выпей зелье.",
+   "reward": "На выбор +25% к порогу оглушения, +30% к порогу стихийных состояний или +25% к регенерации маны",
+   "kind": "bonus",
+   "go": "Порталом в Ziggurat Encampment к Servi, затем в Jungle Ruins.",
+   "important": true,
+   "ru": "Ядовитые крипты",
+   "near": "Jungle Ruins",
+   "hint": "The Venom Crypts у точки перехода · возьми яд для Servi.",
+   "hud": "Яд с тела у Orok Poison отнеси Servi. Выпей зелье.",
+   "quick": "The Venom Crypts → яд для Servi · зелье на выбор"
+  },
+  {
+   "i": 1,
+   "zone": "Jungle Ruins",
+   "action": "Победи Mighty Silverfist, подбери книгу специализации и прочитай её.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "bonus",
+   "go": "У точки перехода проверь вход в The Venom Crypts.",
+   "important": true,
+   "ru": "Развалины в джунглях",
+   "hint": "Победи Mighty Silverfist и прочитай книгу.",
+   "quick": "Mighty Silverfist → книга на +2 очка"
+  },
+  {
+   "i": 30,
+   "zone": "Jungle Ruins",
+   "action": "В Troubled Camp открой сундук рядом с торговцем.",
+   "reward": "Редкая вещь из сундука",
+   "kind": "bonus",
+   "go": "В Jungle Ruins ищи каменный алтарь у точки перехода.",
+   "ru": "Развалины в джунглях"
+  },
+  {
+   "i": 45,
+   "zone": "Jungle Ruins",
+   "action": "Если встретишь Jungle Grave, осмотри могилу и позови Servi за наградой.",
+   "reward": "Редкий пояс на выбор",
+   "kind": "bonus",
+   "go": "Продолжай к точке перехода в Jungle Ruins.",
+   "ru": "Развалины в джунглях"
+  },
+  {
+   "i": 46,
+   "zone": "Jungle Ruins",
+   "action": "У Vaal Beacon в развалинах победи охрану и активируй маяк.",
+   "reward": "Маяк ваал · 6 открывают вход в Vaal Ruins",
+   "kind": "bonus",
+   "go": "Ещё один маяк ищи в The Venom Crypts.",
+   "ru": "Развалины в джунглях"
+  },
+  {
+   "i": 47,
+   "zone": "Jungle Ruins",
+   "action": "Найди рунический камень A Warning, коснись его и позови Farrow.",
+   "reward": "The Runeseeker · камень в джунглях",
+   "kind": "bonus",
+   "go": "Следующий камень в The Venom Crypts.",
+   "ru": "Развалины в джунглях"
+  },
+  {
+   "i": 48,
+   "zone": "The Venom Crypts",
+   "action": "Зачисти площадку у Vaal Beacon и активируй маяк в криптах.",
+   "reward": "Маяк ваал · 6 открывают вход в Vaal Ruins",
+   "kind": "bonus",
+   "go": "Найди тело с ядом, затем возвращайся к Servi.",
+   "ru": "Ядовитые крипты"
+  },
+  {
+   "i": 49,
+   "zone": "The Venom Crypts",
+   "action": "Коснись рунического камня A Reprieve и позови Farrow.",
+   "reward": "The Runeseeker · камень в криптах",
+   "kind": "bonus",
+   "go": "Последний камень в The Azak Bog за водотоками.",
+   "ru": "Ядовитые крипты"
+  },
+  {
+   "i": 40,
+   "zone": "Ziggurat Encampment",
+   "action": "Спроси Servi, где искать большое ядро. Если принёс яд из крипт, выбери и выпей зелье.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через точку в Jungle Ruins найди выход в Infested Barrens.",
+   "ru": "Лагерь на зиккурате",
+   "hud": "Спроси Servi про ядро. Если есть яд, отдай его и выпей зелье."
+  },
+  {
+   "i": 3,
+   "zone": "Infested Barrens",
+   "action": "Открой точку перехода и найди проход к топям. Для двери в Mystic Refuge ещё нужны руны.",
+   "reward": "",
+   "kind": "route",
+   "go": "Иди в Chimeral Wetlands к химере.",
+   "ru": "Заражённые земли",
+   "hud": "Открой точку. Дверь в Mystic Refuge оставь до сбора рун."
+  },
+  {
+   "i": 31,
+   "zone": "Infested Barrens",
+   "action": "В Troubled Camp проверь торговца и сундук рядом с ним.",
+   "reward": "Редкая вещь из сундука",
+   "kind": "bonus",
+   "go": "Ищи выход в Chimeral Wetlands.",
+   "ru": "Заражённые земли"
+  },
+  {
+   "i": 50,
+   "zone": "Infested Barrens",
+   "action": "Уничтожь охрану Vaal Beacon в заражённых землях и зажги маяк.",
+   "reward": "Маяк ваал · 6 открывают вход в Vaal Ruins",
+   "kind": "bonus",
+   "go": "Ещё один маяк в Chimeral Wetlands.",
+   "ru": "Заражённые земли"
+  },
+  {
+   "i": 4,
+   "zone": "Chimeral Wetlands",
+   "action": "У входа в машинариум победи Xyclucian. Забери Chimeral Inscribed Ultimatum и открой точку храма Хаоса.",
+   "reward": "",
+   "kind": "route",
+   "go": "За химерой вход в Jiquani's Machinarium.",
+   "ru": "Топи химеридов",
+   "hud": "Победи Xyclucian. Забери Chimeral Inscribed Ultimatum для храма."
+  },
+  {
+   "i": 5,
+   "zone": "The Temple of Chaos → The Trial of Chaos",
+   "action": "Вставь ультиматум химеры в алтарь и пройди испытание. За новой попыткой иди к Trialmaster.",
+   "reward": "2 очка восхождения за квест",
+   "kind": "bonus",
+   "go": "Через Chimeral Wetlands вернись к входу в Jiquani's Machinarium.",
+   "important": true,
+   "ru": "Храм Хаоса → Испытание Хаоса",
+   "near": "Chimeral Wetlands",
+   "hint": "Temple of Chaos · отнеси ультиматум химеры к алтарю.",
+   "aliases": [
+    "The Temple of Chaos",
+    "The Trial of Chaos",
+    "Храм Хаоса",
+    "Испытание Хаоса"
+   ],
+   "hud": "Вставь ультиматум в алтарь. За новой попыткой иди к Trialmaster."
+  },
+  {
+   "i": 32,
+   "zone": "Chimeral Wetlands",
+   "action": "Обыщи сундук в Ravaged Camp. У Toxic Bloom победи редкого врага.",
+   "reward": "Редкая вещь и магический амулет",
+   "kind": "bonus",
+   "go": "Вернись к проходу за химерой в Jiquani's Machinarium.",
+   "ru": "Топи химеридов"
+  },
+  {
+   "i": 51,
+   "zone": "Chimeral Wetlands",
+   "action": "Зачисти площадку у Vaal Beacon в топях и активируй маяк.",
+   "reward": "Маяк ваал · 6 открывают вход в Vaal Ruins",
+   "kind": "bonus",
+   "go": "Следующий маяк за машинариумом, в Jiquani's Sanctum.",
+   "ru": "Топи химеридов"
+  },
+  {
+   "i": 41,
+   "zone": "Jiquani's Machinarium",
+   "action": "Позови Alva у алтаря. Малыми ядрами открой первые ворота и путь в святилище.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через вторые ворота в Jiquani's Sanctum.",
+   "ru": "Машинариум Джиквани",
+   "hud": "Вставь малые ядра в алтари у входа и у двери в святилище."
+  },
+  {
+   "i": 6,
+   "zone": "Jiquani's Machinarium",
+   "action": "Запасным малым ядром открой комнату Blackjaw. Победи его и используй Flame Core.",
+   "reward": "+10% к сопротивлению огню",
+   "kind": "bonus",
+   "go": "Вернись к проходу в Jiquani's Sanctum.",
+   "important": true,
+   "ru": "Машинариум Джиквани",
+   "hint": "Малым ядром открой дверь к Blackjaw. Используй Flame Core."
+  },
+  {
+   "i": 59,
+   "zone": "Jiquani's Machinarium",
+   "action": "Оставшимся малым ядром открой боковую комнату с добычей.",
+   "reward": "Дополнительная добыча",
+   "kind": "bonus",
+   "go": "Вернись к проходу в Jiquani's Sanctum.",
+   "ru": "Машинариум Джиквани"
+  },
+  {
+   "i": 7,
+   "zone": "Jiquani's Sanctum",
+   "action": "Позови Alva. Найди два Medium Soul Core, запусти оба генератора. Победи Zicoatl и забери Large Soul Core.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через точку перехода вернись к алтарю в Jungle Ruins.",
+   "ru": "Святилище Джиквани",
+   "hud": "Запусти оба генератора. Победи Zicoatl и забери Large Soul Core."
+  },
+  {
+   "i": 33,
+   "zone": "Jiquani's Sanctum",
+   "action": "В Paquate's Mechanism можно осквернить вещь. Для опыта возьми запасную.",
+   "reward": "Осквернение с непредсказуемым эффектом",
+   "kind": "bonus",
+   "go": "Забери большое ядро у Zicoatl и вернись в Jungle Ruins.",
+   "ru": "Святилище Джиквани"
+  },
+  {
+   "i": 52,
+   "zone": "Jiquani's Sanctum",
+   "action": "Найди Vaal Beacon в святилище. Победи охрану и активируй маяк.",
+   "reward": "Маяк ваал · 6 открывают вход в Vaal Ruins",
+   "kind": "bonus",
+   "go": "Ещё один маяк в The Matlan Waterways.",
+   "ru": "Святилище Джиквани"
+  },
+  {
+   "i": 8,
+   "zone": "Jungle Ruins",
+   "action": "У точки перехода вставь Large Soul Core в Stone Altar, чтобы открыть затопленный проход.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через открывшийся проход в The Matlan Waterways.",
+   "ru": "Развалины в джунглях",
+   "hud": "Вставь Large Soul Core в алтарь у точки перехода."
+  },
+  {
+   "i": 9,
+   "zone": "The Matlan Waterways",
+   "action": "Вставай на нажимные плиты, чтобы открыть путь. В конце потяни большой Canal Lever и спусти воду.",
+   "reward": "",
+   "kind": "route",
+   "go": "За духом → The Azak Bog. По сюжету → Ziggurat Encampment.",
+   "ru": "Водотоки Матлан",
+   "hud": "Нажимай плиты по пути. В конце потяни Canal Lever."
+  },
+  {
+   "i": 10,
+   "zone": "The Azak Bog",
+   "action": "Победи Ignagduk, используй череп и подбери Ghastly Spear. Копьё отдай Servi в лагере.",
+   "reward": "+30 к духу за череп · оберег за копьё",
+   "kind": "bonus",
+   "go": "Копьё отдай Servi. С рунами вернись в Infested Barrens.",
+   "important": true,
+   "ru": "Болото Азак",
+   "near": "The Matlan Waterways",
+   "hint": "The Azak Bog · победи Ignagduk, используй череп.",
+   "hud": "Победи Ignagduk. Используй череп, подбери Ghastly Spear."
+  },
+  {
+   "i": 53,
+   "zone": "The Matlan Waterways",
+   "action": "Победи охрану и зажги Vaal Beacon. После шести маяков откроется портал.",
+   "reward": "Маяк ваал · 6 открывают вход в Vaal Ruins",
+   "kind": "bonus",
+   "go": "В Vaal Ruins по желанию. Сюжет ведёт в лагерь к Alva.",
+   "ru": "Водотоки Матлан"
+  },
+  {
+   "i": 55,
+   "zone": "The Matlan Waterways",
+   "action": "У Narag's Hut победи редкого врага, если ищешь новое оружие.",
+   "reward": "Редкое оружие",
+   "kind": "bonus",
+   "go": "Вернись к плитам и двигайся до Canal Lever.",
+   "ru": "Водотоки Матлан"
+  },
+  {
+   "i": 54,
+   "zone": "Vaal Ruins",
+   "action": "После шести маяков войди в портал, найди Temple Console и открой свой первый храм.",
+   "reward": "Доступ к храму ваал",
+   "kind": "bonus",
+   "go": "Вернись к водотокам или в Ziggurat Encampment.",
+   "ru": "Руины ваал",
+   "near": "The Matlan Waterways",
+   "hint": "После шести маяков портал ведёт в Vaal Ruins."
+  },
+  {
+   "i": 56,
+   "zone": "The Azak Bog",
+   "action": "Коснись рунического камня A Travesty и позови Farrow.",
+   "reward": "The Runeseeker · камень на болоте",
+   "kind": "bonus",
+   "go": "С тремя камнями вернись в Infested Barrens.",
+   "ru": "Болото Азак"
+  },
+  {
+   "i": 57,
+   "zone": "Mystic Refuge",
+   "action": "С рунами из джунглей, крипт и болота открой дверь. У Scrying Pool позови Farrow и изучи Runic Knowledge.",
+   "reward": "Руническая ковка уникальных вещей",
+   "kind": "bonus",
+   "go": "Порталом в Ziggurat Encampment к Alva у лестницы.",
+   "important": true,
+   "ru": "Убежище мистика",
+   "near": "Infested Barrens",
+   "hint": "Mystic Refuge · вернись после трёх камней для Farrow.",
+   "hud": "У Scrying Pool позови Farrow и изучи Runic Knowledge."
+  },
+  {
+   "i": 42,
+   "zone": "Ziggurat Encampment",
+   "action": "Когда вода уйдёт, иди к Alva по юго-западной лестнице у подножия зиккурата.",
+   "reward": "",
+   "kind": "route",
+   "go": "От Alva пройди в The Drowned City.",
+   "ru": "Лагерь на зиккурате",
+   "hud": "Вода ушла. Найди Alva внизу юго-западной лестницы."
+  },
+  {
+   "i": 11,
+   "zone": "The Drowned City",
+   "action": "Открой точку перехода. Найди выход в Apex of Filth, где королева хранит идол.",
+   "reward": "",
+   "kind": "route",
+   "go": "В Apex of Filth за Temple Door Idol.",
+   "ru": "Затопленный город",
+   "hud": "Открой точку перехода и найди выход к королеве."
+  },
+  {
+   "i": 12,
+   "zone": "The Molten Vault",
+   "action": "У чана открой шлюз, иди вдоль золота и спустись на лифте. Победи Mektul. Hammer of Kamasa отдай Освальду.",
+   "reward": "Верстак перековки и Artificer's Orb",
+   "kind": "bonus",
+   "go": "Из лагеря через The Drowned City в Apex of Filth.",
+   "important": true,
+   "ru": "Расплавленные залы",
+   "near": "The Drowned City",
+   "hint": "The Molten Vault · молот Mektul отнеси Освальду.",
+   "hud": "Открой шлюз, победи Mektul. Hammer of Kamasa отдай Освальду."
+  },
+  {
+   "i": 13,
+   "zone": "Apex of Filth",
+   "action": "Победи Queen of Filth и подбери Temple Door Idol для двери под лагерем.",
+   "reward": "",
+   "kind": "route",
+   "go": "Порталом в Ziggurat Encampment к Alva у подножия лестницы.",
+   "ru": "Вершина мерзости",
+   "hud": "Победи Queen of Filth и подбери Temple Door Idol."
+  },
+  {
+   "i": 28,
+   "zone": "Apex of Filth",
+   "action": "Красный, зелёный и синий грибы положи в котёл у Cauldron Keeper в Бурлящем укрытии (Bubbling Respite).",
+   "reward": "Флаконы жизни и маны · без постоянного бонуса",
+   "kind": "bonus",
+   "go": "После королевы с идолом вернись к Alva в лагерь.",
+   "ru": "Вершина мерзости",
+   "hint": "Красный, зелёный и синий грибы положи в котёл у Cauldron Keeper.",
+   "hud": "Красный, зелёный и синий грибы положи в котёл у Cauldron Keeper."
+  },
+  {
+   "i": 58,
+   "zone": "Apex of Filth",
+   "action": "Позови Varric, найди Sanguar Acolyte, активируй Blood Basin и победи прислужника.",
+   "reward": "Blood Among the Filth",
+   "kind": "league",
+   "go": "Вернись на путь к Queen of Filth в Apex of Filth.",
+   "ru": "Вершина мерзости"
+  },
+  {
+   "i": 14,
+   "zone": "Ziggurat Encampment",
+   "action": "Покажи Alva идол у подножия лестницы. Вставь Temple Door Idol в дверь за ней.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через дверь под лагерем в Temple of Kopec.",
+   "ru": "Лагерь на зиккурате",
+   "hud": "Покажи Alva Temple Door Idol и вставь его в дверь за ней."
+  },
+  {
+   "i": 15,
+   "zone": "Temple of Kopec",
+   "action": "Прячься от солнца в тени. Ищи лестницы по углам, наверху победи Ketzuli.",
+   "reward": "",
+   "kind": "route",
+   "go": "В зале Ketzuli поговори с Alva.",
+   "ru": "Храм Копека"
+  },
+  {
+   "i": 16,
+   "zone": "Temple of Kopec",
+   "action": "У Ketzuli заверши ритуал, если он активен. Поговори с Alva и дождись запуска лифта.",
+   "reward": "",
+   "kind": "route",
+   "go": "На лифте в Ziggurat Encampment к порталу времени.",
+   "ru": "Храм Копека",
+   "hud": "Заверши ритуал и позови Alva к лифту."
+  },
+  {
+   "i": 43,
+   "zone": "Ziggurat Encampment",
+   "action": "В лагере после храма войди в Time Portal. В прошлом спустись по ступеням к городу.",
+   "reward": "",
+   "kind": "route",
+   "go": "Пройди через выход из лагеря в Utzaal.",
+   "ru": "Лагерь на зиккурате",
+   "hud": "Войди в Time Portal. В прошлом спустись по ступеням."
+  },
+  {
+   "i": 17,
+   "zone": "Utzaal",
+   "action": "Иди по дороге к Viper Napuatzi. По пути смотри, не выпало ли Sacrificial Heart.",
+   "reward": "",
+   "kind": "route",
+   "go": "В конце дороги в Utzaal найди арену Viper Napuatzi.",
+   "ru": "Утцааль",
+   "hud": "По дороге к Viper ищи у голиафов Sacrificial Heart."
+  },
+  {
+   "i": 34,
+   "zone": "Utzaal",
+   "action": "Осмотри Chaos Statue, если хочешь ещё раз пройти испытание Хаоса.",
+   "reward": "Inscribed Ultimatum для испытания",
+   "kind": "bonus",
+   "go": "Вернись на дорогу к Viper Napuatzi.",
+   "ru": "Утцааль"
+  },
+  {
+   "i": 35,
+   "zone": "Utzaal",
+   "action": "Собери золотых идолов из тайников Peculiar Fortunes и продай Освальду в лагере.",
+   "reward": "Золото за идолов",
+   "kind": "bonus",
+   "go": "Продолжай к арене Viper Napuatzi.",
+   "ru": "Утцааль"
+  },
+  {
+   "i": 18,
+   "zone": "Utzaal",
+   "action": "Победи Viper Napuatzi. Если сердце не выпало, его можно найти у голиафов в Aggorat.",
+   "reward": "",
+   "kind": "route",
+   "go": "За ареной пройди в Aggorat на поиски Alva.",
+   "ru": "Утцааль",
+   "hud": "Победи Viper Napuatzi и пройди за арену."
+  },
+  {
+   "i": 19,
+   "zone": "Aggorat",
+   "action": "Положи Sacrificial Heart на алтарь Blood Sacrifice и пронзи сердце кинжалом, который лежит рядом.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "bonus",
+   "go": "После жертвы найди выход в The Black Chambers.",
+   "important": true,
+   "ru": "Аггорат",
+   "near": "Utzaal",
+   "hint": "С голиафов в Utzaal или Aggorat подбери Sacrificial Heart для алтаря.",
+   "hud": "Положи сердце на алтарь и используй кинжал рядом."
+  },
+  {
+   "i": 36,
+   "zone": "Aggorat",
+   "action": "Осмотри тайники Peculiar Fortunes. Золотых идолов можно продать Освальду.",
+   "reward": "Золото за идолов",
+   "kind": "bonus",
+   "go": "После алтаря иди в The Black Chambers.",
+   "ru": "Аггорат"
+  },
+  {
+   "i": 20,
+   "zone": "Aggorat",
+   "action": "Найди выход в The Black Chambers, куда увели Alva. До ухода проверь алтарь жертвоприношения.",
+   "reward": "",
+   "kind": "route",
+   "go": "Иди в The Black Chambers за Doryani.",
+   "ru": "Аггорат",
+   "hud": "Найди выход к Doryani. До ухода проверь алтарь."
+  },
+  {
+   "i": 21,
+   "zone": "The Black Chambers",
+   "action": "Найди Alva и победи Doryani. После боя вернись в лагерь.",
+   "reward": "",
+   "kind": "route",
+   "go": "В Ziggurat Encampment поговори с Doryani у портала.",
+   "ru": "Чёрные залы"
+  },
+  {
+   "i": 22,
+   "zone": "Ziggurat Encampment",
+   "action": "В лагере поговори с Doryani. Через Gateway войди в прошлое и переживи катаклизм.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через Gateway вернись в настоящее, в Ziggurat Encampment.",
+   "ru": "Лагерь на зиккурате",
+   "hud": "После разговора с Doryani войди в Gateway и переживи катаклизм."
+  },
+  {
+   "i": 23,
+   "zone": "Ziggurat Encampment",
+   "action": "В настоящем поговори с Doryani, затем у Alva выбери путешествие в Kingsmarch.",
+   "reward": "Начало акта 4",
+   "kind": "route",
+   "go": "Отправляйся с Alva в Kingsmarch.",
+   "ru": "Лагерь на зиккурате",
+   "hud": "В настоящем поговори с Doryani, затем с Alva."
+  },
+  {
+   "i": 25,
+   "zone": "Imperilled Encampment",
+   "action": "Собери припасы для Varric. Приготовь отряд, отбей нападение и открой наградные сундуки.",
+   "reward": "A Call to Arms",
+   "kind": "league",
+   "go": "К Varric в Ziggurat Encampment, затем в Azak Village.",
+   "ru": "Лагерь в опасности"
+  },
+  {
+   "i": 24,
+   "zone": "Azak Village",
+   "action": "Победи Ixlitzi и Jikatzi. Подбери Azak Key и открой сокровищницу.",
+   "reward": "A Call to Arms · сокровищница",
+   "kind": "league",
+   "go": "Вернись к Varric в Ziggurat Encampment за следующей битвой.",
+   "ru": "Азакская деревня"
+  },
+  {
+   "i": 26,
+   "zone": "Menacing Ritual Site",
+   "action": "Победи Rakkar и забери Ritual Key. Ключом открой сокровищницу.",
+   "reward": "Leading the Lost · сокровищница",
+   "kind": "league",
+   "go": "С новыми припасами к Varric, затем в Foreboding Village.",
+   "ru": "Место угрожающего ритуала"
+  },
+  {
+   "i": 27,
+   "zone": "Foreboding Village",
+   "action": "Победи Lythara и забери Cultist's Key. Ключом открой сокровищницу.",
+   "reward": "Leading the Lost · сокровищница",
+   "kind": "league",
+   "go": "Вернись в Ziggurat Encampment к Varric.",
+   "ru": "Зловещее селение"
+  }
  ],
  "4": [
-  [
-   "Kingsmarch",
-   "Поговори с Doryani и Alva. Забери у Rog Boat Charter и отнеси его Makoru.",
-   "",
-   "route"
-  ],
-  [
-   "Kingsmarch",
-   "Перед отплытием возьми у Farrow задание The Runeseeker.",
-   "",
-   "route"
-  ],
-  [
-   "Kingsmarch",
-   "У Makoru выбери остров. Собери по фрагменту карты на Whakapanu, Shrike, Isle of Kin и в Kedge Bay.",
-   "Порядок островов можно менять",
-   "route"
-  ],
-  [
-   "Whakapanu Island",
-   "Обыщи окаменевшего пирата на берегу и забери фрагмент карты.",
-   "Frayed Map Piece",
-   "route"
-  ],
-  [
-   "Whakapanu Island",
-   "В Shark Pit победи Great White One. Сохрани плавник для Kaimana.",
-   "Shark Fin",
-   "route"
-  ],
-  [
-   "Singing Caverns",
-   "Победи Diamora в конце пещер и вернись на корабль.",
-   "",
-   "route"
-  ],
-  [
-   "Ngakanu",
-   "Если есть Shark Fin, отдай плавник Kaimana. Для общей защиты выбери и используй Kaom's Lesson.",
-   "+30% к общему показателю защиты",
-   "route"
-  ],
-  [
-   "Kingsmarch",
-   "После первого острова поговори с Ange в городе, чтобы открыть убежище.",
-   "Убежище",
-   "bonus"
-  ],
-  [
-   "Shrike Island",
-   "Найди Corpse Nest и забери фрагмент карты. Победи Scourge of the Skies.",
-   "Ragged Map Piece",
-   "route"
-  ],
-  [
-   "Abandoned Prison",
-   "Найди ключ от часовни. Победи Forael и выбери у статуи бонус к флаконам.",
-   "+30% к восстановлению здоровья или маны от флаконов",
-   "route"
-  ],
-  [
-   "Solitary Confinement",
-   "Открой укреплённую дверь и победи The Prisoner.",
-   "",
-   "route"
-  ],
-  [
-   "Isle of Kin",
-   "На побережье обыщи тело Flayed Sailor и забери фрагмент карты.",
-   "Torn Map Piece",
-   "route"
-  ],
-  [
-   "Isle of Kin",
-   "Победи The Blind Beast. Забери награду за задание и выпей Sulphite Potion.",
-   "+10% к сопротивлению молнии",
-   "bonus"
-  ],
-  [
-   "Isle of Kin",
-   "Найди загон Beast Pen, победи Mimok и пройди в Volcanic Warrens.",
-   "",
-   "route"
-  ],
-  [
-   "Volcanic Warrens",
-   "Освободи Matiki из клетки и поговори с ним. Он откроет путь к Eye of Hinekora.",
-   "",
-   "route"
-  ],
-  [
-   "Volcanic Warrens",
-   "В конце пещер победи Krutog, повелителя племени.",
-   "",
-   "route"
-  ],
-  [
-   "Eye of Hinekora",
-   "Загляни в колодец у Matiki. Пройди три испытания и отдай дань предкам в Silent Hall.",
-   "+5% к максимуму маны",
-   "route"
-  ],
-  [
-   "Halls of the Dead",
-   "Пройди три испытания и выбери татуировки. Сравни пары ловкость или молния, интеллект или холод, сила или огонь.",
-   "Каждая даёт +5 к характеристике или +5% к сопротивлению",
-   "route"
-  ],
-  [
-   "Halls of the Dead",
-   "Победи Yama the White, забери Silver Coin и найди портал к Navali.",
-   "",
-   "route"
-  ],
-  [
-   "Trial of the Ancestors",
-   "Покажи Navali серебряную монету. Получи и используй Tattoo of Hinekora.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "route"
-  ],
-  [
-   "Kedge Bay",
-   "Открой Dead Man's Chest и возьми фрагмент карты. Отправляйся в Journey's End.",
-   "Ripped Map Piece",
-   "route"
-  ],
-  [
-   "Journey's End",
-   "Позови Tujen и победи капитана Hartlin. Отнеси слитки Dannig в Kingsmarch.",
-   "Шипы Verisium Spikes",
-   "route"
-  ],
-  [
-   "Journey's End",
-   "Вернись с шипами, поговори с Freya и активируй тотемы каруи.",
-   "",
-   "route"
-  ],
-  [
-   "Journey's End",
-   "Победи Omniphobia и получи награду у Tujen.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "route"
-  ],
-  [
-   "Kingsmarch",
-   "Отнеси Dannig четыре фрагмента карты. У Makoru выбери рейс в Plunder's Point.",
-   "",
-   "route"
-  ],
-  [
-   "Plunder's Point",
-   "Позови Dannig и заверши экспедицию. Зайди в Deserted Post и позови Farrow.",
-   "",
-   "route"
-  ],
-  [
-   "Kingsmarch",
-   "Забери веризий у Farrow и перекуй броню на новой наковальне.",
-   "Наковальня Verisium Anvil",
-   "route"
-  ],
-  [
-   "Arastas",
-   "Следуй за миссионером, сними щит и победи Torvian. Проверь золотые колокола.",
-   "",
-   "route"
-  ],
-  [
-   "The Excavation",
-   "Найди кузницу Precursor Forge и победи Benedictus.",
-   "",
-   "route"
-  ],
-  [
-   "Ngakanu",
-   "Найди вход в Heart of the Tribe, когда откроется финал акта.",
-   "",
-   "route"
-  ],
-  [
-   "Heart of the Tribe",
-   "Победи Tavakai и поговори с ним. Подготовься к переходу в Ориат.",
-   "Начало акта 5",
-   "route"
-  ],
-  [
-   "Kinfolk Bestiary",
-   "Выполни задание March of the Kinfolk у Varric.",
-   "",
-   "league"
-  ],
-  [
-   "Lost Men Ritual Site",
-   "Заверши сражение у места ритуала.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Raider Village",
-   "Заверши сражение в деревне по заданию The Way of War.",
-   "Испытание The General",
-   "league"
-  ],
-  [
-   "Embattled Tribe",
-   "Помоги племени по заданию The Way of War.",
-   "",
-   "league"
-  ]
+  {
+   "i": 0,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "Поговори с Doryani и Alva. Возьми у Rog Boat Charter и отдай его Makoru на причале.",
+   "go": "На корабль к Makoru → выбери первый остров",
+   "reward": "",
+   "kind": "route",
+   "hud": "Doryani → Alva → забери Boat Charter у Rog и отдай Makoru."
+  },
+  {
+   "i": 1,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "Возьми у Farrow задание The Runeseeker. По пути собирай четыре обрывка карты.",
+   "go": "К Makoru на причал → Whakapanu Island",
+   "reward": "Карта ведёт к кузнечной награде",
+   "kind": "bonus",
+   "hud": "Возьми The Runeseeker у Farrow перед отплытием."
+  },
+  {
+   "i": 2,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "Плыви за частями оружия. У метки после босса позови Hooded One. Обрывки карты собирай отдельно.",
+   "go": "Острова в любом порядке. Начать можно с Whakapanu Island.",
+   "reward": "",
+   "kind": "route",
+   "hud": "У Makoru выбери остров. У метки за боссом позови Hooded One."
+  },
+  {
+   "i": 4,
+   "zone": "Whakapanu Island",
+   "ru": "Остров Вакапану",
+   "action": "В Shark Pit победи акулу Great White One и подбери Shark Fin.",
+   "go": "В Singing Caverns → босс Diamora",
+   "reward": "Плавник → Kaimana в Ngakanu · бонус к защите",
+   "kind": "bonus",
+   "important": true,
+   "aliases": [
+    "Whakapunu Island",
+    "Whakapanu",
+    "Остров Вхакапану"
+   ],
+   "hint": "Победи Great White One в Shark Pit, забери Shark Fin.",
+   "hud": "В Shark Pit победи акулу Great White One. Забери Shark Fin."
+  },
+  {
+   "i": 3,
+   "zone": "Whakapanu Island",
+   "ru": "Остров Вакапану",
+   "action": "На берегу обыщи Petrified Pirate. Забери Frayed Map Piece для Dannig.",
+   "go": "В Singing Caverns → босс Diamora",
+   "reward": "Часть карты для Dannig",
+   "kind": "bonus",
+   "hud": "Petrified Pirate на берегу → Frayed Map Piece"
+  },
+  {
+   "i": 35,
+   "zone": "Whakapanu Island",
+   "ru": "Остров Вакапану",
+   "action": "В Crabshell Cavern победи редкого краба и подбери камень.",
+   "go": "Вернись на остров и найди вход в Singing Caverns",
+   "reward": "Камень поддержки",
+   "kind": "bonus"
+  },
+  {
+   "i": 5,
+   "zone": "Singing Caverns",
+   "ru": "Поющие пещеры",
+   "action": "Победи Diamora, Song of Death. У метки позови Hooded One и дождись конца сцены.",
+   "go": "На корабль → с плавником к Kaimana на Ngakanu",
+   "reward": "",
+   "kind": "route",
+   "hud": "Победи Diamora и позови Hooded One у метки."
+  },
+  {
+   "i": 36,
+   "zone": "Singing Caverns",
+   "ru": "Поющие пещеры",
+   "action": "Открой Beckoning Clam, отбейся и снова нажми на раковину. Отнеси Humming Pearl торговцу Rog.",
+   "go": "В Kingsmarch к Rog → затем на корабль",
+   "reward": "Редкий Pearlescent Amulet",
+   "kind": "bonus",
+   "hud": "У Beckoning Clam возьми Humming Pearl для Rog."
+  },
+  {
+   "i": 6,
+   "zone": "Ngakanu",
+   "ru": "Нгакану",
+   "action": "Отдай плавник Kaimana и используй выбранный урок.",
+   "go": "Вернись на корабль → следующий остров",
+   "reward": "Постоянный бонус к защите на выбор",
+   "kind": "bonus",
+   "important": true,
+   "hint": "Shark Fin → Kaimana на Ngakanu. После финала ищи её в Kingsmarch."
+  },
+  {
+   "i": 7,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "После первого острова проверь задание Ange в Kingsmarch и выбери убежище.",
+   "go": "Вернись к Makoru на корабль",
+   "reward": "Личное убежище",
+   "kind": "bonus",
+   "hud": "После первого острова поговори с Ange в городе."
+  },
+  {
+   "i": 8,
+   "zone": "Shrike Island",
+   "ru": "Остров сорокопутов",
+   "action": "Победи Scourge of the Skies. Если появилась метка, позови Hooded One.",
+   "go": "Вернись к Makoru → следующий остров",
+   "reward": "",
+   "kind": "route",
+   "hud": "Победи Scourge of the Skies и позови Hooded One у метки."
+  },
+  {
+   "i": 37,
+   "zone": "Shrike Island",
+   "ru": "Остров сорокопутов",
+   "action": "Осмотри Corpse Nest в конце острова. Возьми Ragged Map Piece для Dannig.",
+   "go": "Через корабль к следующему острову",
+   "reward": "Часть карты для Dannig",
+   "kind": "bonus",
+   "hud": "Corpse Nest у конца острова → Ragged Map Piece."
+  },
+  {
+   "i": 38,
+   "zone": "Abandoned Prison",
+   "ru": "Заброшенная тюрьма",
+   "action": "Найди проход вниз в Solitary Confinement. До спуска загляни в часовню за бонусом.",
+   "go": "Спускайся в Solitary Confinement → The Prisoner",
+   "reward": "",
+   "kind": "route",
+   "hud": "Отыщи спуск в Solitary Confinement."
+  },
+  {
+   "i": 9,
+   "zone": "Abandoned Prison",
+   "ru": "Заброшенная тюрьма",
+   "action": "Найди Chapel Key. В часовне победи Forael и выбери благословение у Goddess of Justice.",
+   "go": "Назад в тюрьму → Solitary Confinement",
+   "reward": "+30% к восстановлению жизни или маны от флаконов",
+   "kind": "bonus",
+   "important": true,
+   "hud": "Chapel Key → часовня → Forael → статуя богини.",
+   "hint": "Зайди в часовню за благословением у статуи."
+  },
+  {
+   "i": 39,
+   "zone": "Abandoned Prison",
+   "ru": "Заброшенная тюрьма",
+   "action": "У The Armoury потяни рычаг и обыщи оружейную.",
+   "go": "Из тюрьмы вниз → Solitary Confinement",
+   "reward": "Снаряжение из оружейной",
+   "kind": "bonus"
+  },
+  {
+   "i": 10,
+   "zone": "Solitary Confinement",
+   "ru": "Одиночные камеры",
+   "action": "За укреплённой дверью победи The Prisoner. Позови Hooded One у метки.",
+   "go": "Портал на корабль → следующий остров",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 13,
+   "zone": "Isle of Kin",
+   "ru": "Остров Рода",
+   "action": "Отыщи проход в Volcanic Warrens. У Beast Pen можно победить Mimok.",
+   "go": "В Volcanic Warrens → Matiki и Krutog",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 12,
+   "zone": "Isle of Kin",
+   "ru": "Остров Рода",
+   "action": "Победи The Blind Beast. Забери награду по заданию и выпей Sulphite Potion.",
+   "go": "Вернись на основную тропу → Volcanic Warrens",
+   "reward": "+10% к сопротивлению молнии",
+   "kind": "bonus",
+   "important": true,
+   "hud": "Победи The Blind Beast и выпей Sulphite Potion."
+  },
+  {
+   "i": 11,
+   "zone": "Isle of Kin",
+   "ru": "Остров Рода",
+   "action": "На побережье обыщи тело Flayed Sailor. Подбери Torn Map Piece для Dannig.",
+   "go": "Ищи вход в Volcanic Warrens",
+   "reward": "Часть карты для Dannig",
+   "kind": "bonus",
+   "hud": "Flayed Sailor на берегу → Torn Map Piece"
+  },
+  {
+   "i": 40,
+   "zone": "Isle of Kin",
+   "ru": "Остров Рода",
+   "action": "Проверь Fossilised Formation и загон Beast Pen.",
+   "go": "Из загона вернись к проходу в Volcanic Warrens",
+   "reward": "Lesser Jeweller’s Orb и камень поддержки",
+   "kind": "bonus"
+  },
+  {
+   "i": 15,
+   "zone": "Volcanic Warrens",
+   "ru": "Вулканические лабиринты",
+   "action": "В тронном зале победи Krutog, Lord of Kin. Если есть метка, позови Hooded One.",
+   "go": "На корабль → поговори с освобождённым Matiki",
+   "reward": "",
+   "kind": "route",
+   "hud": "В тронном зале победи Krutog и позови Hooded One у метки."
+  },
+  {
+   "i": 14,
+   "zone": "Volcanic Warrens",
+   "ru": "Вулканические лабиринты",
+   "action": "Освободи Matiki из клетки в пещерах. Поговори с ним здесь и затем на корабле.",
+   "go": "На корабль к Matiki → Eye of Hinekora",
+   "reward": "Доступ к испытанию предков",
+   "kind": "bonus",
+   "important": true,
+   "hud": "Освободи Matiki. Поговори с ним здесь и на корабле.",
+   "hint": "В Volcanic Warrens освободи Matiki для доступа к Eye of Hinekora."
+  },
+  {
+   "i": 41,
+   "zone": "Volcanic Warrens",
+   "ru": "Вулканические лабиринты",
+   "action": "Найди Volcanic Nest и победи двух редких големов.",
+   "go": "Вернись к тронному залу Krutog",
+   "reward": "Кольца с големов",
+   "kind": "bonus"
+  },
+  {
+   "i": 16,
+   "zone": "Eye of Hinekora",
+   "ru": "Глаз Хинекоры",
+   "action": "У Matiki загляни в Well of Passing. Пройди три испытания и отдай дань в Silent Hall за контрольной точкой.",
+   "go": "За испытаниями → Halls of the Dead",
+   "reward": "+5% к максимуму маны за Silent Hall",
+   "kind": "route",
+   "important": true,
+   "hud": "У Matiki загляни в колодец. Три испытания → дань в Silent Hall.",
+   "hint": "Eye of Hinekora · не пропусти Silent Hall после испытаний."
+  },
+  {
+   "i": 17,
+   "zone": "Halls of the Dead",
+   "ru": "Залы мёртвых",
+   "action": "Пройди испытания Tawhoa, Tasalio и Ngamahu. Выбери по татуировке за каждое.",
+   "go": "В глубь залов → Yama the White",
+   "reward": "Три выбора · по +5 к характеристике или +5% сопротивления",
+   "kind": "route",
+   "important": true,
+   "hud": "Пройди три испытания и выбери по татуировке в каждом."
+  },
+  {
+   "i": 18,
+   "zone": "Halls of the Dead",
+   "ru": "Залы мёртвых",
+   "action": "Победи Yama the White, подбери Silver Coin. За ареной найди портал к Navali.",
+   "go": "Портал → Trial of the Ancestors",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 19,
+   "zone": "Trial of the Ancestors",
+   "ru": "Испытание предков",
+   "action": "Покажи монету Navali, получи и используй Tattoo of Hinekora.",
+   "go": "На корабль к Makoru → следующий остров",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "route",
+   "important": true
+  },
+  {
+   "i": 20,
+   "zone": "Kedge Bay",
+   "ru": "Кеджский залив",
+   "action": "Обыщи Dead Man's Chest и забери Ripped Map Piece. По берегу найди вход в Journey's End.",
+   "go": "В Journey’s End → Freya и Tujen",
+   "reward": "Обрывок карты для Plunder’s Point",
+   "kind": "route",
+   "hud": "Dead Man’s Chest → возьми Ripped Map Piece для Dannig."
+  },
+  {
+   "i": 42,
+   "zone": "Kedge Bay",
+   "ru": "Кеджский залив",
+   "action": "Обыщи сундук на заброшенном корабле Abandoned Ship.",
+   "go": "Дальше по берегу → Journey’s End",
+   "reward": "Lesser Jeweller’s Orb",
+   "kind": "bonus"
+  },
+  {
+   "i": 21,
+   "zone": "Journey's End",
+   "ru": "Конец странствия",
+   "action": "У Freya позови Tujen. Победи Captain Hartlin. Подбери Verisium Ingots и отнеси Dannig.",
+   "go": "Портал в Kingsmarch → Dannig → обратно к Freya",
+   "reward": "Verisium Spikes для тотемов",
+   "kind": "route",
+   "hud": "У Freya позови Tujen. Победи Hartlin и забери слитки."
+  },
+  {
+   "i": 47,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "Если взял слитки у Hartlin, отдай их Dannig и забери Verisium Spikes для тотемов.",
+   "reward": "Шипы для освобождения Freya",
+   "kind": "route",
+   "go": "Через точку перехода в Journey’s End → к Freya"
+  },
+  {
+   "i": 22,
+   "zone": "Journey's End",
+   "ru": "Конец странствия",
+   "action": "Вернись к Freya с Verisium Spikes. Активируй тотемы каруи вокруг неё.",
+   "go": "Останься у Freya → бой с Omniphobia",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 23,
+   "zone": "Journey's End",
+   "ru": "Конец странствия",
+   "action": "Победи Omniphobia. Вернись к Tujen в Kingsmarch, получи и используй книгу.",
+   "go": "В Kingsmarch → Tujen на причале",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "route",
+   "important": true,
+   "hint": "За спасение Freya победи Omniphobia и вернись к Tujen.",
+   "hud": "За тотемами победи Omniphobia. У Tujen забери книгу."
+  },
+  {
+   "i": 24,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "Отдай Dannig четыре обрывка. Поговори с Makoru о рейсе в Plunder’s Point.",
+   "go": "С корабля → Plunder’s Point",
+   "reward": "Доступ к экспедиции Farrow",
+   "kind": "bonus",
+   "important": true
+  },
+  {
+   "i": 25,
+   "zone": "Plunder's Point",
+   "ru": "Мыс грабителя",
+   "action": "Позови Dannig и заверши экспедицию. Найди Deserted Post и вызови Farrow.",
+   "go": "В Kingsmarch за веризием к Farrow",
+   "reward": "Открывает доступ к Verisium Anvil",
+   "kind": "route",
+   "important": true
+  },
+  {
+   "i": 26,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "Получи у Farrow веризий. Проверь броню и используй Verisium Anvil для перековки.",
+   "go": "Назад на причал к Makoru",
+   "reward": "Наковальня для перековки брони",
+   "kind": "bonus",
+   "important": true
+  },
+  {
+   "i": 43,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "Когда собраны сюжетные части, поговори с Hooded One и Makoru о последней части.",
+   "go": "С корабля Makoru → Arastas",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 27,
+   "zone": "Arastas",
+   "ru": "Арастас",
+   "action": "Следуй за Missionary Lorandis. У церкви разрушь барьер, переживи засаду и победи Torvian.",
+   "go": "За Torvian найди вход в The Excavation",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 44,
+   "zone": "Arastas",
+   "ru": "Арастас",
+   "action": "Проверь золотые колокола. Morning Bell стоит на площади, Evening Bell — у обрыва.",
+   "go": "Через Torvian → The Excavation",
+   "reward": "Regal Orbs или Exalted Orbs",
+   "kind": "bonus"
+  },
+  {
+   "i": 28,
+   "zone": "The Excavation",
+   "ru": "Раскопки",
+   "action": "У Precursor Forge победи Benedictus. Пройди на место раскопок и дождись перековки у Hooded One.",
+   "go": "Портал в Kingsmarch → Rhodri на причале",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 45,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "После перековки поговори с Rhodri. Отправляйся за Tavakai на Ngakanu.",
+   "go": "С корабля Rhodri → Ngakanu",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 29,
+   "zone": "Ngakanu",
+   "ru": "Нгакану",
+   "action": "Пройди через заражённую деревню и найди вход в Heart of the Tribe.",
+   "go": "В Heart of the Tribe → Tavakai",
+   "reward": "",
+   "kind": "route",
+   "hud": "За Tavakai через заражённую деревню к Heart of the Tribe."
+  },
+  {
+   "i": 30,
+   "zone": "Heart of the Tribe",
+   "ru": "Сердце племени",
+   "action": "Победи Tavakai и поговори с ним после боя. Вернись в Kingsmarch.",
+   "go": "Из Kingsmarch → Oriath Harbour · акт 5",
+   "reward": "",
+   "kind": "route"
+  },
+  {
+   "i": 46,
+   "zone": "Kingsmarch",
+   "ru": "Кингсмарш",
+   "action": "Поговори с союзниками в порту и выбери отплытие в Ориат. Если остался плавник, найди Kaimana у причала.",
+   "go": "Корабль → Oriath Harbour · акт 5",
+   "reward": "Переход в Ориат",
+   "kind": "route"
+  },
+  {
+   "i": 31,
+   "zone": "Kinfolk Bestiary",
+   "ru": "Бестиарий родичей",
+   "action": "Выполни March of the Kinfolk по заданию Varric.",
+   "go": "Вернись к Varric в Kingsmarch",
+   "reward": "",
+   "kind": "league"
+  },
+  {
+   "i": 32,
+   "zone": "Lost Men Ritual Site",
+   "ru": "Ритуальные земли заблудших",
+   "action": "Заверши сражение у места ритуала.",
+   "go": "Вернись к Varric в Kingsmarch",
+   "reward": "A Call to Arms",
+   "kind": "league"
+  },
+  {
+   "i": 33,
+   "zone": "Raider Village",
+   "ru": "Деревня рейдеров",
+   "action": "Заверши бой в деревне по заданию The Way of War.",
+   "go": "Вернись к Varric в Kingsmarch",
+   "reward": "Испытание The General",
+   "kind": "league"
+  },
+  {
+   "i": 34,
+   "zone": "Embattled Tribe",
+   "ru": "Притесняемое племя",
+   "action": "Помоги племени по заданию The Way of War.",
+   "go": "Вернись к Varric в Kingsmarch",
+   "reward": "",
+   "kind": "league"
+  }
  ],
  "5": [
-  [
-   "Oriath Harbour",
-   "Освободи Cedrus, победи Odyg у входа в укрытие и пройди в The Hideaway.",
-   "",
-   "route"
-  ],
-  [
-   "The Hideaway",
-   "Поговори с Cedrus и Hooded One. Спроси Elwynian о колодце.",
-   "",
-   "route"
-  ],
-  [
-   "Slums of Theopolis",
-   "Найди вход в The Cisterns.",
-   "",
-   "route"
-  ],
-  [
-   "The Cisterns",
-   "Победи Vermin Lord и уничтожь гнёзда на водяном колесе. Забери Mysterious Vial у Elwynian и выпей.",
-   "+5% к максимуму здоровья",
-   "route"
-  ],
-  [
-   "Plaza of Patrons",
-   "Победи Profane Colossus и позови Cedrus. Возьми задание Dear Veronica.",
-   "",
-   "route"
-  ],
-  [
-   "The Grand Arena",
-   "Победи Thrax и подбери Veronica. Вернись в укрытие и используй книгу специализации.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "bonus"
-  ],
-  [
-   "Eternal Pantheon",
-   "В храме позови Cedrus и Hooded One. Поговори с Innocence.",
-   "",
-   "route"
-  ],
-  [
-   "The Hallowed Tombs",
-   "Победи Caelus и найди проход в Gardens of Cecilia.",
-   "",
-   "route"
-  ],
-  [
-   "Blighted Crypt",
-   "Победи Heart of the Blight и используй Gemcrust Skull. Поговори с Elwynian.",
-   "+40 к духу и камень умения",
-   "bonus"
-  ],
-  [
-   "Gardens of Cecilia",
-   "Пройди через сады в Fallen Estates.",
-   "",
-   "route"
-  ],
-  [
-   "Fallen Estates",
-   "У ворот позови Cedrus и Elwynian. Найди вход в поместье верховного храмовника.",
-   "",
-   "route"
-  ],
-  [
-   "Estate of the High Templar",
-   "Собери четыре бюста, расставь их на постаментах в столовой и победи Siro.",
-   "",
-   "route"
-  ],
-  [
-   "Den of Pleasure",
-   "Победи Armando и прочитай книгу специализации.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "bonus"
-  ],
-  [
-   "The Undercroft",
-   "Найди выход из подземелья в Cradle of the Nine.",
-   "",
-   "route"
-  ],
-  [
-   "Cradle of the Nine",
-   "Позови Cedrus. После церемонии поговори с Essie у саркофага и победи Paulius.",
-   "",
-   "route"
-  ],
-  [
-   "The Procession Hall",
-   "Победи Nero и выйди в Noble Terraces.",
-   "",
-   "route"
-  ],
-  [
-   "Noble Terraces",
-   "У морских ворот выслушай Lumerius, победи Magnus и открой Sea Gate.",
-   "",
-   "route"
-  ],
-  [
-   "Square of the Saviour",
-   "Поговори с Hooded One, доберись до Зверя и победи Lumerius.",
-   "",
-   "route"
-  ],
-  [
-   "Garrisoned Estate",
-   "Выполни поручение Varric в поместье.",
-   "Eternal Servants",
-   "league"
-  ],
-  [
-   "Twilight Watchtower",
-   "Заверши сражение у сторожевой башни.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Enslavement Quarry",
-   "Заверши сражение в карьере.",
-   "A Call to Arms",
-   "league"
-  ],
-  [
-   "Heretical Temple",
-   "Выполни поручение Eternal Servants в храме.",
-   "Испытание The General",
-   "league"
-  ]
+  {
+   "i": 0,
+   "zone": "Oriath Harbour",
+   "ru": "Гавань Ориата",
+   "action": "Поговори с Hooded One. У стен освободи Cedrus с креста и выслушай его. У входа в укрытие победи Odyg.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через проход за Odyg войди в The Hideaway.",
+   "hud": "Освободи Cedrus у стены. У входа в укрытие победи Odyg."
+  },
+  {
+   "i": 23,
+   "zone": "Oriath Harbour",
+   "ru": "Гавань Ориата",
+   "action": "Победи The Admiral. Его ключом открой сундук на корабле The Fair Marylene.",
+   "reward": "Сундук на корабле",
+   "kind": "bonus",
+   "go": "Вернись на берег и иди к городским стенам."
+  },
+  {
+   "i": 1,
+   "zone": "The Hideaway",
+   "ru": "Укрытие",
+   "action": "Иди за Cedrus. Поговори с ним и с Hooded One. У Elwynian спроси о колодце.",
+   "reward": "",
+   "kind": "route",
+   "go": "Выйди в Slums of Theopolis. В трущобах нет точки перехода.",
+   "hud": "Поговори с Cedrus и Hooded One. Спроси Elwynian о колодце."
+  },
+  {
+   "i": 2,
+   "zone": "Slums of Theopolis",
+   "ru": "Трущобы Теополиса",
+   "action": "Ищи спуск к водохранилищам. В трущобах нет точки перехода, открой её уже в The Cisterns.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через спуск в конце трущоб войди в The Cisterns.",
+   "hud": "Найди спуск к водохранилищам. В трущобах нет точки перехода."
+  },
+  {
+   "i": 24,
+   "zone": "Slums of Theopolis",
+   "ru": "Трущобы Теополиса",
+   "action": "По желанию победи Ursea, Matron of the Slumborn. Не дай её отрядам окружить тебя.",
+   "reward": "Добыча с босса",
+   "kind": "bonus",
+   "go": "Вернись к поиску спуска в The Cisterns."
+  },
+  {
+   "i": 25,
+   "zone": "Slums of Theopolis",
+   "ru": "Трущобы Теополиса",
+   "action": "Осмотри подвалы контрабандистов в Thieves' Hollows и открой ящики.",
+   "reward": "Снаряжение из ящиков",
+   "kind": "bonus",
+   "go": "Выйди обратно на улицу. Далее спуск в The Cisterns."
+  },
+  {
+   "i": 22,
+   "zone": "The Cisterns",
+   "ru": "Водохранилища",
+   "action": "Открой точку перехода. Победи Vermin Lord у выхода на площадь.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через открывшийся проход выйди в Plaza of Patrons."
+  },
+  {
+   "i": 3,
+   "zone": "The Cisterns",
+   "ru": "Водохранилища",
+   "action": "На Waterwheel разрушь гнёзда тараканов. В The Hideaway возьми у Elwynian Mysterious Vial и выпей.",
+   "reward": "+5% к максимуму здоровья",
+   "kind": "bonus",
+   "go": "Вернись в The Cisterns к выходу в Plaza of Patrons.",
+   "important": true,
+   "hud": "Очисти Waterwheel от гнёзд и выпей зелье Elwynian в The Hideaway.",
+   "near": "The Hideaway",
+   "hint": "The Cisterns · Включи водяное колесо и вернись к Elwynian за зельем."
+  },
+  {
+   "i": 26,
+   "zone": "The Cisterns",
+   "ru": "Водохранилища",
+   "action": "Проверь тайник у отметки Rafe's Confession и ящики контрабандистов.",
+   "reward": "Добыча и тайник по заданию The Rat Eater",
+   "kind": "bonus",
+   "go": "Вернись к выходу в Plaza of Patrons."
+  },
+  {
+   "i": 4,
+   "zone": "Plaza of Patrons",
+   "ru": "Площадь покровителей",
+   "action": "Открой точку перехода и пройди через площадь к пантеону.",
+   "reward": "",
+   "kind": "route",
+   "go": "С площади в Eternal Pantheon.",
+   "hud": "Открой точку и найди выход к пантеону."
+  },
+  {
+   "i": 5,
+   "zone": "The Grand Arena",
+   "ru": "Великая арена",
+   "action": "Победи Thrax и подбери Veronica. В The Hideaway отдай её Cedrus или Elwynian и прочти книгу.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "bonus",
+   "go": "Через Plaza of Patrons вернись к входу в Eternal Pantheon.",
+   "important": true,
+   "hud": "После Thrax подбери Veronica и верни в The Hideaway за книгой.",
+   "near": "Plaza of Patrons",
+   "hint": "The Grand Arena · Позови Cedrus на площади, победи Thrax и верни Veronica."
+  },
+  {
+   "i": 27,
+   "zone": "Plaza of Patrons",
+   "ru": "Площадь покровителей",
+   "action": "У фонтана Reverent Fountain можно победить Profane Colossus. Берегись залпов статуй.",
+   "reward": "Добыча с босса",
+   "kind": "bonus",
+   "go": "Продолжай к Eternal Pantheon."
+  },
+  {
+   "i": 28,
+   "zone": "The Grand Arena",
+   "ru": "Великая арена",
+   "action": "Проверь метку A Survivor…? и поговори с раненым Cassius.",
+   "reward": "Снаряжение",
+   "kind": "bonus",
+   "go": "Дойди до Thrax. С Veronica вернись в The Hideaway."
+  },
+  {
+   "i": 6,
+   "zone": "Eternal Pantheon",
+   "ru": "Вечный Пантеон",
+   "action": "В Temple of Innocence позови Cedrus и Hooded One. Пройди за ними и поговори с Innocence.",
+   "reward": "",
+   "kind": "route",
+   "go": "После разговора выйди в The Hallowed Tombs.",
+   "hud": "В храме позови Cedrus и Hooded One. Иди за ними к Innocence."
+  },
+  {
+   "i": 29,
+   "zone": "Eternal Pantheon",
+   "ru": "Вечный Пантеон",
+   "action": "В Ring of Statues подними все посохи. Нажатие меняет выбранную статую и обе соседние.",
+   "reward": "Сундук за головоломку",
+   "kind": "bonus",
+   "go": "Открой сундук в центре круга, затем найди Temple of Innocence."
+  },
+  {
+   "i": 30,
+   "zone": "Eternal Pantheon",
+   "ru": "Вечный Пантеон",
+   "action": "Если нужен дополнительный бой, найди и победи Phanos, Last Disciple of Auria.",
+   "reward": "Добыча с босса",
+   "kind": "bonus",
+   "go": "Вернись к Temple of Innocence, затем в The Hallowed Tombs."
+  },
+  {
+   "i": 7,
+   "zone": "The Hallowed Tombs",
+   "ru": "Освящённый погост",
+   "action": "Открой точку перехода. Пройди по усыпальницам к выходу в сады.",
+   "reward": "",
+   "kind": "route",
+   "go": "Пройди в Gardens of Cecilia.",
+   "hud": "Открой точку и найди выход в сады."
+  },
+  {
+   "i": 8,
+   "zone": "Blighted Crypt",
+   "ru": "Заражённая крипта",
+   "action": "Позови Elwynian. Убей волны у Heart of the Blight и Blighted Revulsion. Используй Gemcrust Skull.",
+   "reward": "+40 к духу и камень умения 14-го уровня",
+   "kind": "bonus",
+   "go": "За камнем к Elwynian. Через The Hallowed Tombs — в Gardens of Cecilia.",
+   "important": true,
+   "hud": "Разрушь Heart of the Blight. После босса используй Gemcrust Skull.",
+   "near": "The Hallowed Tombs",
+   "hint": "Blighted Crypt · Уничтожь сердце скверны и используй череп."
+  },
+  {
+   "i": 31,
+   "zone": "The Hallowed Tombs",
+   "ru": "Освящённый погост",
+   "action": "На погосте можно сразиться с Caelus, Blighted Knight. Для выхода в сады бой не обязателен.",
+   "reward": "Добыча с босса",
+   "kind": "bonus",
+   "go": "Вернись к пути в Gardens of Cecilia."
+  },
+  {
+   "i": 32,
+   "zone": "The Hallowed Tombs",
+   "ru": "Освящённый погост",
+   "action": "У Sanguar Tomb позови Varric, используй Blood Basin и победи Sanguar Acolyte.",
+   "reward": "Blood Beneath the Tombs",
+   "kind": "league",
+   "go": "Вернись на погост к выходу в Gardens of Cecilia."
+  },
+  {
+   "i": 9,
+   "zone": "Gardens of Cecilia",
+   "ru": "Сады Сесилии",
+   "action": "Найди проход к усадьбам. Если зашёл в Hedge Maze, вернись на дорожки сада.",
+   "reward": "",
+   "kind": "route",
+   "go": "Войди в Fallen Estates и доберись до ворот.",
+   "hud": "Ищи выход к усадьбам. Лабиринт можно пропустить."
+  },
+  {
+   "i": 33,
+   "zone": "Gardens of Cecilia",
+   "ru": "Сады Сесилии",
+   "action": "Зайди в лабиринт Hedge Maze за добычей. По пути можно проверить встречу с Anatolia.",
+   "reward": "Добыча в садах",
+   "kind": "bonus",
+   "go": "Выйди из лабиринта и продолжай в Fallen Estates."
+  },
+  {
+   "i": 10,
+   "zone": "Fallen Estates",
+   "ru": "Павшие усадьбы",
+   "action": "Дойди до ворот. Позови Cedrus и Elwynian, поговори с Cedrus, открой путь в особняк.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через ворота войди в Estate of the High Templar.",
+   "hud": "У ворот позови Cedrus и Elwynian. Поговори с Cedrus."
+  },
+  {
+   "i": 12,
+   "zone": "Den of Pleasure",
+   "ru": "Притон удовольствий",
+   "action": "В Theater of Flesh победи Armando и прочитай выпавшую Book of Specialisation.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "bonus",
+   "go": "Вернись тем же путём в Fallen Estates или The Undercroft.",
+   "important": true,
+   "hud": "В Theater of Flesh победи Armando и используй книгу.",
+   "near": [
+    "Fallen Estates",
+    "The Undercroft"
+   ],
+   "hint": "Den of Pleasure · Победи Armando и прочти книгу. Ещё вход из The Undercroft."
+  },
+  {
+   "i": 34,
+   "zone": "Fallen Estates",
+   "ru": "Павшие усадьбы",
+   "action": "Спустись по лестнице в Wine Cellar, открой сундук в подвале.",
+   "reward": "Сундук в винном погребе",
+   "kind": "bonus",
+   "go": "Вернись к воротам Estate of the High Templar."
+  },
+  {
+   "i": 11,
+   "zone": "Estate of the High Templar",
+   "ru": "Особняк Верховного жреца",
+   "action": "Спроси Elwynian о бюстах. Собери все 4 и расставь по именам у камина в Dining Hall. Победи Siro.",
+   "reward": "",
+   "kind": "route",
+   "go": "За обеденным залом спустись в The Undercroft.",
+   "hud": "Собери 4 бюста. Расставь по именам у камина в Dining Hall и победи Siro."
+  },
+  {
+   "i": 35,
+   "zone": "Estate of the High Templar",
+   "ru": "Особняк Верховного жреца",
+   "action": "Пока ищешь бюсты, проверь Gemling Apparatus, витрины Exhibit of Wealth и шкаф в спальне Dominus.",
+   "reward": "Предметы в особняке",
+   "kind": "bonus",
+   "go": "Вернись в Dining Hall к постаментам у камина."
+  },
+  {
+   "i": 13,
+   "zone": "The Undercroft",
+   "ru": "Подполье",
+   "action": "Открой точку перехода. Ищи выход к колыбели.",
+   "reward": "",
+   "kind": "route",
+   "go": "Поднимись в Cradle of the Nine. Найди место церемонии.",
+   "hud": "Открой точку перехода. Ищи выход к колыбели."
+  },
+  {
+   "i": 36,
+   "zone": "The Undercroft",
+   "ru": "Подполье",
+   "action": "В Makeshift Prison найди Rafe и расспроси о крипте, притоне и тайнике в The Cisterns.",
+   "reward": "Подсказки к трём местам для The Rat Eater",
+   "kind": "bonus",
+   "go": "Для The Rat Eater проверь все три места. Затем в Cradle of the Nine."
+  },
+  {
+   "i": 37,
+   "zone": "The Undercroft",
+   "ru": "Подполье",
+   "action": "Загляни в Smuggler's Stash и осмотри Suspicious Vase.",
+   "reward": "Добыча в подземелье",
+   "kind": "bonus",
+   "go": "Найди проход в Cradle of the Nine."
+  },
+  {
+   "i": 14,
+   "zone": "Cradle of the Nine",
+   "ru": "Колыбель Девяти",
+   "action": "Позови Cedrus и поговори с ним. После церемонии найди Essie у саркофага и победи Paulius.",
+   "reward": "",
+   "kind": "route",
+   "go": "Останься у Ancient Sarcophagus до конца переноса.",
+   "hud": "Позови Cedrus. После церемонии поговори с Essie и победи Paulius."
+  },
+  {
+   "i": 38,
+   "zone": "Cradle of the Nine",
+   "ru": "Колыбель Девяти",
+   "action": "Осмотри саркофаг, поговори с Innocence. Дождись переноса и обратись к Hooded One, затем к Innocence.",
+   "reward": "",
+   "kind": "route",
+   "go": "После диалогов пройди в The Procession Hall.",
+   "hud": "Саркофаг → Innocence → перенос → Hooded One → снова Innocence."
+  },
+  {
+   "i": 39,
+   "zone": "Cradle of the Nine",
+   "ru": "Колыбель Девяти",
+   "action": "Если нужна добыча, осмотри сундук в кабинете Oriana's Office.",
+   "reward": "Сундук в кабинете",
+   "kind": "bonus",
+   "go": "Вернись к церемонии в Cradle of the Nine."
+  },
+  {
+   "i": 15,
+   "zone": "The Procession Hall",
+   "ru": "Шественная зала",
+   "action": "Пройди по залу и победи Nero, Pontifex of Utopia. Держись в стороне от его лучей.",
+   "reward": "",
+   "kind": "route",
+   "go": "За ареной Nero найди выход в Noble Terraces.",
+   "hud": "Победи Nero. Двигайся в сторону от его лучей."
+  },
+  {
+   "i": 40,
+   "zone": "The Procession Hall",
+   "ru": "Шественная зала",
+   "action": "По пути проверь тайник Forgotten Tithings.",
+   "reward": "Добыча из тайника",
+   "kind": "bonus",
+   "go": "Продолжай к Nero и выходу в Noble Terraces."
+  },
+  {
+   "i": 16,
+   "zone": "Noble Terraces",
+   "ru": "Террасы знати",
+   "action": "У Sea Gate дождись окончания речи Lumerius. Победи Magnus и потяни рычаг ворот.",
+   "reward": "",
+   "kind": "route",
+   "go": "Через Sea Gate выйди в Square of the Saviour.",
+   "hud": "У Sea Gate выслушай Lumerius, победи Magnus и потяни рычаг."
+  },
+  {
+   "i": 41,
+   "zone": "Noble Terraces",
+   "ru": "Террасы знати",
+   "action": "Позвони в колокола у отметок Tolling Bells и забери выпавшие предметы.",
+   "reward": "Валюта за звон колоколов",
+   "kind": "bonus",
+   "go": "Вернись к Sea Gate."
+  },
+  {
+   "i": 17,
+   "zone": "Square of the Saviour",
+   "ru": "Сквер Спасителя",
+   "action": "Поговори с Hooded One. Доберись до Зверя, победи Lumerius и дождись сцены с Oriana.",
+   "reward": "",
+   "kind": "route",
+   "go": "После сцены откроется акт 6 — All That Remains.",
+   "hud": "Найди Hooded One. Победи Lumerius и дождись сцены с Oriana."
+  },
+  {
+   "i": 42,
+   "zone": "Square of the Saviour",
+   "ru": "Сквер Спасителя",
+   "action": "Перед боем осмотри сундуки с припасами у отметки Twilight Bureaus.",
+   "reward": "Припасы",
+   "kind": "bonus",
+   "go": "Вернись к месту боя с Lumerius."
+  },
+  {
+   "i": 20,
+   "zone": "Enslavement Quarry",
+   "ru": "Рабская каменоломня",
+   "action": "По заданию Varric собери припасы, разбей отряд и победи Valen. Подбери Quarry Key.",
+   "reward": "A Call to Arms · сокровищница",
+   "kind": "league",
+   "go": "Забери добычу и поговори с Varric в The Hideaway."
+  },
+  {
+   "i": 19,
+   "zone": "Twilight Watchtower",
+   "ru": "Сторожевая башня Ордена",
+   "action": "Подготовь отряд, победи Pruvius и подбери Watchtower Key.",
+   "reward": "A Call to Arms · сокровищница",
+   "kind": "league",
+   "go": "Открой сокровищницу и вернись к Varric в The Hideaway."
+  },
+  {
+   "i": 18,
+   "zone": "Garrisoned Estate",
+   "ru": "Усадьба с гарнизоном",
+   "action": "По заданию Varric разгроми отряд и победи Tirox. Забери Estate Key.",
+   "reward": "Eternal Servants · сокровищница",
+   "kind": "league",
+   "go": "Открой сокровищницу и вернись к Varric в The Hideaway."
+  },
+  {
+   "i": 21,
+   "zone": "Heretical Temple",
+   "ru": "Храм ереси",
+   "action": "Подготовь отряд, победи Kyros и забери Temple Key.",
+   "reward": "Eternal Servants · испытание The General",
+   "kind": "league",
+   "go": "Открой сокровищницу и вернись в The Hideaway."
+  }
  ],
  "6": [
-  [
-   "All That Remains",
-   "Поговори с Hooded One и войди в Corrupted Expanse.",
-   "",
-   "route"
-  ],
-  [
-   "Corrupted Expanse",
-   "Найди входы в сны союзников. После их спасения вернись к Hooded One.",
-   "",
-   "route"
-  ],
-  [
-   "Asala's Dream",
-   "Победи Asala и открой кокон.",
-   "",
-   "route"
-  ],
-  [
-   "Doryani's Dream",
-   "Победи Doryani и открой кокон.",
-   "",
-   "route"
-  ],
-  [
-   "Tavakai's Dream",
-   "Победи Tavakai и открой кокон.",
-   "",
-   "route"
-  ],
-  [
-   "Oriana's Dream",
-   "Поговори с Oriana, победи её и используй выпавшую книгу специализации.",
-   "+2 очка пассивных умений для комплектов оружия",
-   "route"
-  ],
-  [
-   "Domain of the Beast",
-   "Собери эссенции по пути в Nexus of Nightmare.",
-   "",
-   "route"
-  ],
-  [
-   "Nexus of Nightmare",
-   "Победи Зверя и поговори с Doryani о переходе в The Ziggurat Refuge.",
-   "",
-   "route"
-  ],
-  [
-   "The Ziggurat Refuge",
-   "Поговори с Doryani и проверь доступ к картам.",
-   "",
-   "route"
-  ],
-  [
-   "The Ziggurat Refuge",
-   "После победы над Зверем проверь инвентарь и награды у Doryani. Если получил вторую книгу специализации за акт, используй её.",
-   "Проверь вторую книгу на +2 очка для комплектов оружия",
-   "bonus"
-  ]
+  {
+   "i": 0,
+   "zone": "All That Remains",
+   "ru": "Уцелевшее",
+   "action": "Открой точку перехода и поговори с Hooded One.",
+   "reward": "",
+   "kind": "route",
+   "go": "Выйди из лагеря в Corrupted Expanse."
+  },
+  {
+   "i": 1,
+   "zone": "Corrupted Expanse",
+   "ru": "Осквернённые просторы",
+   "action": "Найди Hooded One и открой точку перехода. Спаси Asala, Doryani и Tavakai в любом порядке.",
+   "reward": "",
+   "kind": "route",
+   "go": "Войди в ближайший из трёх снов. После каждого возвращайся сюда.",
+   "hud": "Открой точку. У трёх союзников нужно открыть коконы."
+  },
+  {
+   "i": 2,
+   "zone": "Asala's Dream",
+   "ru": "Сон Асалы",
+   "action": "Поговори с Hooded One. Победи Asala, выйди через Leave the Dream, открой кокон и поговори с ней.",
+   "reward": "",
+   "kind": "route",
+   "go": "Corrupted Expanse → другой сон. После третьего иди к Hooded One.",
+   "hud": "Победи Asala. Выйди из сна, открой кокон и поговори с ней."
+  },
+  {
+   "i": 11,
+   "zone": "Asala's Dream",
+   "ru": "Сон Асалы",
+   "action": "У Serene Interloper найди жрицу Kaladi. Выбери Take Gift и забери подходящую вещь.",
+   "reward": "Уникальный предмет на выбор",
+   "kind": "bonus",
+   "go": "Вернись к пути до Asala."
+  },
+  {
+   "i": 12,
+   "zone": "Asala's Dream",
+   "ru": "Сон Асалы",
+   "action": "Проверь засаду у отметки Ivory Allegiance, если хочешь победить редких врагов.",
+   "reward": "Добыча с редких противников",
+   "kind": "bonus",
+   "go": "Продолжай путь к Asala."
+  },
+  {
+   "i": 3,
+   "zone": "Doryani's Dream",
+   "ru": "Сон Дориани",
+   "action": "Поговори с Hooded One. Победи Doryani, выйди через Leave the Dream, открой кокон и поговори с ним.",
+   "reward": "",
+   "kind": "route",
+   "go": "Corrupted Expanse → другой сон. После третьего иди к Hooded One.",
+   "hud": "Победи Doryani. Выйди из сна, открой кокон и поговори с ним."
+  },
+  {
+   "i": 13,
+   "zone": "Doryani's Dream",
+   "ru": "Сон Дориани",
+   "action": "Если нужна добыча, найди и победи редкого врага у отметки Discarded Prototype.",
+   "reward": "Добыча с редкого противника",
+   "kind": "bonus",
+   "go": "Вернись к пути до Doryani."
+  },
+  {
+   "i": 4,
+   "zone": "Tavakai's Dream",
+   "ru": "Сон Тавакаи",
+   "action": "Поговори с Hooded One. Победи Tavakai, выйди через Leave the Dream, открой кокон и поговори с ним.",
+   "reward": "",
+   "kind": "route",
+   "go": "Corrupted Expanse → другой сон. После третьего иди к Hooded One.",
+   "hud": "Победи Tavakai. Выйди из сна, открой кокон и поговори с ним."
+  },
+  {
+   "i": 14,
+   "zone": "Tavakai's Dream",
+   "ru": "Сон Тавакаи",
+   "action": "Если нужна добыча, проверь редкого противника у отметки Jade Legacy.",
+   "reward": "Добыча с редкого противника",
+   "kind": "bonus",
+   "go": "Продолжай путь к Tavakai."
+  },
+  {
+   "i": 10,
+   "zone": "Corrupted Expanse",
+   "ru": "Осквернённые просторы",
+   "action": "После трёх спасений поговори с Hooded One у заросшего входа. Если он закрыт, проверь коконы и диалоги.",
+   "reward": "",
+   "kind": "route",
+   "go": "Когда путь освободится, войди в Oriana's Dream.",
+   "hud": "После трёх спасений поговори с Hooded One у заросшего входа."
+  },
+  {
+   "i": 5,
+   "zone": "Oriana's Dream",
+   "ru": "Сон Орианы",
+   "action": "В Church of the Fractured выслушай Oriana и победи её. Дождись выпадения книги специализации и прочти её.",
+   "reward": "+2 очка пассивных умений для комплектов оружия",
+   "kind": "route",
+   "go": "Через выход после боя войди в Domain of the Beast.",
+   "important": true,
+   "hud": "В церкви выслушай и победи Oriana. Дождись книги и прочти её."
+  },
+  {
+   "i": 6,
+   "zone": "Domain of the Beast",
+   "ru": "Территория Зверя",
+   "action": "Найди проход к Зверю. По пути можно собрать эссенции.",
+   "reward": "",
+   "kind": "route",
+   "go": "Войди в Nexus of Nightmare и открой точку перехода."
+  },
+  {
+   "i": 7,
+   "zone": "Nexus of Nightmare",
+   "ru": "Средоточие кошмара",
+   "action": "Победи Зверя во всех трёх фазах. Дождись сцены с Hooded One и поговори с Doryani на берегу.",
+   "reward": "",
+   "kind": "route",
+   "go": "На карте мира выбери The Ziggurat Refuge.",
+   "hud": "Победи Зверя, дождись сцены и обратись к Doryani на берегу."
+  },
+  {
+   "i": 15,
+   "zone": "Nexus of Nightmare",
+   "ru": "Средоточие кошмара",
+   "action": "По пути проверь Strongboxes. До отъезда осмотри берег у Doryani и открой The Beast's Loot.",
+   "reward": "Сундуки и добыча после боя",
+   "kind": "bonus",
+   "go": "Вернись к Doryani. На карте мира выбери The Ziggurat Refuge."
+  },
+  {
+   "i": 9,
+   "zone": "The Ziggurat Refuge",
+   "ru": "Убежище в зиккурате",
+   "action": "В Legacy of the Precursors забери книгу у Doryani. Если получил её раньше, проверь сумку и прочти книгу.",
+   "reward": "Вторая книга за акт · +2 очка для комплектов оружия",
+   "kind": "bonus",
+   "go": "Проверь Map Device, затем попроси у Doryani путевой камень.",
+   "important": true,
+   "hud": "Забери у Doryani вторую книгу и прочти её.",
+   "near": "Nexus of Nightmare",
+   "hint": "В The Ziggurat Refuge забери книгу у Doryani за Legacy of the Precursors."
+  },
+  {
+   "i": 8,
+   "zone": "The Ziggurat Refuge",
+   "ru": "Убежище в зиккурате",
+   "action": "Поговори с Doryani. Проверь Map Device и возьми у него первый путевой камень.",
+   "reward": "Переход к Атласу",
+   "kind": "route",
+   "go": "Вставь камень в Map Device и войди в портал на карту.",
+   "hud": "Проверь Map Device, возьми у Doryani путевой камень."
+  }
  ]
 }

@@ -593,50 +593,83 @@ class Overlay(QWidget):
 
     def _zone(self, col, s, actions):
         zone = s.snap["zone"]
+        nav = s.nav
+        here = bool(s.quest and j.matches(s.quest, zone))
         place = txt(zone or "Жду входа в зону", "title" if actions else "strong", True, MINT)
-        area = s.snap.get("area_level")
-        if area and zone:
-            col.addWidget(row((place, 1), txt(f"Ур. зоны {area}", "small"), gap=5))
-        else:
-            col.addWidget(place)
-        if s.quest:
-            if not j.matches(s.quest, zone):
-                col.addWidget(txt("Дальше  →  " + s.quest[0], "gold", True))
-            col.addWidget(txt(s.quest[1], "", True))
-            if s.quest[2]:
-                col.addWidget(txt(s.quest[2], "caption", True, GOLD))
-            if actions:
-                key = s.qkey
-                col.addWidget(
-                    row(
-                        btn("Отметить шаг", lambda: self.main.mark(key, True), "hudAction"),
-                        None,
-                        btn("Кампания", lambda: self.main.restore_window(4), "mini"),
-                    )
+        ctx = s.context
+
+        def done(key, caption, description):
+            button = btn(caption, lambda: self.main.mark_here(key, zone, ctx), "hudAction", description)
+            button.setAccessibleName("Готово · " + key)
+            return button
+
+        bar: list = [(place, 1)]
+        if here and s.quest[3] != "route" and not s.last_task:
+            tag = "Лига" if s.quest[3] == "league" else "Важно" if j.important(s.qkey) else "Бонус"
+            bar.append(txt(tag, "small", color=GOLD))
+        if here:
+            bar.append(done(s.qkey, "Готово", s.quest[1]))
+        if s.last_task:
+            key = s.last_task[2]
+            bar.append(
+                btn(
+                    "Отмена",
+                    lambda: self.main.mark_here(key, zone, ctx, True),
+                    "mini",
+                    "Убрать последнюю отметку в этой зоне",
                 )
-        nearby = j.zone_sidequests(s.snap, s.checks, s.profile, s.qkey)
-        if nearby:
-            for side in nearby if actions else nearby[:1]:
-                col.addWidget(line())
-                label = "Важная награда" if side["important"] else "По желанию"
-                if len(nearby) > 1 and not actions:
-                    label += f"   ·   ещё {len(nearby) - 1}"
-                if actions:
-                    col.addWidget(
-                        row(
-                            txt(label, "gold"),
-                            None,
-                            btn("К заданию", lambda k=side["key"]: self.main.sidequest(k), "mini"),
-                        )
-                    )
-                else:
-                    col.addWidget(txt(label, "gold"))
-                col.addWidget(txt(side["action"], "caption", True, "#edf4f6"))
+            )
+        elif actions:
+            bar.append(btn("Кампания", lambda: self.main.restore_window(4), "mini"))
+        col.addWidget(row(*bar, gap=5))
+        if actions and s.snap.get("area_level"):
+            col.addWidget(txt(f"Акт {s.act}   ·   Ур. зоны {s.snap['area_level']}", "small"))
+        if s.quest:
+            if not here:
+                col.addWidget(txt("Цель  ·  " + s.quest[0], "gold", True))
+            col.addWidget(txt(s.quest[1] if actions else nav.short, "", True))
+            if s.quest[2]:
+                col.addWidget(txt(s.quest[2], "caption", True, MINT if j.important(s.qkey) else GOLD))
+            if nav.progress:
+                col.addWidget(txt(nav.progress, "small", True))
+        elif not nav.go:
+            if zone:
+                col.addWidget(txt("Зона не найдена. Выбери акт в кампании.", "caption", True))
+            return
+        nearby = nav.nearby
+        limit = max(1, sum(x["important"] for x in nearby))
+        for index, side in enumerate(nearby if actions else nearby[:limit]):
+            if index and not actions:
+                if side["quick"]:
+                    col.addWidget(txt(side["quick"], "caption", True, MINT))
+                    continue
+                col.addWidget(txt(side["short"], "caption", True, "#edf4f6"))
                 if side["reward"]:
                     col.addWidget(txt(side["reward"], "caption", True, MINT))
-        elif not actions or not s.quest:
+                continue
             col.addWidget(line())
-            col.addWidget(txt(s.tip, "caption", True))
+            tag = "Важные награды" if limit > 1 and not actions else side["label"]
+            heading: list = [(txt(tag, "gold", True), 1)]
+            if actions:
+                if side["local"]:
+                    heading.append(done(side["key"], "Готово", side["action"]))
+                heading.append(btn("К заданию", lambda k=side["key"]: self.main.sidequest(k), "mini"))
+            else:
+                more = f"Ещё {len(nearby) - limit}  ›" if len(nearby) > limit else "В зоне  ›"
+                heading.append(
+                    btn(more, lambda: self.select(2), "mini", "Показать задачи и награды этой зоны")
+                )
+            col.addWidget(row(*heading, gap=5))
+            if not actions and limit > 1 and side["quick"]:
+                col.addWidget(txt(side["quick"], "caption", True, MINT))
+                continue
+            col.addWidget(txt(side["action"] if actions else side["short"], "caption", True, "#edf4f6"))
+            if side["reward"] and (
+                actions or side["important"] or not side["local"] or side["key"] == "quest3.28"
+            ):
+                col.addWidget(txt(side["reward"], "caption", True, MINT))
+            if actions and side["local"] and j.direction(side["key"]) != nav.go:
+                col.addWidget(txt("Путь  →  " + j.direction(side["key"]), "small", True))
 
     def _list(self, col, s):
         if self.mode == 3:
@@ -710,12 +743,12 @@ class Overlay(QWidget):
         elif self.mode in (1, 3):
             self._list(content, s)
         else:
-            if self.mode in (0, 4):
-                self._tree(content, s, self.mode == 4)
             if self.mode in (0, 2):
+                self._zone(content, s, self.mode == 2)
+            if self.mode in (0, 4):
                 if self.mode == 0:
                     content.addWidget(line())
-                self._zone(content, s, self.mode == 2)
+                self._tree(content, s, self.mode == 4)
 
         # Scroll only unusually long builds or warnings. Controls stay in view.
         scroll = QScrollArea()
@@ -727,6 +760,11 @@ class Overlay(QWidget):
                 label.setText(re.sub(r"([^\s\u200b]{15})(?=[^\s\u200b]{6})", r"\1" + "\u200b", label.text()))
         scroll.setWidget(body)
         col.addWidget(scroll)
+        if not (s.awaiting_hero or self.main.kit.active or self.message) and s.nav.go:
+            col.addWidget(line())
+            arrow = txt("Дальше  →  " + s.nav.go, "gold", True, GOLD)
+            arrow.setAccessibleName("Куда дальше")
+            col.addWidget(arrow)
         col.addWidget(line())
         inspect, save, _, _ = self.main.hot
         if s.awaiting_hero:

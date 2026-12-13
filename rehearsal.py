@@ -654,6 +654,49 @@ def advice_check(w, capture):
     QApplication.processEvents()
     w.view.verticalScrollBar().setValue(w.view.verticalScrollBar().maximum())
     capture(w, "exit-settings")
+    navigation_check(w, capture)
+
+
+def navigation_check(w, capture):
+    """The optional boss, map and actual exit must be readable before any checkmarks."""
+    s = w.s
+    assert w.testing and s.track.path == s.home / "Client.txt"
+    assert s.home.is_relative_to(Path(tempfile.gettempdir()))
+
+    def arrive(zone):
+        with s.track.path.open("ab") as log:
+            log.write(
+                f"2026/12/13 10:15:30 101 3ef23181 [INFO Client 7] [SCENE] Set Source [{zone}]\n".encode()
+            )
+        w.poll()
+        assert s.snap["zone"] == zone
+
+    initial = dict(s.checks)
+    arrive("Kingsmarch")
+    arrive("Whakapanu Island")
+    w.go(4)
+    w.filter_tasks("all")
+    capture(w, "island-guide")
+    for mode, name in enumerate(("route", "skills", "zone", "loot", "tree")):
+        w.overlay.select(mode)
+        capture(w.overlay, "island-" + name)
+        labels = " ".join(q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
+        assert "Singing Caverns" in labels and "Diamora" in labels
+        if mode in (0, 2):
+            assert all(t in labels for t in ("Great White One", "Shark Fin", "Kaimana", "Petrified Pirate"))
+    assert s.checks == initial
+    w.overlay.select(0)
+    w.mark_here("quest4.4", s.snap["zone"], s.context)
+    assert s.qkey == "quest4.3"
+    capture(w.overlay, "island-map")
+    w.mark_here("quest4.4", s.snap["zone"], s.context, True)
+    assert s.checks == initial
+    arrive("Поющие пещеры")
+    assert s.qkey == "quest4.5"
+    capture(w.overlay, "island-caverns")
+    arrive("Kingsmarch")
+    assert s.qkey == "quest4.2" and "Kaimana" in s.nav.go
+    capture(w.overlay, "island-return")
 
 
 def rehearse(app, cls, planner, out):

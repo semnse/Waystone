@@ -562,7 +562,21 @@ class Window(QMainWindow):
     def mark(self, key, value):
         if not self.player_ready():
             return
-        self.s.mark(key, value)
+        if not self.s.mark(key, value):
+            self.notice_text, self.notice_tone = self.s.warning, "warn"
+            self.overlay.notice(self.s.warning, "warn")
+        self.refresh_screen()
+
+    def mark_here(self, key, zone, context, undo=False):
+        if not self.player_ready() or self.s.context != context or self.s.snap["zone"] != zone:
+            return
+        if undo:
+            if self.s.last_task != (context, zone, key):
+                return
+        elif key != self.s.qkey and not any(t["key"] == key for t in self.s.nav.nearby if t["local"]):
+            return
+        if not self.s.mark(key, not undo):
+            self.overlay.notice(self.s.warning, "warn")
         self.refresh_screen()
 
     def filter_nodes(self, idx):
