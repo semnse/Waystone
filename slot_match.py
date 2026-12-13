@@ -1,8 +1,18 @@
-"""Pick a comparison slot for F5. Never change the equipped items or the F6 target."""
+"""Select comparison and confirmation slots without changing the player's equipment."""
 
 import unicodedata
 
 import journey as j
+
+
+def confirmation(item: dict, compared: dict | None, selected: str, second: bool) -> str:
+    """Keep the reviewed hand/set for an identical card. Explicit ring keys stay independent."""
+    options = j.slots_for(item)
+    if second and len(options) > 1:
+        return options[1]
+    if selected in options and not selected.startswith("Ring") and compared == item:
+        return selected
+    return options[0]
 
 
 def _base(item: dict) -> str:

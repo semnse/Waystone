@@ -589,8 +589,27 @@ def _excerpt(value: str) -> str:
     return first if len(first) <= 180 else first[:179].rstrip() + "…"
 
 
+def gem_key(skill):
+    return "gem/" + skill["id"] + "|" + "|".join(skill.get("active_supports", skill["supports"]))
+
+
+def link_progress(skills, checks):
+    """Stable guide order within each group. Inactive links do not affect progress."""
+    pending, verified = [], []
+    for skill in skills:
+        if skill["active"]:
+            (verified if checks.get(gem_key(skill)) else pending).append(skill)
+    return pending, verified
+
+
 def _generic_tips(
-    description: str, skills: list[dict], gear: list[dict], passives: list[dict], level: int, end: int
+    description: str,
+    skills: list[dict],
+    gear: list[dict],
+    passives: list[dict],
+    level: int,
+    end: int,
+    checks: dict,
 ) -> list[str]:
     tips = []
     if description:
@@ -611,14 +630,17 @@ def _generic_tips(
     item_note = next((g for g in gear if g["active"] and g["note"]), None)
     if item_note:
         tips.append(f"Файл · {item_note['slot']} — {_excerpt(item_note['note'])}")
-    if current and not active:
-        first = current[0]
+    pending, verified = link_progress(current, checks)
+    if pending and not active:
+        first = pending[0]
         if first["active_supports"]:
             tips.append(
                 f"Файл · Сверь поддержки для {first['name']} — {', '.join(first['active_supports'])}."
             )
         else:
             tips.append(f"Файл · Сверь умение {first['name']} с выбранным этапом и проверь требования камня.")
+    elif verified and not pending:
+        tips.append("Все связки текущего уровня отмечены.")
     item = next((g for g in gear if g["active"]), None)
     if item and not item_note and item["name"] != item["slot"]:
         tips.append(f"Файл · Сравни предмет в слоте {item['slot']} с примером {item['name']}.")
@@ -636,7 +658,7 @@ def _generic_tips(
     return tips
 
 
-def advice(build: dict, level: int) -> dict:
+def advice(build: dict, level: int, *, checks: dict | None = None) -> dict:
     """Preserve all source rows in details. Only active, distinct ids drive tree routes."""
     cyclone = build["profile"] == "cyclone"
     skills = [_skill(row, level, cyclone) for row in build.get("skills", [])]
@@ -647,7 +669,7 @@ def advice(build: dict, level: int) -> dict:
     if cyclone:
         tips = _cyclone_tips(build["title"], level, skills, gear)
     else:
-        tips = _generic_tips(description, skills, gear, details, level, build["end"])
+        tips = _generic_tips(description, skills, gear, details, level, build["end"], checks or {})
     if level and not build["manual"] and not build["start"] <= level <= build["end"]:
         if cyclone and level > 65 and build["end"] == 65:
             tips.insert(

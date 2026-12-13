@@ -528,14 +528,21 @@ def skills_page(self: "Window", lay):
             at, following = s.transition
             lay.addWidget(row(btn("Посмотреть этап", lambda: self.preview_stage(following, at), "go"), None))
         return
-    count = sum(1 for skill in s.skills if s.checks.get(j.gem_key(skill)))
+    pending, verified = j.link_progress(s.skills, s.checks)
+    active = len(pending) + len(verified)
+    controls = []
+    if pending and len(s.skills) > 3:
+        controls.append(btn("К связке", self.show_pending_link, "go", "Открыть первую непроверенную связку"))
+    controls.append(
+        txt(
+            f"Проверено на уровне   {len(verified)} / {active}" if active else j.readable_stage(s.stage),
+            "gold",
+        )
+    )
     lay.addWidget(
         section(
             "Камни и ротация" if s.skills else "Заметки этапа",
-            txt(
-                f"Связки проверены   {count} / {len(s.skills)}" if s.skills else j.readable_stage(s.stage),
-                "gold",
-            ),
+            *controls,
         )
     )
     if s.description:
@@ -565,10 +572,13 @@ def skills_page(self: "Window", lay):
         label = check("", s.checks.get(key), lambda flag, k=key: self.mark(k, flag))
         self.player_control(label)
         label.setAccessibleName(name)
+        first_pending = pending and skill is pending[0]
+        if first_pending:
+            label.setObjectName("firstPendingLink")
         c.addWidget(
             row(
                 label,
-                (txt(name, "title", True, MINT if s.checks.get(key) else TEXT), 1),
+                (txt(name, "title", True, MINT if s.checks.get(key) else GOLD if first_pending else TEXT), 1),
                 txt(when, "caption", color=MUTED if skill["active"] else GOLD),
             )
         )
@@ -1004,7 +1014,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.4.3   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.4.4   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )

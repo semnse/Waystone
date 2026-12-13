@@ -87,6 +87,7 @@ class Window(QMainWindow):
         self.panel_override = None
         self.tray = None
         self.notice_text, self.notice_tone = "", "neutral"
+        self._last_save = None
         self.keys = None
         self.game = False
         self.head = self.banner = None
@@ -595,6 +596,14 @@ class Window(QMainWindow):
             task_row = check.parentWidget() or check
             self.view.verticalScrollBar().setValue(task_row.mapTo(content, QPoint()).y() - 10)
 
+    def show_pending_link(self):
+        self.restore_window(2)
+        content = self.view.widget()
+        if content is not None:
+            target = content.findChild(QCheckBox, "firstPendingLink")
+            if target is not None:
+                self.view.verticalScrollBar().setValue(target.mapTo(content, QPoint()).y() - 38)
+
     def rescan(self):
         self.import_notice = ""
         self.s.scan()
@@ -979,10 +988,28 @@ class Window(QMainWindow):
         self.poll()
         if expected_context is not None and self.s.context != expected_context:
             return
+        # An immediate repeat of F6 while the receipt is visible must not
+        # fall back to the first slot, or consume the player's single undo.
+        # This in-memory fingerprint never contains the copied text.
+        stamp = (self.s.context, second, hash(text.strip())) if save and isinstance(text, str) else None
+        if (
+            stamp is not None
+            and stamp == self._last_save
+            and self.s.undo
+            and self.s.undo[0] == self.s.slot
+            and self.s.slot in self.s.items
+            and self.overlay.kind == "saved"
+            and self.overlay.timeout.isActive()
+        ):
+            return
+        self._last_save = None
         try:
             self.s.examine(text, second, saving=save)
             if save:
-                return self.equip()
+                self.equip()
+                if self.s.candidate is None and self.overlay.kind == "saved":
+                    self._last_save = stamp
+                return
             self.notice_text = ""
             self.overlay.compare()
         except ValueError as e:

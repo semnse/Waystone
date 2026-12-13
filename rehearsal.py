@@ -779,6 +779,28 @@ def stage_check(w, capture):
     capture(w, "guide-gap-screen")
     w.change_guide(original)
     assert s.group == original and not s.stage_gap
+    selection_check(w, capture)
+
+
+def selection_check(w, capture):
+    """A confirmation after comparison must stay on the reviewed weapon set."""
+    s = w.s
+    assert w.testing and s.home.is_relative_to(Path(tempfile.gettempdir()))
+    original = dict(s.sheet)
+    w.inspect(BLADE.replace("Oak Edge", "Silver Edge"), True, True)
+    assert s.set_sheet({"dex": 60, "str": 49, "weapon_set": 2})
+    before = dict(s.items)
+    w.inspect(NEW)
+    assert s.slot == "Weapon2"
+    capture(w.overlay, "set-confirm")
+    assert any(q.isVisible() and q.text() == j.SLOTS[s.slot] for q in w.overlay.findChildren(QLabel))
+    w.inspect(NEW, True)
+    assert s.slot == "Weapon2" and s.items["Weapon2"]["name"] == "Dusk Sever"
+    assert s.items["Weapon1"] == before["Weapon1"]
+    capture(w.overlay, "set-receipt")
+    w.undo_gear()
+    assert s.items == before and not s.stale
+    assert s.set_sheet(original)
 
 
 def rehearse(app, cls, planner, out):

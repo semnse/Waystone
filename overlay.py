@@ -414,8 +414,13 @@ class Overlay(QWidget):
         if result and s.slot in ("Ring1", "Ring2"):
             self._ring_choices(col, s)
         decision = result.get("decision") if result else None
+        weapon = bool(result and s.slot.startswith("Weapon") and s.items.get(s.slot))
         if decision:
-            col.addWidget(txt(decision["title"], "title", True, COLOR[decision["tone"]]))
+            verdict = txt(decision["title"], "title", True, COLOR[decision["tone"]])
+            if weapon:
+                col.addWidget(row((verdict, 1), txt(j.SLOTS[s.slot], "caption", color=GOLD)))
+            else:
+                col.addWidget(verdict)
         else:
             col.addWidget(txt(title, "title", True, COLOR.get(self.tone)))
         extra = 0
@@ -426,7 +431,7 @@ class Overlay(QWidget):
             if flask:
                 label = "Флакон жизни" if s.candidate["kind"] == "life_flask" else "Флакон маны"
                 label += " " + ("II" if s.slot == "Flask2" else "I")
-            if s.slot.startswith("Weapon") and s.items.get(s.slot):
+            if weapon:
                 old = impact_view.short(s.items[s.slot]["name"], 23)
                 col.addWidget(txt(old + "   →   " + impact_view.short(item, 27), "strong", True))
             else:
@@ -695,7 +700,21 @@ class Overlay(QWidget):
             )
             groups = j.loot(s)
         else:
-            skills = [x for x in s.skills if x["active"]][:3]
+            pending, verified = j.link_progress(s.skills, s.checks)
+            skills = (pending + verified)[:3]
+            count = len(pending) + len(verified)
+            if count and (len(s.skills) > 3 or verified):
+                label = txt(f"Проверено   {len(verified)} / {count}", "caption", True)
+                if pending:
+                    jump = btn(
+                        "К связке",
+                        self.main.show_pending_link,
+                        "hudAction",
+                        "Открыть первую непроверенную связку",
+                    )
+                else:
+                    jump = btn("Все связки", lambda: self.main.restore_window(2), "mini")
+                col.addWidget(row((label, 1), jump))
             groups = [
                 (
                     ("✓  " if s.checks.get(j.gem_key(skill)) else "") + skill["name"],

@@ -3,6 +3,7 @@
 from collections import deque
 from pathlib import Path
 
+import guides
 import itinerary
 import tree_source
 
@@ -171,8 +172,8 @@ def priorities(profile, slot):
     )
 
 
-def gem_key(skill):
-    return "gem/" + skill["id"] + "|" + "|".join(skill.get("active_supports", skill["supports"]))
+gem_key = guides.gem_key
+link_progress = guides.link_progress
 
 
 def skill_order(skills, profile, items):
@@ -266,10 +267,8 @@ def loot(s):
 def upcoming(s):
     if not s.stage or not s.transition:
         return ""
-    from guides import advice
-
     at, nxt = s.transition
-    future = advice(nxt, at)
+    future = guides.advice(nxt, at)
     old = {a["id"] for a in s.skills if a["active"]}
     skills = [a for a in future["skills"] if a["active"]]
     names = list(dict.fromkeys(a["name"] for a in skills if a["id"] not in old))

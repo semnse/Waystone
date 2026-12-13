@@ -281,7 +281,7 @@ class Session:
         if active and self.transition and self.transition[0] <= active["end"]:
             active = {**active, "end": self.transition[0] - 1}
         a: dict = (
-            guides.advice(active, self.level)
+            guides.advice(active, self.level, checks=self.checks)
             if active
             else {"tips": [], "skills": [], "gear": [], "passives": []}
         )
@@ -445,7 +445,9 @@ class Session:
         self.slot = ""
 
     def examine(self, text, second=False, *, saving=False):
-        # F6 records an explicit target. Only comparison uses the current equipment to pick one.
+        # Retain the exact displayed comparison for this parse only. A failed
+        # read clears it. Saving must not depend on whether learning is enabled.
+        compared, selected = self.candidate, self.slot
         viewed = self._viewed if saving else None
         self.clear_candidate()
         item = gear.parse_item(text, include_mod_lines=True)
@@ -453,7 +455,7 @@ class Session:
         if not options:
             raise ValueError("Не знаю этот тип предмета. Сравни экипировку, например меч, кольцо или сапоги.")
         self.slot = (
-            options[int(second and len(options) > 1)]
+            slot_match.confirmation(item, compared, selected, second)
             if saving
             else slot_match.choose(item, self.items, {} if self.stale else self.sheet, second)
         )
