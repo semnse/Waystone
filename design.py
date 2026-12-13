@@ -120,9 +120,10 @@ QMessageBox {background:#17242f;}
 class ElidedLabel(QLabel):
     """Fit one line after layout and keep the complete text accessible."""
 
-    def __init__(self, value, role):
+    def __init__(self, value, role, *, path=False):
         super().__init__()
-        self.full = " ".join(value.split())
+        self.full = str(value) if path else " ".join(value.split())
+        self.elide_mode = Qt.TextElideMode.ElideMiddle if path else Qt.TextElideMode.ElideRight
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.setObjectName(role)
         self.setText(self.full)
@@ -140,7 +141,7 @@ class ElidedLabel(QLabel):
 
     def _fit(self):
         room = max(0, self.contentsRect().width() - 2)
-        visible = self.fontMetrics().elidedText(self.full, Qt.TextElideMode.ElideRight, room)
+        visible = self.fontMetrics().elidedText(self.full, self.elide_mode, room)
         if self.text() != visible:
             self.setText(visible)
 

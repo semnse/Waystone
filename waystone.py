@@ -188,14 +188,21 @@ class Window(QMainWindow):
             self.head.hide()
             self.base.removeWidget(self.head)
             self.head.deleteLater()
-        self.head, h = frame("bar", (22, 15, 22, 15), gap=14, horiz=True)
-        h.addWidget(ElidedLabel(j.short_build(s.stage), "brand"))
-        if s.stage and s.stage.get("author"):
-            author = ElidedLabel(s.stage["author"], "caption")
-            author.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
-            author.setMaximumWidth(126)
-            h.addWidget(author)
-        h.addStretch()
+        by = s.stage.get("author") if s.stage else ""
+        pad = 12 if by else 15
+        self.head, h = frame("bar", (22, pad, 22, pad), gap=14, horiz=True)
+        identity, names = frame(gap=0)
+        names.addWidget(ElidedLabel(j.short_build(s.stage), "brand"))
+        if by:
+            author = ElidedLabel(by, "caption")
+            author.setMaximumWidth(180)
+            names.addWidget(author, 0, Qt.AlignmentFlag.AlignLeft)
+        h.addWidget(identity, 1)
+        if s.snap["name"] and s.snap["character_confirmed"]:
+            hero = ElidedLabel(s.snap["name"], "gold")
+            hero.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+            hero.setMaximumWidth(128)
+            h.addWidget(hero)
         stages = [("Авто   ·   нет этапа" if s.stage_gap else f"Авто   ·   {j.readable_stage(s.auto)}", "")]
         stages.extend((j.readable_stage(b), b["path"]) for b in s.builds)
         self.stage_combo = combo(stages, s.fixed["path"] if s.fixed else "", self.change_stage, 212)
@@ -372,8 +379,11 @@ class Window(QMainWindow):
                 self.guide_sync.dialog.reject()
             for dialog in self.findChildren(tier_view.TierDialog):
                 dialog.reject()
+            for dialog in self.findChildren(library.PrioritiesDialog):
+                if dialog.isVisible():
+                    dialog.reject()
             self.notice_text = ""
-            self.act_choice = 0
+            self.treefilter = self.act_choice = 0
             self.quest_filter = "all"
             self.overlay.dismiss()
         elif not before["character_confirmed"] and self.s.snap["character_confirmed"]:
@@ -550,7 +560,9 @@ class Window(QMainWindow):
         if group not in self.s.groups:
             self.rescan()
             return
-        self.s.select(group=group, fixed="", goal="")
+        if not self.s.select(group=group):
+            self.refresh_screen()
+            return
         self.treefilter = 0
         self.import_notice = ""
         self.overlay.dismiss()
@@ -701,10 +713,18 @@ class Window(QMainWindow):
         if not self.s.group or not self.player_ready():
             return
         dialog = library.PrioritiesDialog(self)
-        if dialog.exec() and self.player_ready() and self.s.group == dialog.guide:
-            self.s.set_priorities(dialog.chosen)
-            self.notice_text = ""
+        try:
+            if not dialog.exec() or not self.player_ready():
+                return
+            if (self.s.context, self.s.group) != (dialog.context, dialog.guide):
+                return
+            if self.s.set_priorities(dialog.chosen):
+                self.notice_text = ""
+                if self.s.candidate:
+                    self.overlay.compare()
             self.refresh_screen(False)
+        finally:
+            dialog.deleteLater()
 
     def edit_sheet(self):
         if not self.player_ready():

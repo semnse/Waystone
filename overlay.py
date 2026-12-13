@@ -328,7 +328,13 @@ class Overlay(QWidget):
         emblem.setToolTip("Уровень героя. Перетащи панель за заголовок.")
         emblem.setCursor(Qt.CursorShape.OpenHandCursor)
         build = ElidedLabel(j.short_build(s.stage), "strong")
-        build.setCursor(Qt.CursorShape.OpenHandCursor)
+        identity, names = frame(gap=0)
+        identity.setCursor(Qt.CursorShape.OpenHandCursor)
+        names.addWidget(build)
+        if s.snap["name"] and s.snap["character_confirmed"]:
+            hero = ElidedLabel(s.snap["name"], "small")
+            hero.setStyleSheet(f"color:{MINT};")
+            names.addWidget(hero)
         light = btn(
             "◐",
             self.change_transparency,
@@ -339,7 +345,7 @@ class Overlay(QWidget):
         col.addWidget(
             row(
                 emblem,
-                build,
+                identity,
                 None,
                 btn(f"{cycle}   Режим  ›" if keys else "Режим  ›", self.cycle, "hudCycle", "Следующий режим"),
                 light,
@@ -639,8 +645,9 @@ class Overlay(QWidget):
             if count % 10 == 1 and count % 100 != 11
             else ("очка" if count % 10 in (2, 3, 4) and count % 100 not in (12, 13, 14) else "очков")
         )
-        source = j.title(path[0])
-        col.addWidget(txt(f"{source}  →  {j.title(path[-1])}   ·   {count} {cost}", "caption", True))
+        source, target = j.title(path[0]), j.title(path[-1])
+        route = f"{source}  →  {target}" if source != target else f"До цели {target}"
+        col.addWidget(txt(f"{route}   ·   {count} {cost}", "caption", True))
         if show_map:
             atlas = Atlas(s)
             atlas.setFixedHeight(155)

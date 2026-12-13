@@ -19,7 +19,7 @@ import guide_update_view
 import guides
 import journey as j
 import preferences
-from design import GOLD, MINT, btn, check, frame, line, row, txt
+from design import GOLD, MINT, ElidedLabel, btn, check, frame, line, row, txt
 from session import import_pack
 
 _LEVEL = re.compile(
@@ -151,6 +151,7 @@ class PrioritiesDialog(QDialog):
         self.setWindowTitle("Waystone  ·  Вещи")
         self.resize(790, 596)
         s = owner.s
+        self.context = s.context
         self.guide = s.group
         self.suggestion = preferences.suggest(s.planned)
         self.chosen = list(s.priorities)
@@ -159,10 +160,21 @@ class PrioritiesDialog(QDialog):
         outer.setContentsMargins(22, 18, 22, 17)
         outer.setSpacing(8)
         outer.addWidget(txt("Приоритеты вещей", "heading"))
-        outer.addWidget(txt(concise(j.short_build(s.stage)), "strong", True, MINT))
+        hero = s.snap["name"]
+        scope = ElidedLabel(hero or "До входа в игру", "strong")
+        scope.setStyleSheet(f"color:{MINT};")
+        scope.setMaximumWidth(290)
+        outer.addWidget(row(scope, txt("·", "caption"), (ElidedLabel(j.short_build(s.stage), "strong"), 1)))
+        if not hero:
+            hint = "Выбор получит первый подтверждённый герой без своего гайда."
+        elif self.chosen and self.guide not in s.player.get("priorities", {}):
+            hint = "Загружены прежние общие настройки. Изменения сохранятся только для этого героя."
+        else:
+            hint = "Выбор сохранится для этого героя и гайда."
         outer.addWidget(
             txt(
-                "Отметь свойства, которые важны для этого гайда, в порядке приоритета. Они появятся первыми в сравнении. Проверка требований и потерь защиты останется.",
+                hint
+                + " Сначала отметь самое важное. Требования вещей и потери защиты проверю по доступным данным.",
                 "",
                 True,
             )
@@ -273,7 +285,8 @@ def guide_library(w, lay):
         lay.addWidget(row((txt(summary, "strong", True), 1), txt(f"Гайдов   {len(s.groups)}", "gold")))
         for i, (key, builds) in enumerate(s.groups.items(), 1):
             active = s.group == key
-            b = s.stage if active and s.stage else guides.choose_stage(builds, s.level)
+            pinned, goal = s.guide_position(key)
+            b = pinned or guides.choose_stage(builds, s.level)
             name = concise(j.short_build(b), 60)
             card, col = frame("hero" if active else "panel", (17, 13, 17, 13), 7)
             label = txt(name, "display", True, MINT if active else None)
@@ -294,6 +307,19 @@ def guide_library(w, lay):
             col.addWidget(txt("   ·   ".join(info), "caption", True))
             names = "   /   ".join(j.readable_stage(t) for t in builds)
             col.addWidget(txt(concise(names, 116), "", True))
+            if not s.awaiting_hero:
+                details = []
+                if pinned:
+                    details.append("Закреплён этап   " + j.readable_stage(pinned))
+                if goal in j.NODES and goal not in s.known:
+                    details.append("Цель — " + j.title(goal))
+                selected = s.priorities_for(key)
+                if selected:
+                    stats = ", ".join(preferences.OPTIONS[k] for k in selected[:3])
+                    extra = f" и ещё {len(selected) - 3}" if len(selected) > 3 else ""
+                    details.append("Приоритеты — " + stats + extra)
+                if details:
+                    col.addWidget(txt("   ·   ".join(details), "caption", True, MINT))
             state = s.updates.states.get(key)
             if state:
                 col.addWidget(
@@ -315,7 +341,11 @@ def guide_library(w, lay):
                     )
             if key in w.guide_sync.errors:
                 col.addWidget(txt(w.guide_sync.errors[key], "caption", True, GOLD))
-            if not guides.covers(b, s.level) and not (active and s.fixed):
+            if pinned and not guides.covers(pinned, s.level):
+                col.addWidget(
+                    txt(f"Герой на ур. {s.level}. Закреплённый этап вне диапазона.", "caption", True, GOLD)
+                )
+            elif not guides.covers(b, s.level):
                 col.addWidget(
                     txt(
                         f"Для уровня {s.level} нет этапа. Диапазон можно выбрать вручную.",

@@ -170,6 +170,11 @@ def run(app, cls, output, download=False, catalog_download=False):
         snap(dialog, "07-priorities")
         assert s.set_priorities(dialog.chosen)
         dialog.close()
+        pinned = s.stage["path"]
+        w.change_stage(pinned)
+        if j.NODES:
+            w.goal("rage1")
+            assert s.path_nodes[-1] == "rage1"
         w.inspect(ring("Old Ring", 10), True)
         w.inspect(ring("Azure Band", 30))
         result = s.comparison()
@@ -195,23 +200,40 @@ def run(app, cls, output, download=False, catalog_download=False):
         w.resize(1150, 865)
         snap(w, "12-library-wide")
         w.change_guide(first)
-        assert s.priorities == ["life", "cold"]
+        assert s.priorities == ["life", "cold"] and s.fixed and s.fixed["path"] == pinned
+        if j.NODES:
+            assert s.path_nodes[-1] == "rage1"
         emit("Connected to test.login.pathofexile2.com in 21ms.")
         emit(": Flint (Warrior) is now level 17")
         assert not s.stage and not s.items and not s.checks
         w.go(0)
         snap(w, "13-new-hero")
+        w.change_guide(first)
+        assert not s.priorities and not s.fixed and not s.player.get("goal")
+        assert s.set_priorities(["mana"])
+        if not w.overlay.isVisible():
+            w.pin_panel()
+        w.overlay.select(3)
+        snap(w.overlay, "17-same-guide")
+        assert "Flint" in [q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible()]
         w.change_guide(group)
+        assert not s.priorities
         emit("Connected to test.login.pathofexile2.com in 21ms.")
         emit(": Mira (Sorceress) is now level 18")
+        w.overlay.select(3)
+        snap(w.overlay, "18-return")
+        assert "Mira" in [q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible()]
         w.close()
         again = Session(profile, planner, log)
         assert (
             again.group == first
             and again.priorities == ["life", "cold"]
+            and again.fixed
+            and again.fixed["path"] == pinned
             and again.items["Ring1"]["name"] == "Old Ring"
         )
         assert again.data["players"]["flint"]["group"] == group
+        assert again.data["players"]["flint"]["priorities"][first] == ["mana"]
         assert not list(planner.glob("*"))
     evidence = {
         "fresh": True,
@@ -224,6 +246,9 @@ def run(app, cls, output, download=False, catalog_download=False):
         "stage_after": 15,
         "selection_restored": True,
         "separate_players": True,
+        "same_guide_separate_priorities": True,
+        "pin_restored": True,
+        "goal_restored": bool(j.NODES),
         "personal_comparison": result["verdict"],
         "geometry": events,
         "verified": not events,

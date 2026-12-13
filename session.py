@@ -47,6 +47,10 @@ def read_profile(path):
             raise InvalidProfile("Invalid player data")
         if not isinstance(pl.get("decisions", {}), dict) or not isinstance(pl.get("sheet", {}), dict):
             raise InvalidProfile("Invalid player preferences")
+        if not isinstance(pl.get("priorities", {}), dict) or not isinstance(
+            pl.get("guide_positions", {}), dict
+        ):
+            raise InvalidProfile("Invalid per-guide preferences")
         if pl.get("sheet"):
             pl["sheet"] = swap.valid_sheet(pl["sheet"])
         if type(pl.get("level", 0)) is not int or not 0 <= pl.get("level", 0) <= 100:
@@ -233,11 +237,16 @@ class Session:
         self.checks = self.player.setdefault("checks", {})
         self.items = self.player.setdefault("items", {})
         if s["name"] and s["character_confirmed"] and "next_guide" in self.data:
-            # A guide chosen before the first login can follow that one hero.
+            # A guide chosen before login and its preferences can follow one hero.
             # Never transfer the anonymous inventory, marks or other heroes' selections.
             first = self.data.pop("next_guide")
             if first in self.groups and not self.player.get("group"):
                 self.player["group"] = first
+                pending = self.data["players"].get("@local", {}).get("priorities", {})
+                if first in pending:
+                    self.player.setdefault("priorities", {}).setdefault(
+                        first, preferences.clean(pending[first])
+                    )
             self.save()
         self.refresh()
         return True
@@ -270,9 +279,7 @@ class Session:
                     f"Этапы по уровням закончились на ур. {self.stage['end']}. Выбери этап вручную."
                 )
         self.profile = self.stage["profile"] if self.stage and not self.stage_gap else "generic"
-        self.priorities = (
-            preferences.clean(self.data.get("priorities", {}).get(self.group, [])) if self.group else []
-        )
+        self.priorities = self.priorities_for(self.group)
         if self._viewed and self._viewed.scope != self._learning_scope():
             self._viewed = None
         # A reference returned by choose_stage in a hole is still selectable.
@@ -396,32 +403,77 @@ class Session:
             self._learned = None
         return True
 
+    def _save_settings(self, changes, pending=""):
+        """Commit the selections together, retaining the current comparison on failure."""
+        previous = dict(self.player)
+        queued = self.data.get("next_guide")
+        if pending and not self.snap["name"]:
+            self.data["next_guide"] = pending
+        self.player.update(changes)
+        if not self.save():
+            self.player.clear()
+            self.player.update(previous)
+            if queued is None:
+                self.data.pop("next_guide", None)
+            else:
+                self.data["next_guide"] = queued
+            return False
+        self.refresh()
+        return True
+
+    def priorities_for(self, group):
+        # Old guide-wide preferences remain read-only defaults. An explicit
+        # empty override clears them for only the current character.
+        defaults = self.data.get("priorities", {}).get(group, [])
+        personal = self.player.get("priorities", {}).get(group, defaults)
+        return preferences.clean(personal) if group else []
+
+    def guide_position(self, group):
+        """Return the same stage and target for the library preview and the switch."""
+        saved = self.player if group == self.group else self.player.get("guide_positions", {}).get(group, {})
+        if not isinstance(saved, dict) or not all(
+            isinstance(saved.get(k, ""), str) for k in ("fixed", "goal")
+        ):
+            return None, ""
+        path = saved.get("fixed")
+        stage = next((b for b in self.groups.get(group, []) if b["path"] == path), None)
+        if path and stage is None:
+            return None, ""
+        goal = saved.get("goal", "")
+        if goal:
+            active = stage or guides.choose_stage(self.groups[group], self.level)
+            if not active or goal not in guides.advice(active, self.level)["passives"]:
+                goal = ""
+        return stage, goal
+
     def set_priorities(self, keys):
         self.require_hero()
         if not self.group:
             raise ValueError("Сначала выбери гайд.")
-        by_guide = self.data.setdefault("priorities", {})
-        chosen = preferences.clean(keys)
-        if chosen:
-            by_guide[self.group] = chosen
-        else:
-            by_guide.pop(self.group, None)
-        self.refresh()
-        return self.save()
+        by_guide = dict(self.player.get("priorities", {}))
+        by_guide[self.group] = preferences.clean(keys)
+        return self._save_settings({"priorities": by_guide}, self.group)
 
     def select(self, **kwargs):
         self.require_hero()
         if "group" in kwargs:
             if kwargs["group"] not in self.groups:
                 raise ValueError("Этот гайд больше недоступен. Перечитай папки.")
-            if kwargs["group"] != self.group:
-                kwargs.setdefault("fixed", "")
-                kwargs.setdefault("goal", "")
-            if not self.snap["name"]:
-                self.data["next_guide"] = kwargs["group"]
-        self.player.update(kwargs)
-        self.refresh()
-        self.save()
+            target = kwargs["group"]
+            current = self.group or self.player.get("group", "")
+            if target != current:
+                # Active settings keep their original fields for existing profiles.
+                # Only inactive guides need a bookmark.
+                positions = dict(self.player.get("guide_positions", {}))
+                if current and (self.player.get("fixed") or self.player.get("goal")):
+                    positions[current] = {k: self.player.get(k, "") for k in ("fixed", "goal")}
+                stage, goal = self.guide_position(target)
+                positions.pop(target, None)
+                kwargs.setdefault("fixed", stage["path"] if stage else "")
+                kwargs.setdefault("goal", goal)
+                if positions or "guide_positions" in self.player:
+                    kwargs["guide_positions"] = positions
+        return self._save_settings(kwargs, kwargs.get("group", ""))
 
     def mark(self, key, checked):
         self.require_hero()

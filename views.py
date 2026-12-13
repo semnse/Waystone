@@ -15,6 +15,7 @@ from design import (
     MUTED,
     TEXT,
     Atlas,
+    ElidedLabel,
     btn,
     check,
     combo,
@@ -810,7 +811,7 @@ def settings(self: "Window", lay):
                 ),
             )
         )
-        b.addWidget(txt(s.stage["path"], "caption", True))
+        b.addWidget(ElidedLabel(s.stage["path"], "caption", path=True))
         b.addWidget(
             txt(
                 "Выбор этапа находится вверху окна. В режиме «Авто» этапы меняются по уровню. Варианты эндгейма выбирай вручную.",
@@ -840,11 +841,11 @@ def settings(self: "Window", lay):
                 True,
             )
         )
-    b.addWidget(txt(f"Папка игры для гайдов   ·   {s.planner}", "caption", True))
+    b.addWidget(ElidedLabel(f"Папка игры для гайдов   ·   {s.planner}", "caption", path=True))
     if s.bad:
         b.addWidget(txt("Не прочитано   ·   " + " | ".join(s.bad)[:800], "caption", True, GOLD))
     b.addWidget(line())
-    b.addWidget(txt(f"Журнал   ·   {s.track.path or 'не найден'}", "", True))
+    b.addWidget(ElidedLabel(f"Журнал   ·   {s.track.path or 'не найден'}", "", path=True))
     b.addWidget(
         row(
             btn("Выбрать Client.txt", self.pick_log),
@@ -1021,7 +1022,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.4.7   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.4.8   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )
