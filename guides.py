@@ -178,6 +178,12 @@ def load_build(path: str | Path) -> dict:
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
         raise ValueError(f"Не удалось прочитать JSON в {path.name}.") from error
+    return parse_build(data, path)
+
+
+def parse_build(data, path):
+    """Apply the same structural checks to file and versioned local copies."""
+    path = Path(path)
     if not isinstance(data, dict) or not isinstance(data.get("name"), str) or not data["name"].strip():
         raise ValueError("В сборке отсутствует название name.")
     for field in ("author", "link", "ascendancy", "description"):

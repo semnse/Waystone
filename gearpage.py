@@ -250,7 +250,13 @@ def _comparison(window):
     verdict = result["verdict"]
     if not old and verdict == "Нет надетой вещи":
         verdict = "В слоте пока нет отметки"
-    title = txt(verdict, "display", True, COLOR[result["tone"]])
+    decision = result.get("decision")
+    title = txt(
+        decision["title"] if decision else verdict,
+        "display",
+        True,
+        COLOR[decision["tone"] if decision else result["tone"]],
+    )
     choose = combo(choices, slot, window.change_slot, 158)
     choose.setAccessibleName("Слот сравнения")
     actions = []
@@ -264,6 +270,22 @@ def _comparison(window):
             )
         )
     col.addWidget(row((title, 1), choose, *actions))
+    if decision:
+        col.addWidget(row((txt(decision["why"], "strong", True), 1), txt(decision["source"], "gold")))
+        if decision["detail"]:
+            col.addWidget(txt(decision["detail"], "caption", True))
+        if decision["damage"] and decision["why"] != decision["damage"]:
+            col.addWidget(txt(decision["damage"], "caption", True))
+        if votes := impact_view.choice_line(window, result):
+            col.addWidget(votes)
+        elif decision["action"] in ("block", "wait"):
+            col.addWidget(
+                txt(
+                    "Личный прогноз отключён для этой проверки. Сначала устрани ограничение или уточни свойства.",
+                    "small",
+                    True,
+                )
+            )
     rows = result["rows"]
     impact_view.summary(col, result)
     affixes = tier_view.compare_row(window, result)
@@ -274,7 +296,7 @@ def _comparison(window):
         if alternative in s.items:
             other = s.comparison(alternative)
             if other:
-                hint = other["verdict"]
+                hint = other.get("decision", {}).get("title", other["verdict"])
                 if other.get("effect", {}).get("risks"):
                     hint += "   ·   " + other["effect"]["risks"][0]
                 elif other.get("losses") or other.get("gains"):
@@ -300,6 +322,7 @@ def _comparison(window):
         r
         for r in result["reasons"]
         if r != result.get("lead")
+        and r != (decision or {}).get("why")
         and r not in detailed.get("risks", [])
         and not (rows and r.startswith(("Получишь ", "Потери ")))
     ]

@@ -489,6 +489,14 @@ def tier_check(w, capture):
         capture(dialog, "mod-library")
         shelf = dialog.library
         assert shelf
+        shelf.level.setValue(37)
+        assert shelf.showing[shelf.listing.currentRow()]["id"] == rows[0]["mod"]["id"]
+        assert any(
+            "Для T4 нужен уровень предмета от 38" in q.text() for q in shelf.detail.findChildren(QLabel)
+        )
+        capture(dialog, "mod-below-threshold")
+        shelf.level.setValue(38)
+        assert any("T4 подходит по уровню" in q.text() for q in shelf.detail.findChildren(QLabel))
         shelf.reset()
         shelf.search.setText("maximum Life")
         shelf.filter()
@@ -500,6 +508,152 @@ def tier_check(w, capture):
         assert s.catalog.report(s.items["Boots1"])["source"] == "stored"
     dialog.reject()
     dialog.deleteLater()
+
+
+def sync_check(w, capture):
+    """Replay a numbered download and a partial replacement in the disposable fixture."""
+    import zipfile
+
+    from guide_update_view import UpdateDialog
+    from guide_updates import check_source, local_file
+
+    s = w.s
+    assert (
+        w.testing
+        and s.track.path == s.home / "Client.txt"
+        and s.home.is_relative_to(Path(tempfile.gettempdir()))
+    )
+    assert s.group and s.stage
+    key = s.group
+    stages = [json.loads(path.read_text(encoding="utf8")) for path in sorted(s.planner.glob("*.build"))]
+    assert len(stages) == 5
+
+    def zipped(name, items):
+        path = s.home / name
+        with zipfile.ZipFile(path, "w") as z:
+            for i, stage in enumerate(items):
+                z.writestr(f"{i}.build", json.dumps(stage))
+        return path
+
+    w.go(6)
+    dialog = UpdateDialog(w)
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.show()
+    capture(dialog, "update-start")
+    first = zipped("Cyclone.zip", stages)
+    state = check_source(s.updates.root, s.builds, s.updates.initial(key, s.builds), local_file(first), True)
+    w.guide_sync.apply_to_window(key, s.updates.save(state))
+    stages[1]["skills"][0]["support_skills"].append("Metadata/Items/Gems/SupportGemFastForward")
+    stages[1]["passives"].append("rage7")
+    zipped("Cyclone (1).zip", stages)
+    state = check_source(s.updates.root, s.builds, state, force=False)
+    w.guide_sync.apply_to_window(key, s.updates.save(state))
+    assert "rage7" in s.targets and s.profile == "generic" and s.stage["title"] == "Lvl 23-46"
+    dialog.refresh_view()
+    capture(dialog, "update-changes")
+    zipped("Cyclone (2).zip", stages[:2])
+    state = check_source(s.updates.root, s.builds, state, force=False)
+    w.guide_sync.apply_to_window(key, s.updates.save(state))
+    dialog.refresh_view()
+    assert state["risks"] and not dialog.install.isEnabled() and len(s.builds) == 5
+    capture(dialog, "update-review")
+    w.guide_sync.action(key, "undo")
+    dialog.refresh_view()
+    assert "rage7" not in s.targets and s.profile == "cyclone" and s.updates.states[key]["paused"]
+    capture(dialog, "update-undo")
+    dialog.reject()
+    dialog.deleteLater()
+    advice_check(w, capture)
+
+
+def advice_check(w, capture):
+    """Exercise a cold start, clicks, optional on-kill recovery and opposite weapon advice."""
+    s = w.s
+    assert (
+        w.testing
+        and s.track.path == s.home / "Client.txt"
+        and s.home.is_relative_to(Path(tempfile.gettempdir()))
+    )
+    s.set_sheet({})
+    s.set_priorities([])
+    old = (
+        BLADE.replace("28-52", "47-86")
+        .replace("1.40", "1.39")
+        .replace(
+            "Attacks per Second:",
+            "Elemental Damage: 3-6, 10-21\nCritical Hit Chance: 5%\nAttacks per Second:",
+        )
+        .replace("+18% to Cold Resistance", "Gain 9 Life per enemy killed\nGain 5 Mana per enemy killed")
+    )
+    w.inspect(old, True)
+    better = old.replace("Oak Edge", "Sun Crest").replace("47-86", "66-106").replace("1.39", "1.50")
+    cases = [
+        ("upgrade", better, "take"),
+        ("weaker", better.replace("66-106", "20-50"), "keep"),
+        ("partial", better + "\n10% increased Attack Speed while moving", "try"),
+        ("requires", better.replace("Str: 24", "Str: 110"), "wait"),
+    ]
+    for name, card, action in cases:
+        w.inspect(card)
+        result = s.comparison()
+        assert result and result["decision"]["action"] == action
+        for root in (w.overlay, w.view):
+            assert any(
+                q.text() == result["decision"]["title"] for q in root.findChildren(QLabel) if q.isVisible()
+            )
+        capture(w.overlay, "advice-" + name)
+        if name == "upgrade":
+            capture(w, "advice-window")
+            assert result["personal"]["count"] == 0
+            assert not any(
+                b.isVisible() and b.accessibleName() == "Взял бы" for b in w.overlay.findChildren(QPushButton)
+            )
+            w.equip()
+            assert len(s.history) == 1 and s.history[0].get("auto") is True
+            capture(w.overlay, "learned-swap")
+            w.undo_gear()
+            assert not s.history and s.items["Weapon1"]["name"] == "Oak Edge"
+            assert s.set_auto_learn(False)
+            w.inspect(card)
+            for n in range(2):
+                vote = next(
+                    b
+                    for b in w.overlay.findChildren(QPushButton)
+                    if b.isVisible() and b.accessibleName() == "Взял бы"
+                )
+                vote.click()
+                QApplication.processEvents()
+                assert len(s.history) == 1 - n
+                if not n:
+                    capture(w.overlay, "advice-vote")
+            assert s.items["Weapon1"]["name"] == "Oak Edge"
+            assert s.set_auto_learn(True)
+    s.set_priorities(["pdps", "edps"])
+    w.inspect(better.replace("3-6, 10-21", "1-2"))
+    result = s.comparison()
+    assert result and result["decision"]["action"] == "keep"
+    assert "Стих." in result["decision"]["why"]
+    for root in (w.overlay, w.view):
+        assert result["decision"]["why"] in [q.text() for q in root.findChildren(QLabel) if q.isVisible()]
+    capture(w.overlay, "advice-priority-loss")
+    s.set_priorities(["crit"])
+    w.inspect(old.replace("Oak Edge", "Sun Crest").replace("5%", "7%"))
+    result = s.comparison()
+    assert result and result["decision"]["action"] == "take"
+    assert "Шанс крит. удара +2" in result["decision"]["why"]
+    capture(w.overlay, "advice-critical")
+    s.set_priorities([])
+    w.inspect(old + "\n+18% to Cold Resistance", True)
+    w.inspect(better.replace("Str: 24", "Str: 110") + "\n+7% to Cold Resistance")
+    result = s.comparison()
+    assert result and result["decision"]["action"] == "wait"
+    labels = [q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible()]
+    assert any("110" in line for line in labels) and any("86%" in line for line in labels)
+    capture(w.overlay, "advice-two-checks")
+    w.go(5)
+    QApplication.processEvents()
+    w.view.verticalScrollBar().setValue(w.view.verticalScrollBar().maximum())
+    capture(w, "exit-settings")
 
 
 def rehearse(app, cls, planner, out):
@@ -556,6 +710,7 @@ def rehearse(app, cls, planner, out):
             ring_check(w, capture)
             login_check(w, capture)
             impact_check(w, capture)
+            sync_check(w, capture)
         w.inspect("invalid")
         assert s.candidate is None
         if s.skills:

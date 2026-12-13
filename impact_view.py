@@ -4,6 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QGridLayout, QLineEdit, QVBoxLayout
 
 import gear
+import local_choice
 import swap
 from design import COLOR, GOLD, MINT, MUTED, TEXT, btn, combo, frame, line, row, txt
 
@@ -189,11 +190,80 @@ def status(window):
     )
 
 
+def choice_line(window, result, compact=False):
+    """The default in-game panel never asks for a second action."""
+    info = result.get("personal")
+    if not info:
+        return None
+    n = info["count"]
+    vote = info["vote"]
+    auto = window.s.auto_learn
+    by_model = info["direction"] and result.get("decision", {}).get("source") == "Личная модель"
+    if compact and auto:
+        if result.get("limited"):
+            return txt("Эта пара не участвует в автообучении", "small", True, MUTED)
+        if by_model:
+            status = f"Совет по твоим решениям   ·   Примеров {n}"
+        elif info.get("automatic"):
+            status = "Знакомая пара   ·   учтена по замене"
+        elif vote is not None:
+            status = "Ты уже оценил эту пару"
+        else:
+            progress = f"{n}/{local_choice.MIN_PAIRS}" if n < local_choice.MIN_PAIRS else str(n)
+            status = f"Учусь на заменах   ·   {progress}"
+        hint = txt(status, "small", True, MINT if by_model else MUTED)
+        hint.setToolTip(info["status"])
+        return hint
+    if result.get("limited"):
+        status = "Только эта пара" if vote is None else "Голос учтён"
+    elif by_model:
+        status = "ИИ за новое" if info["direction"] > 0 else "ИИ за своё"
+    elif info.get("automatic"):
+        status = "Учтено по замене"
+    elif vote is not None:
+        status = f"Учтено · {n}" if n >= local_choice.MIN_PAIRS else f"Учтено · {n}/{local_choice.MIN_PAIRS}"
+    elif auto:
+        status = (
+            f"Учусь на заменах   ·   {n}/{local_choice.MIN_PAIRS}"
+            if n < local_choice.MIN_PAIRS
+            else f"Учусь на заменах   ·   {n}"
+        )
+    else:
+        status = (
+            f"Обучение · {n}/{local_choice.MIN_PAIRS}" if n < local_choice.MIN_PAIRS else f"Примеров · {n}"
+        )
+    if not compact and not result.get("limited"):
+        status = "Личная модель   ·   " + status
+    hint = txt(status, "small" if compact else "caption", True, GOLD if info["direction"] else MINT)
+    hint.setToolTip(info["status"])
+    controls = []
+    for value, label in ((True, "Взял бы"), (False, "Оставил бы")):
+        picked = vote is value
+        b = btn(
+            ("✓ " if picked else "") + label,
+            lambda pick=None if picked else value: window.rate(pick),
+            "hudAction" if picked and compact else "go" if picked else "mini",
+            "Убрать пример" if picked else "По желанию. Ручной выбор важнее автоматического.",
+        )
+        b.setAccessibleName(label)
+        controls.append(b)
+    return row((hint, 1), *controls, gap=5 if compact else 9)
+
+
 def summary(col, result):
     lead = result.get("lead")
     if not lead:
         return
-    col.addWidget(txt(lead, "strong", True, COLOR[result["tone"]]))
+    decision = result.get("decision", {})
+    if not decision or (
+        lead != decision.get("why")
+        and (
+            result.get("equip_error")
+            or result.get("effect", {}).get("set_mismatch")
+            or result.get("is_flask")
+        )
+    ):
+        col.addWidget(txt(lead, "strong", True, COLOR[result["tone"]]))
     if result.get("is_flask"):
         return
     for direction, key, color in (("Плюсы", "gains", MINT), ("Потери", "losses", COLOR["bad"])):
@@ -204,12 +274,12 @@ def summary(col, result):
                 text += f"   ·   ещё {affected - 3}"
             col.addWidget(row(txt(direction, "strong", color=color), (txt(text, "", True), 1)))
     for risk in result["effect"]["risks"]:
-        if risk != lead:
+        if risk != decision.get("why", lead):
             col.addWidget(txt(risk, "", True, COLOR["bad"]))
     for threshold in result.get("thresholds", []):
-        if threshold != lead:
+        if threshold != decision.get("why", lead):
             col.addWidget(txt(threshold, "caption", True, GOLD))
-    if result["weapon_change"]:
+    if result["weapon_change"] and not decision.get("damage"):
         col.addWidget(txt("   ·   ".join(result["weapon_change"]), "caption", True))
     for entry in result["effect"]["rows"]:
         if entry["key"] in swap.RESISTS and entry["tone"] == "bad":
@@ -229,8 +299,17 @@ def summary(col, result):
         col.addWidget(
             txt("При стандартных бонусах характеристик, до множителей и особых эффектов.", "small", True)
         )
-    if result["incomplete"] and result["verdict"] != "Часть свойств не учтена":
+    if result["incomplete"]:
         col.addWidget(txt("Часть свойств не учтена. Список ниже.", "caption", True, GOLD))
+    if result.get("recovered_effects"):
+        col.addWidget(
+            txt(
+                "Бонусы за убийство на надетом оружии восстановлены по проверенным строкам справочника.",
+                "caption",
+                True,
+                MINT,
+            )
+        )
     col.addWidget(line())
 
 
@@ -310,14 +389,38 @@ def details(window, result, lay):
         box, b = frame("panel", (17, 14, 17, 14), 8)
         b.addWidget(row(txt("Твой выбор", "display"), None, txt("ЛОКАЛЬНАЯ МОДЕЛЬ", "eyebrow")))
         b.addWidget(txt(personal["status"], "", True, GOLD if personal["direction"] else TEXT))
-        if personal["factors"]:
+        if result.get("limited"):
+            b.addWidget(
+                txt(
+                    "Для этой пары данных недостаточно. Помню твой выбор, но не переношу его на другие вещи.",
+                    "caption",
+                    True,
+                    GOLD,
+                )
+            )
+        else:
+            b.addWidget(
+                txt(
+                    "Для прогноза нужны 10 разных пар и минимум три похожих решения. По заменам модель учится на обменах с плюсами и потерями. Для оружия учитываются тип и набор.",
+                    "caption",
+                    True,
+                )
+            )
+        if personal["factors"] and personal.get("auto_count"):
+            names = [gear._LABEL[key] for key, _ in personal["factors"]]
+            b.addWidget(
+                txt(
+                    "Похожие свойства в прошлых заменах   ·   " + "   /   ".join(names), "caption", True, MINT
+                )
+            )
+        elif personal["factors"]:
             factors = [
                 ("за  " if sign > 0 else "против  ") + gear._LABEL[key] for key, sign in personal["factors"]
             ]
             b.addWidget(txt("Влияние на прогноз   ·   " + "   /   ".join(factors), "caption", True, MINT))
         b.addWidget(
             txt(
-                "Учитываются только твои отметки для героя, гайда и типа слота. Они не меняют экипировку или расчёт.",
+                f"Из замен {personal.get('auto_count', 0)}   ·   Вручную {personal['count'] - personal.get('auto_count', 0)}. Ручная отметка важнее автоматической. Она не меняет экипировку.",
                 "caption",
                 True,
             )
@@ -328,7 +431,7 @@ def details(window, result, lay):
             btn(("✓  " if vote is False else "") + "Оставил бы", lambda: window.rate(False), "go"),
         ]
         if vote is not None:
-            actions.append(btn("Убрать голос", lambda: window.rate(None), "mini"))
+            actions.append(btn("Убрать пример", lambda: window.rate(None), "mini"))
         if s.history:
             actions.extend([None, btn("Очистить историю", window.clear_feedback, "ghost")])
         b.addWidget(row(*actions))

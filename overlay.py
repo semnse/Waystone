@@ -8,6 +8,7 @@ from typing import ClassVar
 from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QScrollArea, QVBoxLayout, QWidget
 
+import impact_view
 import journey as j
 import swap
 import tier_view
@@ -404,7 +405,11 @@ class Overlay(QWidget):
         title, *notes = self.message.splitlines()
         if result and s.slot in ("Ring1", "Ring2"):
             self._ring_choices(col, s)
-        col.addWidget(txt(title, "title", True, COLOR.get(self.tone)))
+        decision = result.get("decision") if result else None
+        if decision:
+            col.addWidget(txt(decision["title"], "title", True, COLOR[decision["tone"]]))
+        else:
+            col.addWidget(txt(title, "title", True, COLOR.get(self.tone)))
         extra = 0
         if result:
             item = s.candidate["name"]
@@ -413,7 +418,11 @@ class Overlay(QWidget):
             if flask:
                 label = "Флакон жизни" if s.candidate["kind"] == "life_flask" else "Флакон маны"
                 label += " " + ("II" if s.slot == "Flask2" else "I")
-            col.addWidget(txt(label + "   ·   " + item, "strong", True))
+            if s.slot.startswith("Weapon") and s.items.get(s.slot):
+                old = impact_view.short(s.items[s.slot]["name"], 23)
+                col.addWidget(txt(old + "   →   " + impact_view.short(item, 27), "strong", True))
+            else:
+                col.addWidget(txt(label + "   ·   " + item, "strong", True))
             if flask and s.items.get(s.slot):
                 col.addWidget(txt("Надето   ·   " + s.items[s.slot]["name"], "caption", True))
             effect = result.get("effect", {})
@@ -422,7 +431,13 @@ class Overlay(QWidget):
             dangers = [(k, pct) for k, pct in effect.get("damage_pct", {}).items() if pct > 0]
             blocked = result.get("equip_error")
             mismatch = effect.get("set_mismatch")
-            incomplete = result.get("incomplete") and title != "Часть свойств не учтена"
+            incomplete = result.get("incomplete")
+            if (
+                decision
+                and not (urgent or blocked or mismatch or dangers)
+                and decision["why"] not in thresholds
+            ):
+                col.addWidget(txt(decision["why"], "caption", True, "#e0edf5"))
             if blocked:
                 col.addWidget(txt(result["reasons"][0], "strong", True, COLOR["bad"]))
             if mismatch:
@@ -453,7 +468,7 @@ class Overlay(QWidget):
                 self.tone == "bad" and not title.startswith("Лучше оставить") and not urgent and not flask
             ):
                 deltas = []
-            limit = 2 if urgent or dangers else 3 if thresholds else 4
+            limit = 2 if urgent or dangers else 3 if thresholds or result.get("personal") else 4
             shown = deltas[:limit]
             if len(deltas) > limit and len({d[-1][0] for d in shown}) == 1:
                 shown[-1] = next((r for r in deltas[limit:] if r[-1][0] != shown[0][-1][0]), shown[-1])
@@ -498,35 +513,25 @@ class Overlay(QWidget):
                         GOLD,
                     )
                 )
-            notes = [n for n in result["reasons"] if not shown or not n.startswith(("Получишь ", "Потери "))][
-                :2
-            ]
-            if blocked or mismatch or urgent or dangers or (thresholds and not result.get("incomplete")):
-                notes = []
-            elif result.get("lead") and shown:
-                if (
-                    result.get("incomplete")
-                    or result.get("reserve")
-                    or title.startswith(("Проверь", "Сравни особые"))
-                ):
-                    notes = (
-                        ["Изменился запас сверх предела. Проверь подробности."]
-                        if result.get("reserve") and not result.get("incomplete")
-                        else [result["lead"]]
-                    )
-                else:
-                    notes = []
-            if result.get("is_flask"):
-                notes = [result["lead"]]
-            elif s.stale and not urgent and not dangers and not blocked:
-                notes = ["Показатели устарели. Учтены только свойства вещей."]
-            if result.get("personal", {}).get("direction") and not notes:
-                notes = [result["personal"]["status"].split(" Для этого слота")[0]]
+            notes = []
+            if result.get("reserve") and not (urgent or blocked or dangers):
+                notes.append("Изменился запас сверх предела. Проверь подробности.")
+            if (
+                decision
+                and decision["detail"]
+                and decision["action"] in ("try", "keep", "wait")
+                and not (urgent or blocked or dangers)
+            ):
+                notes.append(decision["detail"])
         for note in notes:
             col.addWidget(txt(note, "caption" if result else "", True))
         if result:
-            label = "Сравнение" + (f" · ещё {extra}" if extra else "")
+            if votes := impact_view.choice_line(self.main, result, compact=True):
+                col.addWidget(votes)
+            label = "Подробнее"
             actions = [btn(label, lambda: self.main.restore_window(3), "hudAction"), None]
+            if extra:
+                actions[0].setToolTip(f"Открыть сравнение. Ещё изменений в таблице — {extra}.")
             if result.get("affixes"):
                 h = result.get("highlight")
                 action = tier_view.hud_label(h)

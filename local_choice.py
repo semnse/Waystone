@@ -1,9 +1,10 @@
 """Парные предпочтения игрока. Историю одного героя и гайда передаёт вызывающая сторона.
 
-Без ввода-вывода. Единственный источник меток — явный выбор игрока. Модель не
-оценивает пригодность вещи, выполнение требований и безопасность замены.
+Источники — ручные голоса и подтверждённые игроком замены. Проверка
+требований и рисков остаётся за расчётом вещей. Здесь нет ввода-вывода.
 """
 
+import re
 from functools import cache
 from hashlib import sha256
 from math import exp, fsum
@@ -17,6 +18,9 @@ MAX_HISTORY = 160
 _MIN_SIMILAR = 3
 _MIN_SIMILARITY = 0.75
 _SLOTS = {"Ring1", "Amulet1", "Belt1", "Helm1", "BodyArmour1", "Gloves1", "Boots1", "Weapon1", "Offhand1"}
+_HANDS = ("Weapon1", "Offhand1")
+_DAMAGE = {"pdps", "edps", "dps"}
+_CONTEXT = re.compile(r"([a-z][a-z0-9_]{0,23}):[123](?::limited)?")
 _L2 = 0.1
 
 
@@ -44,20 +48,51 @@ def supported_keys(family: str) -> frozenset[str]:
     return _slot_keys(family)
 
 
-def sample(family: str, changes: dict, effective: dict[str, float] | None = None) -> dict:
+def _keys_for(family, context):
+    if not isinstance(family, str):
+        return frozenset()
+    if context == "":
+        return supported_keys(family)
+    if family not in _HANDS or not isinstance(context, str) or not (match := _CONTEXT.fullmatch(context)):
+        return frozenset()
+    kind = match[1]
+    origin = gear._CLASSES.get(kind, (None,))[0]
+    if origin != family and not (family == "Offhand1" and kind in gear.DUAL_WIELD):
+        return frozenset()
+    # A one-handed weapon can be in the offhand. A shield is still a shield.
+    if origin == "Weapon1":
+        return supported_keys("Weapon1") | {"aps"}
+    return supported_keys(family)
+
+
+def sample(
+    family: str,
+    changes: dict,
+    effective: dict[str, float] | None = None,
+    *,
+    weapon_context: str | None = None,
+) -> dict:
     """Оставить сопоставимые разницы. Значения до/после нужны лишь для отпечатка пары."""
     if not isinstance(changes, dict) or (effective is not None and not isinstance(effective, dict)):
         return {}
+    context = weapon_context if family in _HANDS and weapon_context is not None else ""
     adjusted = effective or {}
     pairs = {}
-    for key in supported_keys(family):
+    damage = {}
+    for key in _keys_for(family, context):
         row = changes.get(key)
         if not isinstance(row, (tuple, list)) or len(row) != 3 or not all(map(_number, row)):
             continue
         old, new, raw = row
+        if round(new - old, 4) != round(raw, 4):
+            continue
+        if context and (key in _DAMAGE or key == "aps"):
+            # An unchanged, measured component still identifies the pair. An
+            # unknown component is absent, never turned into a measured zero.
+            damage[key] = (float(old) or 0.0, float(new) or 0.0)
         base = key.removeprefix("max_") if key in gear._MAX_RESISTS else key
         delta = adjusted.get(base, raw)
-        if not _number(delta) or round(new - old, 4) != round(raw, 4) or raw * delta <= 0:
+        if not _number(delta) or raw * delta <= 0:
             continue
         delta = round(float(delta), 4)
         if delta:
@@ -66,17 +101,31 @@ def sample(family: str, changes: dict, effective: dict[str, float] | None = None
     for key in gear._RESISTS:
         if key in adjusted and key in pairs:
             pairs.pop("max_" + key, None)
-    # Скорость и локальные модификаторы уже в уроне/с. Используем либо итог,
-    # либо отдельные физическую и стихийную части, если сравнимого итога нет.
-    if "dps" in pairs:
+    # Не подменяем потерю физического урона приростом стихийного.
+    # Если обе части не менялись, отдельно может измениться итог за счёт хаоса.
+    split = {"pdps", "edps"} <= damage.keys()
+    if split and ("pdps" in pairs or "edps" in pairs):
+        pairs.pop("dps", None)
+    elif "dps" in pairs:
         pairs.pop("pdps", None)
         pairs.pop("edps", None)
+    # Скорость уже учтена в меняющемся уроне/с. Её самостоятельное изменение
+    # сравниваем только при подтверждённом равенстве урона.
+    if _DAMAGE.intersection(pairs) or ("dps" not in damage and not split):
+        pairs.pop("aps", None)
     if not pairs:
         return {}
     x = {key: pairs[key][2] for key in sorted(pairs)}
     reverse = next(iter(x.values())) < 0
     ordered = [(k, b, a, -d) if reverse else (k, a, b, d) for k, (a, b, d) in sorted(pairs.items())]
-    return {"family": family, "id": sha256(repr(ordered).encode()).hexdigest()[:24], "x": x}
+    fingerprint = repr(ordered)
+    if context:
+        components = [(k, b, a) if reverse else (k, a, b) for k, (a, b) in sorted(damage.items())]
+        fingerprint = repr((family, context, components, ordered))
+    result = {"family": family, "id": sha256(fingerprint.encode()).hexdigest()[:24], "x": x}
+    if context:
+        result["weapon_context"] = context
+    return result
 
 
 def _valid(row):
@@ -85,22 +134,52 @@ def _valid(row):
     digest, x = row.get("id"), row.get("x")
     if not isinstance(digest, str) or len(digest) != 24 or any(c not in "0123456789abcdef" for c in digest):
         return False
-    if not isinstance(x, dict) or not x or not x.keys() <= supported_keys(row.get("family", "")):
+    allowed = _keys_for(row.get("family", ""), row.get("weapon_context", ""))
+    if not isinstance(x, dict) or not x or not x.keys() <= allowed:
         return False
     if "dps" in x and ("edps" in x or "pdps" in x):
+        return False
+    if "aps" in x and _DAMAGE.intersection(x):
         return False
     return all(_number(d) and d != 0 and d == round(d, 4) for d in x.values())
 
 
+def _key(row):
+    return row["family"], row.get("weapon_context", ""), row["id"]
+
+
+def _ballot(row, take, *, auto=False):
+    entry = {"family": row["family"], "id": row["id"], "x": row["x"].copy(), "take": take}
+    if context := row.get("weapon_context"):
+        entry["weapon_context"] = context
+    if auto:
+        entry["auto"] = True
+    return entry
+
+
+def _confirmed(row):
+    return (
+        row.get("take", True) is True
+        and row.get("auto", True) is True
+        and not row.get("weapon_context", "").endswith(":limited")
+    )
+
+
 def _history(history):
-    """Оставить только проверенные поля и последний голос за каждую пару."""
+    """Прошлые голоса без поля auto считаются ручными. Ручной выбор приоритетнее."""
     rows = {}
     if isinstance(history, list):
         for row in history[-MAX_HISTORY:]:
-            if _valid(row) and isinstance(row.get("take"), bool):
-                key = (row["family"], row["id"])
-                rows.pop(key, None)
-                rows[key] = {"family": key[0], "id": key[1], "x": row["x"].copy(), "take": row["take"]}
+            if not _valid(row) or not isinstance(row.get("take"), bool):
+                continue
+            auto = row.get("auto", False)
+            if not isinstance(auto, bool) or (auto and not _confirmed(row)):
+                continue
+            key = _key(row)
+            if auto and key in rows and not rows[key].get("auto"):
+                continue
+            rows.pop(key, None)
+            rows[key] = _ballot(row, row["take"], auto=auto)
     return rows
 
 
@@ -108,11 +187,42 @@ def learn(history: list, sample: dict, take: bool | None) -> list:
     """Новый список. Повторный выбор заменяет прежний, None отменяет только эту пару."""
     rows = _history(history)
     if _valid(sample) and (take is None or isinstance(take, bool)):
-        key = (sample["family"], sample["id"])
+        key = _key(sample)
         rows.pop(key, None)
         if take is not None:
-            rows[key] = {"family": key[0], "id": key[1], "x": sample["x"].copy(), "take": take}
+            rows[key] = _ballot(sample, take)
     return list(rows.values())[-MAX_HISTORY:]
+
+
+def learn_auto(history: list, sample: dict) -> list:
+    """Учесть одну подтверждённую замену. Просмотр или пропуск вещи сюда не передают."""
+    rows = _history(history)
+    if not _valid(sample) or not _confirmed(sample):
+        return list(rows.values())
+    key = _key(sample)
+    previous = rows.get(key)
+    if previous:
+        # Только обратная замена меняет исход уже известной автопары.
+        if not previous.get("auto") or previous["x"] != {k: -v for k, v in sample["x"].items()}:
+            return list(rows.values())
+        del rows[key]
+    if len(rows) == MAX_HISTORY:
+        oldest = next((k for k, r in rows.items() if r.get("auto")), None)
+        if oldest is None:
+            return list(rows.values())
+        del rows[oldest]
+    rows[key] = _ballot(sample, True, auto=True)
+    return list(rows.values())
+
+
+def _tradeoff(x):
+    return min(x.values()) < 0 < max(x.values())
+
+
+def _agreement(votes):
+    """Порог согласия — три четверти похожих решений в одну сторону."""
+    balance = sum(votes)
+    return balance if abs(balance) >= len(votes) / 2 else 0
 
 
 def _dot(x, y):
@@ -143,14 +253,18 @@ def predict(history: list, sample: dict) -> dict:
     """Направление предпочтения, знак вклада свойств и причина воздержания."""
     rows = _history(history)
     family = sample.get("family") if isinstance(sample, dict) else None
-    examples = [r for r in rows.values() if r["family"] == family]
+    context = sample.get("weapon_context", "") if isinstance(sample, dict) else ""
+    examples = [r for r in rows.values() if r["family"] == family and r.get("weapon_context", "") == context]
     count = len(examples)
+    auto_count = sum(1 for r in examples if r.get("auto"))
 
-    def result(reason, direction=0, vote=None, factors=None):
+    def result(reason, direction=0, vote=None, factors=None, *, automatic=False):
         return {
             "status": f"{reason} Сравнений для этого слота — {count}.",
             "direction": direction,
             "count": count,
+            "auto_count": auto_count,
+            "automatic": automatic,
             "vote": vote,
             "factors": factors or [],
         }
@@ -158,7 +272,7 @@ def predict(history: list, sample: dict) -> dict:
     if not _valid(sample):
         return result("Нет сопоставимых изменений.")
     x = sample["x"]
-    known = rows.get((family, sample["id"]))
+    known = rows.get(_key(sample))
     if known:
         if known["x"] == x:
             vote = known["take"]
@@ -166,13 +280,23 @@ def predict(history: list, sample: dict) -> dict:
             vote = not known["take"]
         else:
             return result("Не удалось сверить сохранённую пару.")
+        if known.get("auto"):
+            which = "новую" if vote else "текущую"
+            return result(f"По прошлой замене ты выбрал {which} вещь.", vote=vote, automatic=True)
         return result(
             "Твой выбор — взять новую вещь." if vote else "Твой выбор — оставить текущую.", vote=vote
         )
+    if context.endswith(":limited"):
+        return result("Выбор по неполным данным не переносится на другие пары.")
     if count < MIN_PAIRS:
         return result(f"Для подсказки нужно хотя бы {MIN_PAIRS} разных пар.")
-    if len({r["take"] for r in examples}) < 2:
-        return result("Нужны примеры обоих решений.")
+    # Когда игрок только подтверждает замены, каждая из них уже указывает
+    # победителя в паре. Одни улучшения без потерь не выявляют предпочтения.
+    manual = {r["take"] for r in examples if not r.get("auto")}
+    need_swaps = len(manual) < 2
+    if need_swaps and (not _tradeoff(x) or auto_count < _MIN_SIMILAR):
+        return result("Нужны похожие замены с плюсами и потерями или оба варианта ручного выбора.")
+    examples = [r for r in examples if not r.get("auto") or _tradeoff(r["x"])]
 
     # Масштаб каждого свойства определяет только история слота. Ограниченное
     # преобразование сохраняет знак и не даёт одному выбросу задать весь прогноз.
@@ -196,17 +320,29 @@ def predict(history: list, sample: dict) -> dict:
     size = _dot(target, target)
     similar = []
     distinct = set()
-    for row in winners:
+    swaps = set()
+    swap_votes = []
+    for example, row in zip(examples, winners):
         similarity = 2 * _dot(target, row) / (size + _dot(row, row))
         if abs(similarity) >= _MIN_SIMILARITY:
-            similar.append(similarity)
+            sign = 1 if similarity > 0 else -1
+            similar.append(sign)
             orientation = 1 if row[min(row)] > 0 else -1
-            distinct.add(tuple(sorted((k, orientation * v) for k, v in row.items())))
+            shape = tuple(sorted((k, orientation * v) for k, v in row.items()))
+            distinct.add(shape)
+            if need_swaps and example.get("auto"):
+                # Должны совпасть и выигрыш, и то, чем игрок пожертвовал.
+                aligned = {k: v for k, v in target.items() if v * row.get(k, 0) * similarity > 0}
+                if aligned and _tradeoff(aligned):
+                    swaps.add(shape)
+                    swap_votes.append(sign)
+    if need_swaps and len(swaps) < _MIN_SIMILAR:
+        return result("Пока мало похожих замен с такими плюсами и потерями.")
     if len(distinct) < _MIN_SIMILAR:
         return result("Пока мало похожих сравнений.")
-    balance = sum(1 if s > 0 else -1 for s in similar)
-    # Как минимум три четверти похожих решений должны указывать в одну сторону.
-    if abs(balance) < len(similar) / 2:
+    balance = _agreement(similar)
+    # Однотипные ручные клики не должны скрыть противоречие между заменами.
+    if not balance or (need_swaps and _agreement(swap_votes) * balance <= 0):
         return result("В похожих случаях ты выбирал по-разному.")
     weights = _fit(winners)
     contributions = {k: v * weights[k] for k, v in target.items()}

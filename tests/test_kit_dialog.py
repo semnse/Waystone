@@ -177,6 +177,38 @@ class KitDialogTests(unittest.TestCase):
             self.assertNotIn(text, stored)
         self.clip.text.assert_not_called()
 
+    def test_matching_export_teaches_only_after_approval_of_one_real_change(self):
+        self.main.inspect(ring("Worn", 12), True)
+        self.main.inspect(ring("Dawn Loop", 60))
+        item = piece(
+            "Ring",
+            "Iron Ring",
+            name="Dawn Loop",
+            ilvl=70,
+            requirements=[prop("Level", "10")],
+            explicitMods=["+60 to maximum Life"],
+        )
+        dialog = self.show()
+        self.choose(dialog, "correct.json", response(item, name="Alpha", level=41))
+        self.assertFalse(self.s.history)
+        dialog.confirm.click()
+        self.assertFalse(self.s.history)
+        dialog.apply_btn.click()
+        self.assertTrue(dialog.learned)
+        self.assertEqual(len(self.s.history), 1)
+        self.assertIs(self.s.history[0]["auto"], True)
+        self.assertTrue(self.s.restore())
+        self.assertEqual(self.saved()["Ring1"]["name"], "Worn")
+        self.assertFalse(self.s.history)
+        for number, (hero_level, items) in enumerate(((40, [item]), (41, [item, piece("Ring2")]))):
+            self.main.inspect(ring("Dawn Loop", 60))
+            dialog = self.show()
+            self.choose(dialog, f"unclear-{number}.json", response(*items, name="Alpha", level=hero_level))
+            dialog.confirm.click()
+            dialog.apply_btn.click()
+            self.assertFalse(dialog.learned or self.s.history)
+            self.assertTrue(self.s.restore())
+
     def test_single_base_name_in_pob_and_missing_json_item_names(self):
         # У обычной вещи в PoB одна строка имени. У ответа GGG остаются typeLine и baseType.
         pob = export(

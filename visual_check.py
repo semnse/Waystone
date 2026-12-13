@@ -28,7 +28,16 @@ from PySide6.QtWidgets import (
 )
 
 from design import QSS, icon
-from rehearsal import BLADE, NEW, fixture, impact_check, login_check, ring, ring_check
+from rehearsal import (
+    BLADE,
+    NEW,
+    fixture,
+    impact_check,
+    login_check,
+    ring,
+    ring_check,
+    sync_check,
+)
 from session import Session
 from waystone import Window, game_builds
 
@@ -253,6 +262,7 @@ class Review:
                     self.capture(win.overlay, prefix + "-ring-alt-long")
                     login_check(win, shot)
                     impact_check(win, shot)
+                    sync_check(win, shot)
 
         # Deliberately missing log and planner. A concrete path prevents autodiscovery.
         with hidden(tmp / "empty", tmp / "no-builds", tmp / "missing.txt") as win:

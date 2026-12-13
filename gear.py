@@ -201,6 +201,9 @@ _FLAT = {
     "spirit": "spirit|духу",
     "accuracy": "accuracy rating|меткости",
     "stun_threshold": "stun threshold|порогу оглушения",
+    "max_rage": "maximum rage|максимуму свирепости",
+    "trap_limit": "trap limit",
+    "trap_skills": "level of all trap skills",
     "str": "strength|силе",
     "dex": "dexterity|ловкости",
     "int": "intelligence|интеллекту",
@@ -262,6 +265,11 @@ _PCT = {
     "stun_pct": "stun threshold|порога оглушения",
     "es_recharge": "energy shield recharge rate|скорости перезарядки энергетического щита",
     "cooldown_recovery": "cooldown recovery rate|скорости перезарядки умений",
+    "light_radius_pct": "light radius|радиуса обзора",
+    "grenade_cooldown": "cooldown recovery rate for grenade skills|скорости перезарядки умений гранат",
+    "trap_cooldown": "cooldown recovery rate for throwing traps",
+    "armour_break_pct": "количества разрушаемой брони",
+    "ailment_magnitude_pct": "magnitude of damaging ailments you inflict|силы накладываемых вами наносящих урон состояний",
     "armour_pct": "armour|armor|брони",
     "evasion_pct": "evasion rating|evasion|уклонения",
     "es_pct": "energy shield|maximum energy shield|энергетического щита|максимума энергетического щита",
@@ -298,6 +306,8 @@ _PCT_KEYS = {alias: key for key, names in _PCT.items() for alias in names.split(
 # Целая фраза с единственным числом. Обороты с условием или фиксированным
 # вторым числом не превращаем в постоянный бонус.
 _SPECIAL_PCT = {
+    "stun_buildup_pct": "causes #% increased stun buildup",
+    "armour_break_pct": "break #% increased armour",
     "es_delay": "#% faster start of energy shield recharge|#% ускорение начала перезарядки энергетического щита",
     "attack_crit_bonus": "#% к бонусу критического урона для урона атаками",
     "elemental_armour": "#% of armour also applies to elemental damage|"
@@ -373,6 +383,27 @@ _ATTRIBUTE_PAIRS = {
     "ловкости и интеллекту": ("dex", "int"),
 }
 _LOCAL_WEAPON = {"attack_speed": "aps", "crit_pct": "crit", "phys_pct": "pdps"}
+# Отдельные числовые свойства. Они не задают урон в секунду, постоянный
+# запас здоровья/маны или частоту срабатывания эффекта.
+_PER_EVENT = {
+    "gain # life per enemy killed": "life_on_kill",
+    "дарует # здоровья за каждого убитого врага": "life_on_kill",
+    "gain # mana per enemy killed": "mana_on_kill",
+    "дарует # маны за каждого убитого врага": "mana_on_kill",
+    "grants # life per enemy hit": "life_on_hit",
+    "дарует # здоровья за каждый удар по врагу": "life_on_hit",
+    "generate # glory when you kill an enemy": "glory_on_kill",
+    "grenade skills have # cooldown uses": "grenade_uses",
+}
+_LOCAL_LEECH = {
+    "leeches #% of physical damage as life": "physical_life_leech",
+    "leeches #% of physical damage as mana": "physical_mana_leech",
+    "#% физического урона от атак похищается в виде здоровья": "physical_life_leech",
+    "#% физического урона от атак похищается в виде маны": "physical_mana_leech",
+}
+_REQ_REDUCTION = re.compile(
+    r"\d{1,3}% (?:reduced attribute requirements|снижение требований к характеристикам)"
+)
 _DUAL_DEFENCE = {
     "armour and evasion": ("armour", "evasion"),
     "armour and evasion rating": ("armour", "evasion"),
@@ -387,7 +418,7 @@ _DUAL_DEFENCE = {
 # или произвольного текстового хвоста. Видимость строки не даёт ей числового эффекта.
 _EFFECT_START = re.compile(
     r"^(?:[+-]?\d|на \d|adds? |gain |grants? |you |your |cannot |enemies |attacks? |spells? |"
-    r"minions? |regenerate |recover |leech |hits? |damage |skills? |allies |"
+    r"minions? |regenerate |recover |leech(?:es)? |hits? |damage |skills? |allies |"
     r"добавляет |дарует |при |ваш\w* |вы |не мо\w+ |враг\w* |удар\w* |атаки |чары |"
     r"приспешники |регенерация |восстанавливает |урон |умения |союзники )"
 )
@@ -421,6 +452,11 @@ def _modifier(stats, line, slot):
 
     def add(key, value):
         stats[key] = round(stats.get(key, 0) + value, 4)
+
+    match = re.fullmatch(r"([a-zа-я ]+) (\+?\d{1,6}) (.+)", line)
+    if match and (key := _PER_EVENT.get(match[1] + " # " + match[3])):
+        add(key, int(match[2]))
+        return True
 
     match = re.fullmatch(rf"({_NUMBER})(%?) (?:to|ко?) (.+)", line)
     if match:
@@ -529,13 +565,16 @@ def _modifier(stats, line, slot):
         add("mana_regen" if match[2] in {"mana", "маны"} else "regen", _number(match[1]))
         return True
     match = re.fullmatch(rf"([a-zа-я ]*)({_NUMBER})(% .+)", line)
+    if slot == "Weapon1" and match and (key := _LOCAL_LEECH.get(match[1] + "#" + match[3])):
+        add(key, _number(match[2]))
+        return True
     if match and (key := _SPECIAL_KEYS.get(match[1] + "#" + match[3])):
         add(key, _number(match[2]))
         return True
     return False
 
 
-def _modifiers(stats, lines, slot, flask_bonuses=None):
+def _modifiers(stats, lines, slot, flask_bonuses=None, requirements=None):
     unknown = []
     partial = False
     for original in lines:
@@ -548,6 +587,9 @@ def _modifiers(stats, lines, slot, flask_bonuses=None):
         ):
             continue
         line = _MOD_TAG.sub("", _ROLL.sub("", raw)).strip()
+        if slot == "Weapon1" and requirements and _REQ_REDUCTION.fullmatch(line):
+            # Строка Requires уже сообщает итог. Не снижаем требования повторно.
+            continue
         if slot in {"Flask1", "Charm1"}:
             # Эффекты во время действия не являются постоянными бонусами героя.
             if slot == "Flask1" and flasks.modifier(line, stats, flask_bonuses):
@@ -609,7 +651,9 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
     stats, bad_header = _properties(headers, slot, kind, flask_bonuses)
     partial, unknown = False, []
     if identified and slot != "Unknown":
-        partial, unknown = _modifiers(stats, lines[sep + 2 + index : sep + 1 + end], slot, flask_bonuses)
+        partial, unknown = _modifiers(
+            stats, lines[sep + 2 + index : sep + 1 + end], slot, flask_bonuses, requirements
+        )
     extra = {}
     if include_mod_lines:
         import affix_language
@@ -639,6 +683,25 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
     }
 
 
+_WEAPON_LABELS = {
+    "life_on_kill": "Здоровье за убийство",
+    "mana_on_kill": "Мана за убийство",
+    "life_on_hit": "Здоровье за удар",
+    "physical_life_leech": "Похищение здоровья от физ. урона",
+    "physical_mana_leech": "Похищение маны от физ. урона",
+    "glory_on_kill": "Слава за убийство",
+    "stun_buildup_pct": "Накопление оглушения",
+    "armour_break_pct": "Разрушение брони",
+    "max_rage": "Максимум свирепости",
+    "light_radius_pct": "Радиус обзора",
+    "ailment_magnitude_pct": "Сила наносящих урон состояний",
+    "trap_skills": "Ур. умений ловушек",
+    "trap_limit": "Лимит ловушек",
+    "grenade_cooldown": "Перезарядка гранат",
+    "trap_cooldown": "Перезарядка ловушек",
+    "grenade_uses": "Применения гранат",
+}
+WEAPON_UTILITY = frozenset(_WEAPON_LABELS)
 _LABEL = {
     "pdps": "Физ. урон/с оружия",
     "edps": "Стих. урон/с оружия",
@@ -731,6 +794,7 @@ _LABEL = {
     "mana_pct": "Бонус маны",
     "mana_regen": "Мана/с",
     "mana_regen_pct": "Бонус реген. маны",
+    **_WEAPON_LABELS,
     "str": "Сила",
     "str_pct": "Бонус силы",
     "dex": "Ловкость",
@@ -751,7 +815,17 @@ _LABEL = {
 }
 _RESISTS = ("fire", "cold", "lightning", "chaos")
 _MAX_RESISTS = tuple("max_" + k for k in _RESISTS)
-_PERCENT = {*_RESISTS, *_MAX_RESISTS, "block", "crit", "crit_bonus_flat", "spell_more", *_PCT, *_SPECIAL_PCT}
+_PERCENT = {
+    *_RESISTS,
+    *_MAX_RESISTS,
+    "block",
+    "crit",
+    "crit_bonus_flat",
+    "spell_more",
+    *_PCT,
+    *_SPECIAL_PCT,
+    *_LOCAL_LEECH.values(),
+}
 _ATTRIBUTES = ("str", "dex", "int")
 _DEFENCE = (
     "life",
@@ -838,6 +912,120 @@ def _partial(item):
 
 
 _HEADERS = {"aps", "pdps", "edps", "dps", "recovery", "seconds", "uses", *_CHANCE_HEADERS}
+
+
+_KILL_GROUPS = {
+    "LifeGainedFromEnemyDeath": "life_on_kill",
+    "ManaGainedFromEnemyDeath": "mana_on_kill",
+}
+
+
+def _complete_weapon_rolls(item, report, stats):
+    """Проверяем, что два бонуса объясняют весь пробел на старой редкой вещи."""
+    saved = item["affix_refs"]
+    rows = report["rows"]
+    if not (
+        item.get("rarity") == "rare"
+        and item.get("partial") is True
+        and type(item.get("unknown_count")) is int
+        and item["unknown_count"] == 2
+        and not item.get("unknown_lines")
+        and type(saved.get("missing")) is int
+        and saved["missing"] == 0
+        and report["missing"] == report["unresolved"] == report["estimated"] == report["named"] == 0
+        and len(rows) == report["matched"] == len(saved["rows"]) == 6
+    ):
+        return False
+    if not all(
+        type(stats.get(k)) in (float, int) and 0 <= stats[k] < 1e10 for k in ("dps", "pdps", "edps", "aps")
+    ):
+        return False
+    if stats["aps"] <= 0 or stats["dps"] <= 0 or stats["dps"] + 0.02 < stats["pdps"] + stats["edps"]:
+        return False
+
+    # Повторно проверяем все шесть строк на отдельной копии, начиная только
+    # с заголовков. Локальные проценты и диапазоны уже входят в урон/с.
+    replay = {k: v for k, v in stats.items() if k in _HEADERS}
+    groups = set()
+    types = []
+    for row in rows:
+        mod = row["mod"]
+        if mod["pool"] != "item" or len(mod["lines"]) != 1 or not mod.get("group"):
+            return False
+        if (
+            mod["group"] in {"LocalColdDamage", "LocalFireDamage", "LocalLightningDamage"}
+            and stats["edps"] <= 0
+        ):
+            return False
+        if mod["group"] == "LocalPhysicalDamagePercent" and stats["pdps"] <= 0:
+            return False
+        if not _modifier(replay, _normal(row["line"]), "Weapon1"):
+            return False
+        groups.add(mod["group"])
+        types.append(mod["type"])
+    return len(groups) == 6 and types.count("Prefix") == types.count("Suffix") == 3 and replay == stats
+
+
+def restore_weapon(item, catalog):
+    """Восстановить на копии только подтверждённые числовые бонусы за убийство.
+
+    Catalog.report заново проверяет версию, базу, группу, доступность и диапазон.
+    Старые ранги, название вещи и оценки по суммам для этого не подходят.
+    """
+    if not item:
+        return item
+    stats = dict(item["stats"])
+    result = {**item, "stats": stats}
+    info = item.get("affix_refs")
+    if (
+        catalog is None
+        or _family(item.get("slot", "")) != "Weapon1"
+        or not item.get("identified", True)
+        or item.get("mod_lines")
+        or not isinstance(info, dict)
+        or not isinstance(info.get("rows"), list)
+        or all(key in stats for key in _KILL_GROUPS.values())
+    ):
+        return result
+    report = catalog.report(item)
+    if not report or report.get("source") != "stored" or report.get("base") != info.get("base"):
+        return result
+    # Сверяем полный тип, включая число рук. Общего тега sword недостаточно.
+    variants = getattr(getattr(catalog, "index", None), "variants", {}).get(report["base"], [])
+    aliases = _CLASSES.get(item.get("kind"), ("", ""))[1].split("|")
+    if not variants or any(_normal(v["type"]) not in aliases for v in variants):
+        return result
+    gains = {}
+    for row in report["rows"]:
+        if row.get("source") != "stored" or row.get("status") != "matched":
+            continue
+        mod = row["mod"]
+        key = _KILL_GROUPS.get(mod.get("group"))
+        if not key or mod["pool"] != "item" or mod["type"] != "Suffix" or len(mod["lines"]) != 1:
+            continue
+        values = row["values"]
+        if len(values) != 1 or values[0] <= 0 or values[0] != int(values[0]):
+            continue
+        value = int(values[0])
+        if row["line"] != f"Gain {value} {'Life' if key == 'life_on_kill' else 'Mana'} per enemy killed":
+            continue
+        gains[key] = value
+    added = [key for key in gains if key not in stats]
+    for key in added:
+        stats[key] = gains[key]
+    if len(added) == 2:
+        result["recovered_effects"] = True
+        # Corrupted — статус карточки. Отдельное свойство осквернения,
+        # неразобранная строка или свойство базы требуют самостоятельной проверки.
+        no_implicit = all(v.get("implicit") == [] for v in variants)
+        complete = no_implicit and _complete_weapon_rolls(item, report, stats)
+        old_count = item.get("unknown_count")
+        if type(old_count) is int and old_count >= 2:
+            result["unknown_count"] = max(
+                old_count - 2, report["unresolved"], len(item.get("unknown_lines") or [])
+            )
+        result["partial"] = not complete
+    return result
 
 
 def changes(

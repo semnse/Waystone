@@ -235,6 +235,42 @@ def _search_words(s):
     return " ".join(re.sub(r"[^a-zа-я0-9]+", " ", store.simple(s)).split())
 
 
+# Expand query words against the original English mod lines. In particular,
+# "скорость бега" means Movement Speed, not every effect active while sprinting.
+# This vocabulary is only for the library, never for identifying a rolled mod.
+_SEARCH_TERMS = {
+    word: term
+    for term, forms in {
+        "life": "жизнь жизни жизнью жизней здоровье здоровья здоровью здоровьем хп hp health",
+        "maximum": "максимум максимума максимуму макс",
+        "movement": "бег бега бегу передвижение передвижения перемещение перемещения движение движения move",
+        "speed": "скорость скорости скоростью",
+        "resistance": "сопр сопротивление сопротивления сопротивлению сопротивлениям сопротивлений резист резисты резиста резистов рез res resists",
+        "lightning": "молния молнии молнией молнию",
+        "fire": "огонь огню огня огнем",
+        "cold": "холод холода холоду холодом",
+        "chaos": "хаос хаосу хаоса хаосом",
+        "mana": "мана маны мане ману",
+        "spirit": "дух духа духу",
+        "strength": "сила силе силы",
+        "dexterity": "ловкость ловкости",
+        "intelligence": "интеллект интеллекту интеллекта",
+        "armour": "броня брони броне броню armor",
+        "evasion": "уклонение уклонения уклонению",
+        "energy": "энергетический энергетического энергетическому",
+        "shield": "щит щита щиту",
+        "attack": "атака атаки атак атакам",
+        "damage": "урон урона урону",
+        "regeneration": "реген регенерация регенерации",
+    }.items()
+    for word in forms.split()
+}
+
+
+def _query_words(text):
+    return [_SEARCH_TERMS.get(word, word) for word in _search_words(text).split() if word not in {"к", "ко"}]
+
+
 @lru_cache(maxsize=1)
 def _text_index(index, local):
     result = {}
@@ -276,7 +312,6 @@ class Library(QWidget):
         self.showing = []
         self.current_level = 0
         self.target = None
-        self._lookup = {}
         self.debounce = QTimer(self)
         self.debounce.setSingleShot(True)
         self.debounce.timeout.connect(self.filter)
@@ -292,11 +327,14 @@ class Library(QWidget):
         self.base_edit.setPlaceholderText("Все базы   ·   введи название")
         self.base_edit.setAccessibleName("Название базы предмета")
         names = []
+        aliases = {}
         for b in index.bases:
             shown = _choices(b)
             names.append(shown)
             for label in (shown, b, lang.display_base(b)):
-                self._lookup[store.simple(label)] = b
+                aliases.setdefault(store.simple(label), set()).add(b)
+        self._lookup = {label: next(iter(bases)) for label, bases in aliases.items() if len(bases) == 1}
+        self._ambiguous = {label: sorted(bases) for label, bases in aliases.items() if len(bases) > 1}
         complete = QCompleter(sorted(names), self.base_edit)
         complete.setFilterMode(Qt.MatchFlag.MatchContains)
         complete.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
@@ -330,30 +368,43 @@ class Library(QWidget):
         self.listing.currentRowChanged.connect(self.describe)
         self.search.textChanged.connect(lambda *_: self.debounce.start(140))
         self.base_edit.textChanged.connect(lambda *_: self.debounce.start(140))
-        self.level.valueChanged.connect(lambda *_: self.debounce.start(140))
+        self.level.valueChanged.connect(self._level_changed)
+
+    def _level_changed(self, value):
+        # The level marks unavailable tiers. It never changes the search results.
+        self.current_level = value
+        if not self.debounce.isActive() and self.listing.currentRow() >= 0:
+            self.describe(self.listing.currentRow())
 
     def reset(self):
         self.jump("", None, 0)
 
-    def jump(self, base, mod, level):
+    def jump(self, base, mod=None, level=0):
         self.search.clear()
         self.select.setCurrentIndex(0)
-        self.base_edit.setText(lang.display_base(base) if base else "")
-        self.base_edit.setToolTip(_choices(base) if base else "База предмета на русском или английском")
+        translated = lang.display_base(base) if base else ""
+        # A jump already has a canonical base. A shared translation loses that identity.
+        self.base_edit.setText(base if store.simple(translated) in self._ambiguous else translated)
         self.base_edit.home(False)
         self.level.setValue(level)
         self.target = mod_key(mod) if mod else None
         self.filter()
 
+    def _choose_base(self, name):
+        self.base_edit.setText(name)
+        self.base_edit.home(False)
+        self.filter()
+
     def filter(self, offset=0):
         self.debounce.stop()
-        raw = self.base_edit.text().strip()
-        self.base = self._lookup.get(store.simple(raw), "") if raw else ""
+        raw = store.simple(self.base_edit.text())
+        self.base = self._lookup.get(raw, "")
+        self.base_edit.setToolTip(
+            _choices(self.base) if self.base else "База предмета на русском или английском"
+        )
         self.current_level = self.level.value()
         group = self.select.currentData()
-        words = (
-            _search_words(self.search.text()).replace("жизнь", "жизн").replace("здоровье", "здоров").split()
-        )
+        words = _query_words(self.search.text())
         if self.base:
             data = self.index.available(self.base, include_special=True)
         else:
@@ -393,7 +444,9 @@ class Library(QWidget):
             item.setToolTip(full[:360])
             self.listing.addItem(item)
         self.listing.blockSignals(False)
-        if not self.base and raw:
+        if raw in self._ambiguous:
+            msg = "Уточни базу по английскому названию."
+        elif not self.base and raw:
             msg = "Выбери базу из подсказок или очисти поле."
         else:
             msg = f"Найдено   {fmt(len(rows))}"
@@ -409,7 +462,13 @@ class Library(QWidget):
 
     def describe(self, i):
         view, box = frame("panel", 15, 10)
-        if not 0 <= i < len(self.showing):
+        alternatives = self._ambiguous.get(store.simple(self.base_edit.text()))
+        if alternatives:
+            box.addWidget(txt("У нескольких баз одинаковый перевод", "title", True))
+            box.addWidget(txt("Выбери английское название предмета.", "caption", True))
+            for name in alternatives:
+                box.addWidget(btn(name, lambda b=name: self._choose_base(b), "go", _choices(name)))
+        elif not 0 <= i < len(self.showing):
             box.addWidget(txt("Нет подходящих свойств", "title", True))
             box.addWidget(
                 txt("Попробуй часть слова на русском или английском либо другую группу.", "caption", True)
@@ -439,15 +498,17 @@ class Library(QWidget):
                 )
             family = self.index.family(self.base, m) if self.base else []
             if family and any(x.get("tier") for x in family):
-                box.addWidget(
-                    txt(
-                        "↑   Нужна база более высокого уровня."
-                        if self.current_level
-                        else "Порог зависит от уровня предмета.",
-                        "caption",
-                        True,
-                    )
-                )
+                if self.current_level and m.get("tier") and m.get("level"):
+                    threshold = m["level"]
+                    if threshold > self.current_level:
+                        hint = f"Для {store.tier(m)} нужен уровень предмета от {threshold}."
+                        color = GOLD
+                    else:
+                        hint = f"{store.tier(m)} подходит по уровню   ·   от {threshold}"
+                        color = MINT
+                    box.addWidget(txt(hint, "caption", True, color))
+                else:
+                    box.addWidget(txt("Порог зависит от уровня предмета.", "caption", True))
                 for alt in family:
                     selected = mod_key(alt) == mod_key(m)
                     locked = self.current_level and alt["level"] > self.current_level

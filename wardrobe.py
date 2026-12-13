@@ -215,6 +215,7 @@ class KitDialog(QDialog):
         self.preview = {}
         self.selections = []
         self.applied = 0
+        self.learned = False
         self.setWindowTitle("Waystone   /   Мой комплект")
         self.setMinimumSize(700, 485)
         self.resize(802, 575)
@@ -251,7 +252,13 @@ class KitDialog(QDialog):
         self.show_intro()
         if main.kit.items and main.kit.context == self.context:
             self.present(
-                {"items": dict(main.kit.items), "source": "Собрано в игре", "warnings": [], "skipped": 0}
+                {
+                    "items": dict(main.kit.items),
+                    "source": "Собрано в игре",
+                    "warnings": [],
+                    "skipped": 0,
+                    "collected": True,
+                }
             )
         elif main.gear_link.pending and main.gear_link.path:
             self.present(main.gear_link.pending, main.gear_link.path)
@@ -433,7 +440,16 @@ class KitDialog(QDialog):
                 link.bind(self.origin_path, self.preview, self.context)
             elif self.origin_path and import_file(self.origin_path) != self.preview:
                 raise ValueError("Данные в файле изменились. Выбери файл заново.")
-            self.main.s.equip_many(self.selected, self.context)
+            # A PoB plan can describe intended gear. Only a confirmed live collection
+            # or a matching character export can corroborate a recent comparison.
+            s = self.main.s
+            named = self.preview.get("name")
+            confirmed = self.preview.get("collected") is True or (
+                bool(named)
+                and named.casefold() == s.snap.get("name", "").casefold()
+                and self.preview.get("level") == s.level
+            )
+            self.learned = s.equip_many(self.selected, self.context, confirmed=confirmed)
         except (ValueError, OSError) as e:
             self.hint.setText(str(e))
             return

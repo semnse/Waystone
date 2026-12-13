@@ -273,6 +273,12 @@ def review(candidate, items, slot, level, profile, priorities, sheet, stale, his
     losses = bool(negatives or dangers)
     gains = bool(positives or any(v < 0 for v in damage.values()))
     held = _keep_special(base, item, old, slot)
+    # A manual sheet may have already proved that the higher requirement is met.
+    unknown_requirements = [a for a in item.get("requirements", {}) if a not in state["projected"]]
+    if base["verdict"] == "Проверь требования" and not unknown_requirements and not risks:
+        held = bool(
+            slot.startswith("Offhand") or item.get("rarity") == "unique" or old.get("rarity") == "unique"
+        )
     conditionals = _attribute_effects(numeric)
     verdict, tone = base["verdict"], base["tone"]
     lead = ""
@@ -327,7 +333,6 @@ def review(candidate, items, slot, level, profile, priorities, sheet, stale, his
     else:
         lead = "Прямые сопоставимые свойства не изменились."
     # Do not imply that the user meets unmeasured requirements.
-    unknown_requirements = [a for a in item.get("requirements", {}) if a not in state["projected"]]
     if unknown_requirements and not gated and not mismatch:
         notes.insert(0, "Не проверены требования по характеристикам. Введи показатели героя.")
         if tone == "good" and any(
@@ -367,18 +372,34 @@ def review(candidate, items, slot, level, profile, priorities, sheet, stale, his
         k for k in dict.fromkeys([*positives, *negatives, *reserve, *unknown, *ranked]) if k in rowmap
     ]
     final_rows = [rowmap[k] for k in by_order if k != duplicate]
-    caution = not (
+    family = gear._family(slot)
+    weapon = family == "Weapon1" and item.get("kind") == old.get("kind")
+    stronger_needs = [
+        key
+        for key in unknown_requirements
+        if item["requirements"][key] > old.get("requirements", {}).get(key, 0)
+        or old.get("stats", {}).get(key, 0) > 0
+    ]
+    # An equal/lower requirement with no lost enabling bonus is not by itself
+    # a reason to refuse learning. Never infer a character's actual attributes.
+    restricted = bool(incomplete or stronger_needs or (not weapon and unknown_requirements))
+    hard_stop = bool(
         risks
         or gated
-        or held
-        or incomplete
         or stale
         or mismatch
         or dangers
-        or unknown_requirements
         or thresholds
+        or (not level and item["level"])
+        or (held and base["verdict"] != "Проверь требования")
+        or item.get("rarity") == "unique"
+        or old.get("rarity") == "unique"
     )
-    sample = local_choice.sample(gear._family(slot), numeric, effective) if caution else {}
+    context = None
+    if weapon:
+        context = f"{item['kind']}:{slot[-1]}" + (":limited" if restricted else "")
+    can_rate = not hard_stop and (not restricted or weapon)
+    sample = local_choice.sample(family, numeric, effective, weapon_context=context) if can_rate else {}
     model = local_choice.predict(history, sample) if sample else {}
     directions = [key for key in (*order, *ranked) if key in numeric]
     priority_labels = list(
@@ -423,6 +444,9 @@ def review(candidate, items, slot, level, profile, priorities, sheet, stale, his
         "markers": priority_labels,
         "personal": model,
         "sample": sample,
+        "limited": bool(sample and restricted),
+        "check_requirements": stronger_needs,
+        "unchecked": unknown_requirements,
         "priority_names": [gear._LABEL[k] for k in order if k in gear._LABEL],
         "plus_keys": positives,
         "minus_keys": negatives,

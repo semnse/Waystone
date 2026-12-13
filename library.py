@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+import guide_update_view
 import guides
 import journey as j
 import preferences
@@ -280,6 +281,8 @@ def guide_library(w, lay):
             controls = []
             if active:
                 controls.append(txt("Выбран", "gold"))
+                if b.get("author") and b.get("link"):
+                    controls.append(w.player_control(btn("Обновления", w.guide_sync.show, "go")))
                 controls.append(btn("Открыть", lambda: w.go(0), "go"))
             else:
                 controls.append(w.player_control(btn("Выбрать", lambda g=key: w.change_guide(g), "go")))
@@ -291,6 +294,27 @@ def guide_library(w, lay):
             col.addWidget(txt("   ·   ".join(info), "caption", True))
             names = "   /   ".join(j.readable_stage(t) for t in builds)
             col.addWidget(txt(concise(names, 116), "", True))
+            state = s.updates.states.get(key)
+            if state:
+                col.addWidget(
+                    txt(
+                        guide_update_view.description(state),
+                        "caption",
+                        True,
+                        GOLD if state.get("candidate") else MINT,
+                    )
+                )
+                if state.get("candidate"):
+                    col.addWidget(
+                        txt(
+                            "Новая версия ждёт проверки. Открой «Обновления» у выбранного гайда.",
+                            "caption",
+                            True,
+                            GOLD,
+                        )
+                    )
+            if key in w.guide_sync.errors:
+                col.addWidget(txt(w.guide_sync.errors[key], "caption", True, GOLD))
             if b.get("description_text"):
                 col.addWidget(txt(concise(b["description_text"], 135), "caption", True))
             if active and s.profile == "generic":

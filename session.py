@@ -10,11 +10,14 @@ import zlib
 from pathlib import Path
 
 import affix_store
+import auto_learning
 import gear
+import guide_updates
 import guides
 import journey as j
 import local_choice
 import preferences
+import recommendation
 import slot_match
 import swap
 import tracking
@@ -145,6 +148,7 @@ class Session:
 
     def __init__(self, home, planner, log=None):
         self.home = Path(home)
+        self.updates = guide_updates.GuideUpdates(self.home)
         self.catalog = affix_store.Catalog(self.home)
         if not j.NODES:
             j.load_tree(self.home / j.TREE_CACHE)
@@ -170,6 +174,8 @@ class Session:
         self.track = tracking.Tracker(log or self.data.get("log") or tracking.discover_log())
         self.snap = {}
         self.candidate = self.undo = None
+        self._viewed = None
+        self._learned = None
         self._comparison_cache = {}
         self._unknown = {}
         self.slot = ""
@@ -205,6 +211,8 @@ class Session:
                     self.bad.append(f"{p.name} · {e}")
             for group, stages in guides.group_builds(found).items():
                 self.groups[prefix + group] = stages
+        self.updates.restore(self.groups)
+        self.bad.extend(self.updates.errors.values())
 
     def tick(self):
         s = self.track.poll()
@@ -214,6 +222,7 @@ class Session:
         self.snap = s
         if before != self.context:
             self.candidate = self.undo = None
+            self._viewed = self._learned = None
             self._unknown.clear()
             self.slot = ""
         identifier = s["name"].casefold() or "@local"
@@ -251,6 +260,8 @@ class Session:
         self.priorities = (
             preferences.clean(self.data.get("priorities", {}).get(self.group, [])) if self.group else []
         )
+        if self._viewed and self._viewed.scope != self._learning_scope():
+            self._viewed = None
         a = (
             guides.advice(self.stage, self.level)
             if self.stage
@@ -290,22 +301,74 @@ class Session:
     def history(self):
         return self.player.get("decisions", {}).get(self.choice_key, [])
 
+    @property
+    def auto_learn(self):
+        return self.data.get("auto_learn", True) is True
+
+    def set_auto_learn(self, enabled):
+        previous = self.auto_learn
+        self.data["auto_learn"] = bool(enabled)
+        if not self.save():
+            self.data["auto_learn"] = previous
+            return False
+        self._viewed = None
+        return True
+
+    def _learning_scope(self):
+        return (
+            self.context,
+            self.choice_key,
+            self.stage["path"] if self.stage else "",
+            tuple(self.priorities),
+            self.sheet_signature(),
+            tuple(sorted(self.sheet.items())),
+            self.stale,
+        )
+
+    def select_slot(self, slot):
+        if not self.candidate or slot not in j.slots_for(self.candidate):
+            return
+        self.slot = slot
+        # Reading an alternative comparison during rendering is not a selection.
+        if self._viewed:
+            self._viewed = auto_learning.Viewed.capture(
+                self._viewed.scope, slot, self.candidate, self.comparison(), expires=self._viewed.expires
+            )
+
     def vote(self, take):
         self.require_hero()
         pair = (self.comparison() or {}).get("sample")
         if not pair:
             return False
-        self.player.setdefault("decisions", {})[self.choice_key] = local_choice.learn(
-            self.history, pair, take
-        )
+        updated = dict(self.player.get("decisions", {}))
+        updated[self.choice_key] = local_choice.learn(self.history, pair, take)
+        if not self._save_choices(updated):
+            return False
+        self._viewed = None
+        return True
+
+    def _save_choices(self, updated):
+        previous = self.player.get("decisions")
+        self.player["decisions"] = updated
+        if not self.save():
+            if previous is None:
+                self.player.pop("decisions", None)
+            else:
+                self.player["decisions"] = previous
+            return False
         self._comparison_cache.clear()
-        return self.save()
+        return True
 
     def clear_choices(self):
         self.require_hero()
-        self.player.get("decisions", {}).pop(self.choice_key, None)
-        self._comparison_cache.clear()
-        return self.save()
+        updated = dict(self.player.get("decisions", {}))
+        updated.pop(self.choice_key, None)
+        if not self._save_choices(updated):
+            return False
+        self._viewed = None
+        if self._learned and self._learned.key == self.choice_key:
+            self._learned = None
+        return True
 
     def set_priorities(self, keys):
         self.require_hero()
@@ -345,11 +408,13 @@ class Session:
 
     def clear_candidate(self):
         self.candidate = None
+        self._viewed = None
         self._comparison_cache.clear()
         self.slot = ""
 
     def examine(self, text, second=False, *, saving=False):
         # F6 records an explicit target. Only comparison uses the current equipment to pick one.
+        viewed = self._viewed if saving else None
         self.clear_candidate()
         item = gear.parse_item(text, include_mod_lines=True)
         options = j.slots_for(item)
@@ -363,6 +428,11 @@ class Session:
         self.candidate = item
         result = self.comparison()
         assert result is not None
+        if self.auto_learn and not self.awaiting_hero and not self.stale:
+            if not saving:
+                self._viewed = auto_learning.Viewed.capture(self._learning_scope(), self.slot, item, result)
+            elif viewed and viewed.matches(self._learning_scope(), self.slot, item):
+                self._viewed = viewed
         return result
 
     def comparison(self, other_slot=None):
@@ -379,9 +449,12 @@ class Session:
         if slot not in j.slots_for(self.candidate):
             return None
         if slot not in self._comparison_cache:
+            items = self.items
+            if slot.startswith(("Weapon", "Offhand")) and slot in items:
+                items = {**items, slot: gear.restore_weapon(items[slot], self.catalog)}
             result = swap.review(
                 self.candidate,
-                self.items,
+                items,
                 slot,
                 self.level,
                 self.profile,
@@ -395,6 +468,10 @@ class Session:
                 "Находка": self.candidate.get("unknown_lines", []),
             }
             result["equip_error"] = self.equip_error(slot)
+            result["decision"] = recommendation.decide(
+                result, self.candidate, items.get(slot), slot, self.profile, self.priorities, self.stale
+            )
+            result["recovered_effects"] = bool(items.get(slot, {}).get("recovered_effects"))
             report = self.catalog.report(self.candidate)
             if report:
                 result["affixes"] = report
@@ -416,6 +493,44 @@ class Session:
             return "Требования не выполнены. Проверь характеристики."
         return ""
 
+    def _save_gear(self, items, choices):
+        """Commit inventory and its training example in the same atomic profile write."""
+        old, decisions = dict(self.items), self.player.get("decisions")
+        self.items.clear()
+        self.items.update(items)
+        if choices is not None:
+            self.player["decisions"] = choices
+        if self.save():
+            self._viewed = None
+            return True
+        self.items.clear()
+        self.items.update(old)
+        if decisions is None:
+            self.player.pop("decisions", None)
+        else:
+            self.player["decisions"] = decisions
+        return False
+
+    def _replace(self, replacements, confirmed):
+        learned = None
+        if (
+            self.auto_learn
+            and confirmed
+            and self._viewed
+            and not self.stale
+            and isinstance(self.history, list)
+        ):
+            learned = self._viewed.change(
+                self._learning_scope(), self.items, replacements, self.choice_key, self.history
+            )
+        choices = None
+        if learned:
+            choices = {**self.player.get("decisions", {}), learned.key: learned.after}
+        if not self._save_gear({**self.items, **replacements}, choices):
+            raise ValueError(self.warning)
+        self._learned = learned
+        return bool(learned)
+
     def equip(self):
         self.require_hero()
         error = self.equip_error(self.slot)
@@ -423,24 +538,26 @@ class Session:
             raise ValueError(error)
         item = self.candidate
         assert item is not None
-        self.undo = (self.slot, self.items.get(self.slot))
+        previous = self.items.get(self.slot)
         stored = self.catalog.store(item)
-        self.items[self.slot] = stored
+        learned = self._replace({self.slot: stored}, True)
+        self.undo = (self.slot, previous)
         # Only show skipped lines from items still in memory. Never store them on disk.
         self._unknown[id(stored)] = item.get("unknown_lines", [])
         self._trim_lines()
         self.candidate = None
         self.refresh()
-        self.save()
+        return learned
 
     def remove(self, slot):
         self.require_hero()
+        self._viewed = self._learned = None
         self.undo = (slot, self.items.pop(slot))
         self._trim_lines()
         self.refresh()
         self.save()
 
-    def equip_many(self, selected, context):
+    def equip_many(self, selected, context, *, confirmed=False):
         """Commit only the reviewed slots, in one write with one undo operation."""
         self.require_hero()
         if not selected or self.context != context:
@@ -458,35 +575,38 @@ class Session:
                 raise ValueError("Проверь слоты, уровень и требования выбранных вещей.")
             replacements[slot] = self.catalog.store(item)
         previous = dict(self.items)
-        self.items.update(replacements)
-        if not self.save():
-            self.items.clear()
-            self.items.update(previous)
-            raise ValueError(self.warning)
+        learned = self._replace(replacements, confirmed)
         self.undo = ("@kit", previous)
         for key, stored in replacements.items():
             self._unknown[id(stored)] = selected[key].get("unknown_lines", [])
         self.candidate, self.slot = None, ""
         self._trim_lines()
         self.refresh()
+        return learned
 
     def restore(self):
         self.require_hero()
         if self.undo:
             slot, item = self.undo
-            before = dict(self.items)
+            restored = dict(self.items)
             if slot == "@kit":
-                self.items.clear()
-                self.items.update(item)
+                restored = item
             elif item is None:
-                self.items.pop(slot, None)
+                restored.pop(slot, None)
             else:
-                self.items[slot] = item
-            if not self.save():
-                self.items.clear()
-                self.items.update(before)
+                restored[slot] = item
+            choices = None
+            if self._learned:
+                choices = dict(self.player.get("decisions", {}))
+                key = self._learned.key
+                values = self._learned.revert(choices.get(key, []))
+                if values:
+                    choices[key] = values
+                else:
+                    choices.pop(key, None)
+            if not self._save_gear(restored, choices):
                 return False
-            self.undo = None
+            self.undo = self._learned = None
             self._trim_lines()
             self.refresh()
             return True

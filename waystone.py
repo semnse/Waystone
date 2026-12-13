@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+import guide_update_view
 import impact_view
 import journey as j
 import library
@@ -42,6 +43,7 @@ from design import GOLD, QSS, Badge, btn, combo, frame, hud_font, icon, row, txt
 from overlay import Hotkeys, Overlay
 from session import Session, import_pack
 from tracking import Tracker, discover_log
+from tray_control import TrayControl
 from views import TABS, wrap_name
 
 
@@ -82,6 +84,8 @@ class Window(QMainWindow):
         self.treefilter = self.act_choice = 0
         self.quest_filter = "all"
         self.pinned = False
+        self.panel_override = None
+        self.tray = None
         self.notice_text, self.notice_tone = "", "neutral"
         self.keys = None
         self.game = False
@@ -130,10 +134,13 @@ class Window(QMainWindow):
         if not testing and sys.platform == "win32":
             self.keys = Hotkeys(self)
         self.gear_link = wardrobe.EquipmentLink()
+        self.guide_sync = guide_update_view.Updates(self)
         backend = point_compare.GameCopy(int(self.winId())) if self.keys else None
         self.point = point_compare.PointCompare(self, backend)
         self.kit = wardrobe.ManualCopy(self)
         self.overlay = Overlay(self)
+        if not testing and sys.platform == "win32":
+            self.tray = TrayControl(self, self.toggle_panel)
         self.refresh_screen(False)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.poll)
@@ -360,8 +367,11 @@ class Window(QMainWindow):
                 self.refresh_screen()
             return
         if previous != self.s.context:
+            self.panel_override = None
             self.point.cancel()
             self.kit.discard()
+            if self.guide_sync.dialog:
+                self.guide_sync.dialog.reject()
             for dialog in self.findChildren(tier_view.TierDialog):
                 dialog.reject()
             self.notice_text = ""
@@ -401,9 +411,13 @@ class Window(QMainWindow):
                 self.refresh_hotkeys()
                 if self.keys.busy:
                     self.overlay.refresh()
+        normal = self.s.data.get("auto_hud", True) if self.panel_override is None else self.panel_override
         show = bool(
             self.pinned
-            or (self.game and (self.s.data.get("auto_hud", True) or self.overlay.message or self.kit.active))
+            or (
+                self.game
+                and (normal or self.kit.active or (self.overlay.message and self.panel_override is not False))
+            )
         )
         if self.overlay.isVisible() != show:
             self.overlay.setVisible(show)
@@ -414,16 +428,21 @@ class Window(QMainWindow):
             self.panel_button.setText(label)
 
     def pin_panel(self):
-        self.pinned = not self.pinned
+        self.toggle_panel()
+
+    def toggle_panel(self):
+        if self.overlay.isVisible():
+            self.close_hud()
+            return
+        self.panel_override = True
+        self.pinned = not self.game
         self.visibility()
 
     def close_hud(self):
         self.point.cancel()
         self.kit.stop()
         self.pinned = False
-        if self.game:
-            self.s.data["auto_hud"] = False
-            self.s.save()
+        self.panel_override = False
         self.overlay.clear()
         if self.page == 3:
             self.refresh_screen()
@@ -432,16 +451,23 @@ class Window(QMainWindow):
         self.s.data.pop("pos", None)
         self.s.save()
         self.pinned = True
+        self.panel_override = True
         self.overlay.reset_position()
         self.visibility()
 
     def setting(self, key, value):
+        if key == "auto_learn":
+            if not self.s.set_auto_learn(value):
+                self.notice_text, self.notice_tone = self.s.warning, "warn"
+            self.refresh_screen()
+            return
         if key in ("keys", "alt", "quick_f5"):
             self.point.cancel()
         if key == "alt" and self.keys:
             self.keys.enable(False)
         self.s.data[key] = value
         if key == "auto_hud":
+            self.panel_override = None
             self.pinned = False
             if not value:
                 self.kit.stop()
@@ -450,23 +476,20 @@ class Window(QMainWindow):
         self.refresh_screen()
 
     def shortcut(self, action, shifted=False):
+        if action in ("save", "inspect", "cycle"):
+            self.panel_override = None
         if action == "inspect" and not shifted and self.quick_f5 and self.point.backend is not None:
             self.point.start()
             return
         self.point.cancel()
         if action == "toggle":
-            if self.game:
-                enabled = not self.overlay.isVisible()
-                self.overlay.dismiss()
-                self.setting("auto_hud", enabled)
-            else:
-                self.pin_panel()
+            self.toggle_panel()
         elif action == "cycle":
             self.overlay.cycle()
             if not self.game:
                 self.pinned = True
             elif not self.s.data.get("auto_hud", True):
-                self.setting("auto_hud", True)
+                self.panel_override = True
             self.visibility()
         else:
             self.clip(action, shifted)
@@ -670,8 +693,16 @@ class Window(QMainWindow):
             self.refresh_screen(False)
 
     def rate(self, take):
-        if self.player_ready() and self.s.vote(take):
-            self.refresh_screen()
+        if not self.player_ready():
+            return
+        if self.s.vote(take):
+            self.notice_text = ""
+            if self.s.candidate:
+                self.overlay.compare()
+        elif self.s.warning:
+            self.notice_text, self.notice_tone = self.s.warning, "warn"
+            self.overlay.notice(self.s.warning, "warn")
+        self.refresh_screen()
 
     def clear_feedback(self):
         if not self.player_ready():
@@ -680,7 +711,7 @@ class Window(QMainWindow):
         confirm = QMessageBox.question(
             self,
             "История выбора",
-            "Удалить только голоса этого героя для текущего гайда? Экипировка и отметки останутся.",
+            "Удалить примеры замен и голоса этого героя для текущего гайда? Экипировка и отметки останутся.",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -714,7 +745,8 @@ class Window(QMainWindow):
             "2. Все сопоставимые показатели\nВ каждой строке разница равна новому значению минус старое. Прочерк означает неизвестное. Разные единицы в общий балл не складываются. Прирост по одному приоритету не скрывает потерю остальных. Условные и неизвестные эффекты сверяй вручную.\n\n"
             "3. Сопротивления\nК значению до ограничения прибавляю разницу вещей и применяю новый предел. Относительное изменение входящего урона одного типа = ((100 − защита после) / (100 − защита до) − 1) × 100%. Например, 75% → 60% даёт 40 урона вместо 25 из каждой сотни, то есть на 60% больше при прочих равных.\n\n"
             "4. Другие эффекты\nОбычно единица силы даёт 2 базового здоровья, ловкости — 6 меткости, интеллекта — 2 маны. Эти оценки показаны отдельно. Если билд меняет бонусы характеристик, итог будет другим. Урон оружия в секунду не учитывает весь билд и умения.\n\n"
-            "5. Твои решения\nЛокальная модель анализирует только явные голоса для этого героя, гайда и типа слота. Сохраняет разницы и отпечаток пары. Для прогноза нужны минимум 10 разных пар, оба варианта решения и похожие примеры. При рисках или неполных данных модель может воздержаться. Прогноз не меняет расчёт. История ограничена 160 парами на героя и гайд."
+            "5. Совет о замене\nДля Trinity Cyclone важен физический урон оружия за секунду. Если заданы личные приоритеты оружия, проверяю каждый. Когда один из них снижается, советую оставить надетое. Для примерки при потере вспомогательных бонусов ориентир — рост первого выбранного вида урона от 10% без снижения суммарного. Это порог помощника. Урон оружия и урон умения различаются.\n\n"
+            "6. Твои решения\nПо умолчанию учусь на подтверждённых заменах. Сравни вещь и в течение 10 минут запиши её в тот же слот через «Уже надето» или F6. Отмена убирает и пример. Просмотр, пропуск, первая запись и сомнительные сравнения не идут в обучение. Ручной выбор важнее автоматического.\n\nДля прогноза нужны 10 разных пар одного типа и похожие решения. По заменам ищу, чем ты готов поступиться ради выигрыша. Риски важнее прогноза. До 160 пар хранятся только на этом компьютере для каждого героя и гайда. В настройках можно отключить автообучение и очистить историю."
         )
         col.addWidget(text)
         col.addWidget(btn("Вернуться к сравнению", win.accept, "primary"))
@@ -810,8 +842,7 @@ class Window(QMainWindow):
         self.gear_link.clear()
         self.overlay.dismiss()
         self.notice_text = ""
-        self.s.candidate = None
-        self.s.slot = ""
+        self.s.clear_candidate()
         self.s.undo = None
         self.s.data["log"] = path
         self.s.save()
@@ -887,7 +918,7 @@ class Window(QMainWindow):
     def change_slot(self, slot):
         if not self.s.candidate or slot not in j.slots_for(self.s.candidate):
             return
-        self.s.slot = slot
+        self.s.select_slot(slot)
         self.notice_text = ""
         self.overlay.compare()
         self.refresh_screen()
@@ -914,6 +945,8 @@ class Window(QMainWindow):
         elif result == QDialog.DialogCode.Accepted:
             self.kit.discard()
             self.notice_text = f"Комплект сохранён   ·   {dlg.applied}"
+            if dlg.learned:
+                self.notice_text += "   ·   Замена учтена в обучении"
             self.notice_tone = "good"
             self.overlay.notice(
                 self.notice_text + "\nДля находки нажми Ctrl+C и " + self.hot[0] + ".",
@@ -967,7 +1000,7 @@ class Window(QMainWindow):
             if previous != self.s.context:
                 return
             item = self.s.candidate
-            self.s.equip()
+            learned = self.s.equip()
             self.notice_text = "Запомнил   ·   " + j.SLOTS[self.s.slot] + "   ·   " + item["name"]
             self.notice_tone = "good"
             if self.s.warning:
@@ -984,6 +1017,8 @@ class Window(QMainWindow):
                     if self.s.data.get("keys", True)
                     else "Сравнение доступно во вкладке «Вещи»."
                 )
+                if learned:
+                    hint = "Учёл замену в обучении. Отмена уберёт и этот пример."
                 self.overlay.notice(self.notice_text + "\n" + hint, self.notice_tone, 5500, kind="saved")
         except ValueError as e:
             self.notice_text, self.notice_tone = str(e), "warn"
@@ -1022,7 +1057,10 @@ class Window(QMainWindow):
         self.refresh_screen()
 
     def closeEvent(self, event):
+        if self.tray and self.tray.handle_close(event):
+            return
         self.point.cancel()
+        self.guide_sync.close()
         self.kit.discard()
         # The panel is a separate native window. Its notification timer must
         # not outlive the header buttons of the main window.
@@ -1032,7 +1070,15 @@ class Window(QMainWindow):
         if self.keys:
             self.keys.stop()
         self.overlay.close()
+        if self.tray:
+            self.tray.dispose()
         event.accept()
+
+    def quit_waystone(self):
+        if self.tray:
+            self.tray.request_exit()
+        else:
+            self.close()
 
 
 def main():
@@ -1057,6 +1103,8 @@ def main():
     lock = QLockFile(str(home / "active.lock"))
     if not lock.tryLock(150):
         if sys.platform == "win32":
+            if TrayControl.restore_existing(home):
+                return 0
             u = ctypes.windll.user32
             u.FindWindowW.restype = wintypes.HWND
             handle = u.FindWindowW(None, "Waystone   /   Path of Exile 2")
@@ -1067,6 +1115,8 @@ def main():
         QMessageBox.information(None, "Waystone", "Приложение уже открыто или папка профиля занята.")
         return 0
     window = Window(Session(home, game_builds()))
+    if window.tray:
+        window.tray.listen(home)
     if "--resume-panel" in sys.argv:
         window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         window.showMinimized()

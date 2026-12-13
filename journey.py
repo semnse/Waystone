@@ -157,6 +157,8 @@ def readable_stage(b) -> str:
 def short_build(b):
     if not b:
         return "Выберите гайд"
+    if b.get("updated_export") and b.get("display_title") == "Trinity Cyclone":
+        return "Trinity Cyclone"
     if b.get("profile") == "cyclone":
         return "Trinity Cyclone"
     if b.get("family"):

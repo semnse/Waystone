@@ -857,6 +857,47 @@ def settings(self: "Window", lay):
     if self.keys and self.keys.busy:
         b.addWidget(txt("Не удалось назначить " + ", ".join(self.keys.busy), "strong", True, GOLD))
     lay.addWidget(box)
+    box, b = panel("ЛИЧНАЯ МОДЕЛЬ")
+    b.addWidget(
+        check(
+            "Учиться на подтверждённых заменах вещей",
+            s.auto_learn,
+            lambda v: self.setting("auto_learn", v),
+        )
+    )
+    b.addWidget(
+        txt(
+            "Сравни вещь и запиши её как надетую в тот же слот. Отдельно голосовать не нужно. Отмена замены уберёт пример. Пропущенные находки не учитываются.",
+            "caption",
+            True,
+        )
+    )
+    examples = s.history if isinstance(s.history, list) else []
+    automatic = sum(isinstance(r, dict) and r.get("auto") is True for r in examples)
+    clear = self.player_control(btn("Очистить историю", self.clear_feedback, "ghost"))
+    if not examples:
+        clear.setEnabled(False)
+    b.addWidget(
+        row(
+            (
+                txt(
+                    f"Для этого героя и гайда   ·   Из замен {automatic}   ·   Вручную {len(examples) - automatic}",
+                    "caption",
+                    True,
+                ),
+                1,
+            ),
+            clear,
+        )
+    )
+    b.addWidget(
+        txt(
+            "История хранится на этом компьютере. Отключение обучения сохраняет прежние примеры.",
+            "caption",
+            True,
+        )
+    )
+    lay.addWidget(box)
     box, b = panel("ИСТОРИЯ И ДАННЫЕ")
     for msg in s.snap["history"]:
         b.addWidget(txt(msg, "caption", True))
@@ -868,9 +909,23 @@ def settings(self: "Window", lay):
         )
     )
     b.addWidget(txt(f"Профиль   ·   {s.path}", "caption", True))
+    b.addWidget(line())
+    b.addWidget(
+        row(
+            (
+                txt(
+                    "Крестик прячет окно в трей. Клик по значку или повторный запуск возвращает окно. Крестик панели временно скрывает только подсказки.",
+                    "caption",
+                    True,
+                ),
+                1,
+            ),
+            btn("Выйти из Waystone", self.quit_waystone, "go"),
+        )
+    )
     b.addWidget(
         txt(
-            "Waystone 2.0   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.3   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )
