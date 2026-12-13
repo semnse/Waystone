@@ -240,6 +240,101 @@ class PrioritiesDialog(QDialog):
         self.describe()
 
 
+def _terms(text):
+    text = text.casefold().replace("ё", "е")
+    text = re.sub(r"(?<=\d)\s*[-–—−‑]\s*(?=\d)", "-", text)
+    return re.findall(r"\d+-\d+|[^\W_]+", text)
+
+
+def _matches(term, words):
+    # "Автор 6" must not match the level 46 of a different guide.
+    # A range belongs to a single stage, not two unrelated endpoints.
+    if term.isdecimal() or "-" in term:
+        return term in words
+    return any(term in word for word in words)
+
+
+class GuideSearch(QLineEdit):
+    """Filter existing cards in memory. Typing never selects or modifies a guide."""
+
+    def __init__(self, counter, empty):
+        super().__init__()
+        self.counter = counter
+        self.empty = empty
+        self.cards = []
+        self.setObjectName("guideSearch")
+        self.setAccessibleName("Поиск по гайдам")
+        self.setPlaceholderText("Название, автор или этап")
+        self.setClearButtonEnabled(True)
+        self.setMaxLength(160)
+        self.textChanged.connect(self.apply_filter)
+
+    def add_card(self, card, builds):
+        fields = [
+            value
+            for b in builds
+            for value in (
+                j.short_build(b),
+                b["name"],
+                b["author"],
+                j.readable_stage(b),
+                b.get("ascendancy") or "",
+            )
+        ]
+        self.cards.append((card, set(_terms(" ".join(fields)))))
+
+    def apply_filter(self, text):
+        terms = _terms(text)
+        matched = 0
+        for card, words in self.cards:
+            visible = all(_matches(term, words) for term in terms)
+            card.setVisible(visible)
+            matched += visible
+        self.empty.setVisible(not matched)
+        count = len(self.cards)
+        self.counter.setText(f"Найдено   {matched} из {count}" if terms else f"Гайдов   {count}")
+
+    def snapshot(self):
+        return (
+            self.text(),
+            self.cursorPosition(),
+            self.selectionStart(),
+            self.selectionEnd(),
+            self.hasFocus(),
+        )
+
+    def restore(self, state):
+        text, cursor, start, end, focus = state
+        self.setText(text)
+        if focus:
+            self.setFocus()
+        if start < 0:
+            self.setCursorPosition(cursor)
+        elif cursor == start:
+            self.setSelection(end, start - end)
+        else:
+            self.setSelection(start, end - start)
+
+
+def _library_header(s, lay):
+    who = s.snap["name"] or "первого героя"
+    summary = f"Выбор для {who}" if not s.awaiting_hero else "Подтверди героя для выбора гайда."
+    count = txt(f"Гайдов   {len(s.groups)}", "gold")
+    title = ElidedLabel(summary, "strong")
+    if len(s.groups) == 1:
+        lay.addWidget(row((title, 1), count))
+        return None
+    empty, message = frame("panel", 16, gap=8)
+    search = GuideSearch(count, empty)
+    message.addWidget(
+        row((txt("Гайдов по запросу нет", "strong", True), 1), btn("Показать все", search.clear, "go"))
+    )
+    empty.hide()
+    lay.addWidget(row((title, 1), (search, 1), count))
+    lay.addWidget(empty)
+    return search
+
+
 def guide_library(w, lay):
     s = w.s
     lay.addWidget(
@@ -280,17 +375,20 @@ def guide_library(w, lay):
         )
         lay.addWidget(card)
     else:
-        who = concise(s.snap["name"], 36) if s.snap["name"] else "первого героя"
-        summary = f"Выбор для {who}" if not s.awaiting_hero else "Подтверди героя для выбора гайда."
-        lay.addWidget(row((txt(summary, "strong", True), 1), txt(f"Гайдов   {len(s.groups)}", "gold")))
-        for i, (key, builds) in enumerate(s.groups.items(), 1):
+        search = _library_header(s, lay)
+        # Number before sorting to match the selector in Settings.
+        groups = sorted(enumerate(s.groups.items(), 1), key=lambda item: item[1][0] != s.group)
+        for i, (key, builds) in groups:
             active = s.group == key
             pinned, goal = s.guide_position(key)
             b = pinned or guides.choose_stage(builds, s.level)
-            name = concise(j.short_build(b), 60)
+            name = j.short_build(b)
             card, col = frame("hero" if active else "panel", (17, 13, 17, 13), 7)
-            label = txt(name, "display", True, MINT if active else None)
-            label.setToolTip(j.short_build(b))
+            if search is not None:
+                search.add_card(card, builds)
+            label = ElidedLabel(name, "display")
+            if active:
+                label.setStyleSheet(f"color:{MINT};")
             controls = []
             if active:
                 controls.append(txt("Выбран", "gold"))
@@ -307,6 +405,7 @@ def guide_library(w, lay):
             col.addWidget(txt("   ·   ".join(info), "caption", True))
             names = "   /   ".join(j.readable_stage(t) for t in builds)
             col.addWidget(txt(concise(names, 116), "", True))
+            priority_hint = "Подстрой сравнение под свойства своего билда."
             if not s.awaiting_hero:
                 details = []
                 if pinned:
@@ -317,7 +416,10 @@ def guide_library(w, lay):
                 if selected:
                     stats = ", ".join(preferences.OPTIONS[k] for k in selected[:3])
                     extra = f" и ещё {len(selected) - 3}" if len(selected) > 3 else ""
-                    details.append("Приоритеты — " + stats + extra)
+                    if active and s.profile == "generic":
+                        priority_hint = "Приоритеты — " + stats + extra
+                    else:
+                        details.append("Приоритеты — " + stats + extra)
                 if details:
                     col.addWidget(txt("   ·   ".join(details), "caption", True, MINT))
             state = s.updates.states.get(key)
@@ -359,7 +461,7 @@ def guide_library(w, lay):
             if active and s.profile == "generic":
                 col.addWidget(
                     row(
-                        (txt("Подстрой сравнение под свойства своего билда.", "caption", True), 1),
+                        (txt(priority_hint, "caption", True), 1),
                         w.player_control(btn("Приоритеты вещей", w.edit_priorities, "ghost")),
                     )
                 )

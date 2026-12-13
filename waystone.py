@@ -93,6 +93,7 @@ class Window(QMainWindow):
         screen = self.screen().availableGeometry()
         self.resize(min(1150, screen.width() - 30), min(865, screen.height() - 62))
         self.page = 0
+        self._view_context = None
         self.treefilter = self.act_choice = 0
         self.quest_filter = "all"
         self.pinned = False
@@ -252,14 +253,13 @@ class Window(QMainWindow):
             )
             if s.missing_group:
                 what = "Ранее выбранный гайд не найден. Выбери его заново."
-            controls.extend(
-                [
-                    (txt(what, "caption", True, GOLD), 1),
-                    btn("Настроить", lambda: self.go(5), "mini")
-                    if s.snap["error"] and not s.missing_group
-                    else btn("Мои гайды", lambda: self.go(6), "mini"),
-                ]
-            )
+            if self.page != 6 or s.missing_group or s.snap["error"]:
+                controls.append((txt(what, "caption", True, GOLD), 1))
+                if s.snap["error"] and not s.missing_group:
+                    if self.page != 5:
+                        controls.append(btn("Настроить", lambda: self.go(5), "mini"))
+                elif self.page != 6:
+                    controls.append(btn("Мои гайды", lambda: self.go(6), "mini"))
         elif not s.snap["character_confirmed"]:
             who = s.snap["name"]
             controls.append(
@@ -321,8 +321,14 @@ class Window(QMainWindow):
             )
 
     def refresh_screen(self, keep=True):
+        context = (self.s.context, self.s.awaiting_hero, self.s.group, self.page)
+        keep = keep and context == self._view_context
+        self._view_context = context
         scroll = self.view.verticalScrollBar()
         y = scroll.value() if keep else 0
+        previous = self.view.widget()
+        search = previous.findChild(library.GuideSearch) if keep and self.page == 6 and previous else None
+        query = search.snapshot() if search is not None else None
         self.topbar()
         for i, t in enumerate(self.tabs):
             t.setChecked(self.page == i)
@@ -344,8 +350,15 @@ class Window(QMainWindow):
             old.deleteLater()
         self.view.setWidget(content)
         content.show()
+        if query is not None:
+            field = content.findChild(library.GuideSearch)
+            if field is not None:
+                field.restore(query)
         if y:
-            QTimer.singleShot(0, lambda: scroll.setValue(y))
+            # A login or a navigation can supersede an already queued restore.
+            QTimer.singleShot(0, lambda: scroll.setValue(y) if self.view.widget() is content else None)
+        else:
+            scroll.setValue(0)
         self.overlay.refresh()
         self.visibility()
 
@@ -383,6 +396,7 @@ class Window(QMainWindow):
                 if dialog.isVisible():
                     dialog.reject()
             self.notice_text = ""
+            self.import_notice = ""
             self.treefilter = self.act_choice = 0
             self.quest_filter = "all"
             self.overlay.dismiss()

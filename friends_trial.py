@@ -10,7 +10,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel, QWidget
 
 import journey as j
-from library import NotesDialog, PrioritiesDialog, save_notes
+from library import GuideSearch, NotesDialog, PrioritiesDialog, save_notes
 from rehearsal import ring
 from session import Session
 from visual_check import text_size, unreachable
@@ -197,6 +197,16 @@ def run(app, cls, output, download=False, catalog_download=False):
         snap(w, "10-plan")
         w.go(6)
         snap(w, "11-library")
+        search = w.view.findChild(GuideSearch)
+        assert search is not None
+        search.setText("искРА")
+        snap(w, "19-library-search")
+        assert search.counter.text() == "Найдено   1 из 2" and s.group == group
+        search.setText("неизвестный гайд")
+        snap(w, "20-library-empty")
+        assert search.empty.isVisible() and s.group == group
+        search.clear()
+        assert not search.empty.isVisible() and s.group == group
         w.resize(1150, 865)
         snap(w, "12-library-wide")
         w.change_guide(first)
@@ -248,6 +258,7 @@ def run(app, cls, output, download=False, catalog_download=False):
         "separate_players": True,
         "same_guide_separate_priorities": True,
         "pin_restored": True,
+        "library_search": True,
         "goal_restored": bool(j.NODES),
         "personal_comparison": result["verdict"],
         "geometry": events,
