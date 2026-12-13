@@ -8,6 +8,7 @@ _VARIANTS for the author's instructions and https://poe2db.tw/us/ for gem IDs.
 
 import json
 import re
+from collections import Counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -600,6 +601,37 @@ def link_progress(skills, checks):
         if skill["active"]:
             (verified if checks.get(gem_key(skill)) else pending).append(skill)
     return pending, verified
+
+
+def describe_support_changes(skills, previous, level, checks):
+    """Explain one change from a checked link in the same stage at the same level."""
+    if not previous or not level or not covers(previous, level):
+        return
+    old = [_skill(row, level, False) for row in previous.get("skills", [])]
+    unique = Counter(s["id"] for s in old if s["active"])
+    current = Counter(s["id"] for s in skills if s["active"])
+    checked = {
+        s["id"]: s["active_supports"]
+        for s in old
+        if s["active"] and unique[s["id"]] == 1 and checks.get(gem_key(s))
+    }
+    for skill in link_progress(skills, checks)[0]:
+        key = skill["id"]
+        if key not in checked or current[key] != 1:
+            continue
+        before, after = Counter(checked[key]), Counter(skill["active_supports"])
+        removed = list((before - after).elements())
+        added = list((after - before).elements())
+        # Never infer pairs for a rewritten link. Keep its entire current list.
+        if max(len(removed), len(added)) != 1:
+            continue
+        if added and removed:
+            change = f"{removed[0]} → {added[0]}"
+        elif added:
+            change = "Добавлено   ·   " + added[0]
+        else:
+            change = "Убрано   ·   " + removed[0]
+        skill["support_change"] = change
 
 
 def _generic_tips(

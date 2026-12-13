@@ -286,6 +286,9 @@ class Session:
             else {"tips": [], "skills": [], "gear": [], "passives": []}
         )
         self.skills = j.skill_order(a["skills"], self.profile, self.items)
+        if active and self.checks and guides.covers(active, self.level) and not self.awaiting_hero:
+            previous = self.updates.previous.get(self.group, {}).get(active["path"])
+            guides.describe_support_changes(self.skills, previous, self.level, self.checks)
         self.tips, self.targets, self.planned = a["tips"], a["passives"], a["gear"]
         # Preserve the selected file's description on reload, even if the file
         # is a reference outside the current level. The UI gates it on stage_gap.

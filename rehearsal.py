@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
 import guides
 import journey as j
+from design import GuideLabel
 from session import Session
 
 BLADE = """Item Class: Two Hand Swords
@@ -557,6 +558,9 @@ def sync_check(w, capture):
     first = zipped("Cyclone.zip", stages)
     state = check_source(s.updates.root, s.builds, s.updates.initial(key, s.builds), local_file(first), True)
     w.guide_sync.apply_to_window(key, s.updates.save(state))
+    original = next(skill for skill in s.skills if skill["name"] == "Charged Slash")
+    checked = j.gem_key(original)
+    assert s.mark(checked, True)
     stages[1]["skills"][0]["support_skills"].append("Metadata/Items/Gems/SupportGemFastForward")
     stages[1]["passives"].append("rage7")
     zipped("Cyclone (1).zip", stages)
@@ -565,6 +569,15 @@ def sync_check(w, capture):
     assert "rage7" in s.targets and s.profile == "generic" and s.stage["title"] == "Lvl 23-46"
     dialog.refresh_view()
     capture(dialog, "update-changes")
+    w.overlay.select(1)
+    w.go(2)
+    capture(w.overlay, "update-support")
+    capture(w, "update-support-full")
+    for root in (w.overlay, w.view):
+        assert any(
+            q.isVisible() and "Добавлено   ·   Compressed Duration" in q.text()
+            for q in root.findChildren(QLabel)
+        )
     zipped("Cyclone (2).zip", stages[:2])
     state = check_source(s.updates.root, s.builds, state, force=False)
     w.guide_sync.apply_to_window(key, s.updates.save(state))
@@ -574,6 +587,8 @@ def sync_check(w, capture):
     w.guide_sync.action(key, "undo")
     dialog.refresh_view()
     assert "rage7" not in s.targets and s.profile == "cyclone" and s.updates.states[key]["paused"]
+    assert s.checks[checked] and not any(row.get("support_change") for row in s.skills)
+    assert s.mark(checked, False)
     capture(dialog, "update-undo")
     dialog.reject()
     dialog.deleteLater()
@@ -742,17 +757,21 @@ def stage_check(w, capture):
     s = w.s
     assert w.testing and s.home.is_relative_to(Path(tempfile.gettempdir()))
     original = s.group
-    note = save_notes(
-        "Ледяная стрела", "1–20\nПроверь лук.\n21–50\nДобавь поддержку.\nПроверь ману.", s.home / "guides"
-    )
+    title = "Ледяная стрела и усиление стихий для прохождения кампании и первых карт"
+    note = save_notes(title, "1–20\nПроверь лук.\n21–50\nДобавь поддержку.\nПроверь ману.", s.home / "guides")
     gap = save_notes("Путь мага", "1–35\nПервый набор.\n45–65\nСравни жезлы.", s.home / "guides")
     s.scan()
     w.change_guide(note)
+    scale = s.data.get("hud_scale", "normal")
+    s.data["hud_scale"] = "large"
     for mode, name in ((0, "route"), (1, "skills")):
         w.overlay.select(mode)
         capture(w.overlay, "guide-note-" + name)
         text = " ".join(q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
         assert "Добавь поддержку" in text and "Добавь гайд" not in text
+        label = next(q for q in w.overlay.findChildren(QLabel) if q.isVisible() and q.toolTip() == title)
+        assert label.text().endswith("…") and label.accessibleName() == title
+    s.data["hud_scale"] = scale
     w.change_stage(s.builds[0]["path"])
     w.overlay.select(1)
     capture(w.overlay, "guide-pin")
@@ -812,8 +831,17 @@ def rehearse(app, cls, planner, out):
             app.processEvents()
         assert w.grab().save(str(out / (name + ".png")))
         for q in w.findChildren(QLabel):
-            if q.isVisible() and not q.wordWrap() and q.width() + 1 < q.sizeHint().width():
-                errors.append([name, q.text()[:28], q.sizeHint().width(), q.width()])
+            if not q.isVisible() or q.wordWrap():
+                continue
+            needed, available = q.sizeHint().width(), q.width()
+            if isinstance(q, GuideLabel):
+                # The layout reserves space for the full title if possible.
+                # Check the actual text being painted, including the ellipsis.
+                needed = q.fontMetrics().horizontalAdvance(q.text())
+                available = q.contentsRect().width()
+                assert q.text() and q.accessibleName() == q.full
+            if available + 1 < needed:
+                errors.append([name, q.text()[:28], needed, available])
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
     with tempfile.TemporaryDirectory() as directory:

@@ -1,9 +1,10 @@
 """Waystone's desktop palette, typography, and vector instruments."""
 
 from functools import cache
+from html import escape
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -114,6 +115,43 @@ QScrollBar::sub-line:vertical, QScrollBar::add-line:vertical {height:0;}
 QScrollBar::add-page:vertical,QScrollBar::sub-page:vertical {background:transparent;}
 QMessageBox {background:#17242f;}
 """
+
+
+class GuideLabel(QLabel):
+    """Fit a guide title or author after the parent stylesheet and layout take effect."""
+
+    def __init__(self, value, role):
+        super().__init__()
+        self.full = " ".join(value.split())
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setObjectName(role)
+        self.setText(self.full)
+        self.setAccessibleName(self.full)
+        self.setToolTip(f"<qt>{escape(self.full)}</qt>" if "<" in self.full else self.full)
+
+    def sizeHint(self):
+        # Keep the layout independent of the shorter text painted last time.
+        size = super().sizeHint()
+        size.setWidth(self.fontMetrics().horizontalAdvance(self.full) + 3)
+        return size
+
+    def minimumSizeHint(self):
+        return QSize(0, self.sizeHint().height())
+
+    def _fit(self):
+        room = max(0, self.contentsRect().width() - 2)
+        visible = self.fontMetrics().elidedText(self.full, Qt.TextElideMode.ElideRight, room)
+        if self.text() != visible:
+            self.setText(visible)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.FontChange and hasattr(self, "full"):
+            self._fit()
 
 
 def txt(value, role="", wrap=False, color=None):

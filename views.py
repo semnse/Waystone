@@ -3,7 +3,7 @@
 import re
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QUrl
+from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QSizePolicy
 
@@ -258,6 +258,8 @@ def dashboard(self: "Window", lay):
     choice = next((x for x in s.skills if x["active"] and not s.checks.get(j.gem_key(x))), None)
     if choice:
         k.addWidget(txt(choice["name"], "section", True))
+        if change := choice.get("support_change"):
+            k.addWidget(txt(change, "body", True, MINT))
         if active := choice.get("active_supports", choice["supports"]):
             k.addWidget(txt("   ·   ".join(active), "caption", True, GOLD))
     if not s.skills and s.profile == "generic":
@@ -557,14 +559,15 @@ def skills_page(self: "Window", lay):
     lay.addWidget(box)
     lay.addWidget(
         txt(
-            "Отметь связку после проверки в игре. Если поддержки на новом этапе изменятся, отметка для этой связки будет отдельной. Уровни указаны по файлу.",
+            "Отметь связку после проверки в игре. Стрелка показывает замену поддержки в гайде. Для изменённой связки нужна новая отметка. Уровни взяты из файла.",
             "caption",
             True,
         )
     )
     for skill in s.skills:
         key = j.gem_key(skill)
-        card, c = panel("", pad=(16, 12, 16, 12), gap=5)
+        card, layout = frame("panel", pad=(16, 12, 16, 12), gap=10, horiz=True)
+        details, c = frame(gap=5)
         name = skill["name"]
         when = f"с ур. {skill['start']}" if skill["has_interval"] else "без порога в файле"
         if skill["end"] < 100:
@@ -575,17 +578,20 @@ def skills_page(self: "Window", lay):
         first_pending = pending and skill is pending[0]
         if first_pending:
             label.setObjectName("firstPendingLink")
+        layout.addWidget(label, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(details, 1)
         c.addWidget(
             row(
-                label,
                 (txt(name, "title", True, MINT if s.checks.get(key) else GOLD if first_pending else TEXT), 1),
                 txt(when, "caption", color=MUTED if skill["active"] else GOLD),
             )
         )
+        if change := skill.get("support_change"):
+            c.addWidget(txt(change, "body", True, MINT))
         if skill["supports"]:
-            c.addWidget(txt("      " + supports(skill), "", True, GOLD))
+            c.addWidget(txt(supports(skill), "", True, GOLD))
         if skill["note"]:
-            c.addWidget(txt("      " + skill["note"], "caption", True))
+            c.addWidget(txt(skill["note"], "caption", True))
         for support in skill["support_details"]:
             if support["active"] and support["note"]:
                 c.addWidget(txt(support["name"] + "   ·   " + support["note"], "caption", True, MINT))
@@ -1014,7 +1020,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.4.4   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.4.5   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )

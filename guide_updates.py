@@ -321,6 +321,7 @@ class GuideUpdates:
         self.root = Path(home) / "guide-updates"
         self.states = {}
         self.errors = {}
+        self.previous = {}
 
     def _file(self, group):
         return self.root / (hashlib.sha256(group.encode()).hexdigest() + ".json")
@@ -328,6 +329,7 @@ class GuideUpdates:
     def restore(self, groups):
         self.states = {}
         self.errors = {}
+        self.previous = {}
         if not self.root.is_dir():
             return
         for path in self.root.glob("*.json"):
@@ -351,9 +353,9 @@ class GuideUpdates:
                     raise TypeError
                 if not all(type(data.get(field)) is bool for field in ("paused", "auto")):
                     raise ValueError
-                for optional in ("candidate", "previous"):
-                    if data.get(optional) and identity(_unpack(data[optional])) != identity(stages):
-                        raise ValueError
+                if data.get("candidate") and identity(_unpack(data["candidate"])) != identity(stages):
+                    raise ValueError
+                previous = self._previous_stages(data, stages)
                 if not all(
                     isinstance(data.get(k, []), list) and all(isinstance(v, str) for v in data.get(k, []))
                     for k in ("summary", "changes", "risks")
@@ -364,11 +366,22 @@ class GuideUpdates:
                     # our last verified guide with an unrelated author.
                     self.errors[path.name] = "У исходного файла изменился автор. Использую сохранённую копию."
                 self.states[g] = data
+                self.previous[g] = previous
                 groups[g] = stages
             except (KeyError, TypeError, OSError, ValueError, OverflowError, RecursionError, AttributeError):
                 self.errors[path.name] = (
                     "Не удалось проверить сохранённую версию. Исходные файлы не изменены."
                 )
+
+    @staticmethod
+    def _previous_stages(state, stages):
+        """Index only the applied revision's predecessor, using the stable stage keys."""
+        if not state.get("previous"):
+            return {}
+        previous = _unpack(state["previous"])
+        if identity(previous) != identity(stages):
+            raise ValueError("В прошлой версии другой автор или адрес гайда.")
+        return {stage["path"]: stage for stage in previous}
 
     def initial(self, group, stages):
         if group in self.states:
@@ -393,6 +406,7 @@ class GuideUpdates:
         stages = _unpack(state["active"])
         if identity(stages) != tuple(state["identity"]):
             raise ValueError("Изменился автор или адрес гайда.")
+        previous = self._previous_stages(state, stages)
         blob = json.dumps(state, ensure_ascii=False, separators=(",", ":")).encode()
         if len(blob) > STATE_LIMIT:
             raise ValueError("Не удалось сохранить слишком большой гайд.")
@@ -409,6 +423,7 @@ class GuideUpdates:
         finally:
             temp.unlink(missing_ok=True)
         self.states[group] = state
+        self.previous[group] = previous
         return stages
 
     def action(self, group, what):

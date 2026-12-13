@@ -39,7 +39,19 @@ import tree_source
 import views
 import wardrobe
 from artwork import with_icon
-from design import GOLD, QSS, Badge, btn, combo, frame, hud_font, icon, row, txt
+from design import (
+    GOLD,
+    QSS,
+    Badge,
+    GuideLabel,
+    btn,
+    combo,
+    frame,
+    hud_font,
+    icon,
+    row,
+    txt,
+)
 from overlay import Hotkeys, Overlay
 from session import Session, import_pack
 from tracking import Tracker, discover_log
@@ -177,13 +189,12 @@ class Window(QMainWindow):
             self.base.removeWidget(self.head)
             self.head.deleteLater()
         self.head, h = frame("bar", (22, 15, 22, 15), gap=14, horiz=True)
-        active = txt(wrap_name(j.short_build(s.stage), 27), "brand")
-        active.setMinimumWidth(0)
-        active.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-        active.setToolTip(j.short_build(s.stage))
-        h.addWidget(active)
+        h.addWidget(GuideLabel(j.short_build(s.stage), "brand"))
         if s.stage and s.stage.get("author"):
-            h.addWidget(txt(wrap_name(s.stage["author"], 16), "caption"))
+            author = GuideLabel(s.stage["author"], "caption")
+            author.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
+            author.setMaximumWidth(126)
+            h.addWidget(author)
         h.addStretch()
         stages = [("Авто   ·   нет этапа" if s.stage_gap else f"Авто   ·   {j.readable_stage(s.auto)}", "")]
         stages.extend((j.readable_stage(b), b["path"]) for b in s.builds)

@@ -12,7 +12,20 @@ import impact_view
 import journey as j
 import swap
 import tier_view
-from design import COLOR, GOLD, MINT, Atlas, Badge, btn, frame, hud_font, line, row, txt
+from design import (
+    COLOR,
+    GOLD,
+    MINT,
+    Atlas,
+    Badge,
+    GuideLabel,
+    btn,
+    frame,
+    hud_font,
+    line,
+    row,
+    txt,
+)
 
 TRANSPARENCY = (0, 15, 28, 35, 45)
 SCALE = (("Мелкий", "small"), ("Обычный", "normal"), ("Крупный", "large"))
@@ -313,12 +326,7 @@ class Overlay(QWidget):
         emblem = Badge(38, s.level or "–")
         emblem.setToolTip("Уровень героя. Перетащи панель за заголовок.")
         emblem.setCursor(Qt.CursorShape.OpenHandCursor)
-        build = txt(j.short_build(s.stage), "strong")
-        build.ensurePolished()
-        build.setToolTip(build.text())
-        build.setText(
-            build.fontMetrics().elidedText(build.text(), Qt.TextElideMode.ElideRight, self.width() - 240)
-        )
+        build = GuideLabel(j.short_build(s.stage), "strong")
         build.setCursor(Qt.CursorShape.OpenHandCursor)
         light = btn(
             "◐",
@@ -703,7 +711,7 @@ class Overlay(QWidget):
             pending, verified = j.link_progress(s.skills, s.checks)
             skills = (pending + verified)[:3]
             count = len(pending) + len(verified)
-            if count and (len(s.skills) > 3 or verified):
+            if count and (len(s.skills) > 3 or verified or any(x.get("support_change") for x in skills)):
                 label = txt(f"Проверено   {len(verified)} / {count}", "caption", True)
                 if pending:
                     jump = btn(
@@ -718,7 +726,8 @@ class Overlay(QWidget):
             groups = [
                 (
                     ("✓  " if s.checks.get(j.gem_key(skill)) else "") + skill["name"],
-                    "  ·  ".join(skill.get("active_supports", skill["supports"]))
+                    skill.get("support_change")
+                    or "  ·  ".join(skill.get("active_supports", skill["supports"]))
                     or skill["note"]
                     or "Без поддержек на этом уровне",
                 )

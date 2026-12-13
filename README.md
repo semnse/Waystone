@@ -1,6 +1,6 @@
-# Waystone 2.4.4 для Path of Exile 2
+# Waystone 2.4.5 для Path of Exile 2
 
-[**Скачать Waystone 2.4.4 для Windows x64**](https://github.com/semnse/Waystone/releases/download/v2.4.4/Waystone-2.4.4-Windows-x64.zip) · [Последний выпуск](https://github.com/semnse/Waystone/releases/latest) · [Сообщить об ошибке](https://github.com/semnse/Waystone/issues/new?template=bug.md)
+[**Скачать Waystone 2.4.5 для Windows x64**](https://github.com/semnse/Waystone/releases/download/v2.4.5/Waystone-2.4.5-Windows-x64.zip) · [Последний выпуск](https://github.com/semnse/Waystone/releases/latest) · [Сообщить об ошибке](https://github.com/semnse/Waystone/issues/new?template=bug.md)
 
 **Публичное тестирование.** Waystone показывает поверх игры цель, важные награды и выход в следующую зону во всех шести актах. Нажми F5 над находкой, чтобы увидеть совет о замене и его причину. Помощник учится на подтверждённых заменах без отдельного голосования.
 
@@ -86,7 +86,13 @@
 
 Открой **Мои гайды** и перетащи в окно файл `.build` или ZIP с этапами одного гайда. Выбери гайд для героя. В режиме **Авто** этап меняется по указанным уровням. Этапы без диапазона можно выбрать вручную.
 
-В режиме **Камни** вверху видны связки, которые осталось проверить на текущем уровне. Если автор поменял поддержку, такая связка снова появится среди непроверенных. В длинном гайде нажми **К связке**, чтобы сразу перейти к ней. Поставь галочку после сверки в игре.
+В режиме **Камни** первыми видны связки, которые осталось проверить на текущем уровне. Нажми **К связке**, чтобы открыть полный список поддержек. Поставь галочку после сверки в игре.
+
+Если ты уже отмечал связку и после обновления файла в ней поменялась одна поддержка, на панели появится замена. Например, **Spell Echo → Arcane Tempo** означает, что в прежней версии гайда стоял Spell Echo, а в новой указан Arcane Tempo. Добавленные и убранные камни подписаны отдельно. При нескольких заменах в одной связке Waystone покажет её текущий состав.
+
+![Пример на тестовом гайде с заменой, добавлением и удалением поддержки](docs/supports.png)
+
+Если название гайда или имя автора не помещается в шапке, наведи на него курсор, чтобы прочитать полностью.
 
 На общей границе диапазонов 1–23 и 23–46 второй этап включится на уровне 23. Кнопка **Посмотреть этап** показывает умения и поддержки на момент перехода. Камни, которые автор добавил на более поздних уровнях, перечислены отдельно. Предпросмотр оставляет текущий этап без изменений.
 
@@ -153,7 +159,7 @@ $python = (Resolve-Path -LiteralPath .\.venv\Scripts\python.exe).Path
 $out = Join-Path $env:TEMP ("Waystone-" + [guid]::NewGuid())
 .\build.ps1 -Python $python -OutRoot $out
 $stage = Get-ChildItem -LiteralPath $out -Directory | Select-Object -First 1
-$zip = Join-Path $stage.FullName "Waystone-2.4.4-Windows-x64.zip"
+$zip = Join-Path $stage.FullName "Waystone-2.4.5-Windows-x64.zip"
 & $python .\distribution\package_windows.py $stage.FullName $zip
 Write-Output $zip
 ```
