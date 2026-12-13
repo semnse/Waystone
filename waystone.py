@@ -378,15 +378,21 @@ class Window(QMainWindow):
             self.overlay.dismiss()
         elif not before["character_confirmed"] and self.s.snap["character_confirmed"]:
             self.resume_comparison()
-        if self.overlay.kind == "comparison" and self.s.candidate:
-            # Keep the item visible. The HUD will recalculate requirements at the new level.
+        if (self.overlay.kind == "comparison" and self.s.candidate) or (
+            self.overlay.kind == "saved" and self.s.undo
+        ):
+            # Recalculate a comparison, or keep the short-lived undo action reachable.
             self.refresh_screen()
             return
+        if self.overlay.kind in ("stage", "level") and before["zone"] != self.s.snap["zone"]:
+            self.overlay.dismiss()
         if self.s.stage_gap and not was_gap:
-            self.overlay.notice("Проверь этап\n" + self.s.stage_notice, "warn", 6000)
+            self.overlay.notice("Проверь этап\n" + self.s.stage_notice, "warn", 6000, kind="stage")
         elif old_stage != self.s.stage or was_gap != self.s.stage_gap:
             self.overlay.notice(
-                "Этап изменился\n" + j.readable_stage(self.s.stage) + "   ·   " + self.s.tip, "good"
+                "Этап изменился\n" + j.readable_stage(self.s.stage) + "   ·   " + self.s.tip,
+                "good",
+                kind="stage",
             )
         elif self.s.snap["level"] > before["level"] and self.s.path_nodes:
             path = self.s.path_nodes
@@ -394,6 +400,7 @@ class Window(QMainWindow):
                 f"Уровень {self.s.level}   ·   {j.title(path[1])}\n{j.describe(path[1])}\nЦель   ·   {j.title(path[-1])}\n{self.s.tip}",
                 "good",
                 8500,
+                kind="level",
             )
         self.refresh_screen()
 
@@ -515,6 +522,8 @@ class Window(QMainWindow):
     def change_stage(self, path):
         if not self.player_ready():
             return
+        if self.overlay.kind in ("stage", "level"):
+            self.overlay.dismiss()
         self.s.select(fixed=path, goal="")
         self.refresh_screen(False)
 

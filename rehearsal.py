@@ -748,6 +748,32 @@ def navigation_check(w, capture):
     w.filter_tasks("zone")
     capture(w, "island-turn-in")
     stage_check(w, capture)
+    # Finishing the story on the farms does not imply that Una received the lute.
+    w.go(4)
+    w.filter_tasks("zone")
+    w.overlay.select(0)
+    arrive("Ogham Farmlands")
+    w.mark("quest1.40", True)
+    arrive("Лагерь Клирфелл")
+    assert s.qkey == "quest1.17" and "Ogham Village" in s.nav.go
+    capture(w, "town-list")
+    capture(w.overlay, "town-reward")
+    w.mark_here("quest1.17", s.snap["zone"], s.context)
+    assert s.qkey == "quest1.20" and s.checks["quest1.17"]
+    capture(w.overlay, "town-onward")
+    w.mark_here("quest1.17", s.snap["zone"], s.context, True)
+    assert s.qkey == "quest1.17"
+    w.mark("quest1.40", False)
+    assert s.checks == initial
+    arrive("Whakapanu Island")
+    with s.track.path.open("ab") as log:
+        log.write(
+            b"2026/12/13 10:16:30 101 3ef23181 [INFO Client 7] : Demo (Master at Arms) is now level 46\n"
+        )
+    w.poll()
+    capture(w.overlay, "island-new-stage")
+    labels = " ".join(q.text() for q in w.overlay.findChildren(QLabel) if q.isVisible())
+    assert all(t in labels for t in ("Этап изменился", "Great White One", "Singing Caverns"))
 
 
 def stage_check(w, capture):

@@ -3,6 +3,7 @@
 import ctypes
 import re
 from ctypes import wintypes
+from html import escape
 from typing import ClassVar
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, Qt, QTimer
@@ -320,7 +321,7 @@ class Overlay(QWidget):
         if current:
             col.addWidget(txt("Надето   ·   " + current["name"], "caption", True))
 
-    def _heading(self, col, s):
+    def _heading(self, col, s, show_mode):
         _, _, toggle, cycle = self.main.hot
         keys = s.data.get("keys", True)
         emblem = Badge(38, s.level or "–")
@@ -351,7 +352,7 @@ class Overlay(QWidget):
                 btn(
                     title,
                     lambda n=i: self.select(n),
-                    "hudActive" if i == self.mode and not self.message else "hudMode",
+                    "hudActive" if i == self.mode and show_mode else "hudMode",
                 )
                 for i, title in enumerate(self.MODES)
             ),
@@ -416,6 +417,20 @@ class Overlay(QWidget):
         busy = self.main.keys.busy if self.main.keys else []
         if busy:
             col.addWidget(txt("Клавиши заняты · " + ", ".join(busy), "caption", True, GOLD))
+
+    def _progress(self, col, s):
+        """Show a level or guide change without covering a live route."""
+        if self.kind == "stage":
+            if s.stage_gap:
+                caption, button, page = s.stage_notice, "Мои гайды", 6
+            else:
+                caption = "Этап изменился   ·   " + j.readable_stage(s.stage)
+                button, page = "К этапу", 2
+        else:
+            caption, button, page = self.message.splitlines()[0], "К дереву", 1
+        hint = txt(caption, "caption", True, COLOR[self.tone])
+        hint.setToolTip(escape(self.message).replace("\n", "<br>"))
+        col.addWidget(row((hint, 1), btn(button, lambda: self.main.restore_window(page), "mini")))
 
     def _notification(self, col, s, result):
         title, *notes = self.message.splitlines()
@@ -775,6 +790,8 @@ class Overlay(QWidget):
             self.card.deleteLater()
         s = self.main.s
         result = self._current_comparison(s)
+        inline = self.kind in ("stage", "level") and bool(s.nav.go)
+        takeover = bool(self.message) and not inline
         self.card, col = frame("hud", (12, 6, 12, 8), 6)
         self.lay.addWidget(self.card)
         if s.awaiting_hero:
@@ -788,16 +805,18 @@ class Overlay(QWidget):
             )
             col.addWidget(line())
         else:
-            self._heading(col, s)
+            self._heading(col, s, not takeover)
         body, content = frame(gap=6)
         compare_actions = None
         if not s.awaiting_hero:
             self._warnings(content, s)
+            if inline and not self.main.kit.active:
+                self._progress(content, s)
         if s.awaiting_hero:
             self._login(content, s)
         elif self.main.kit.active:
             self.main.kit.show(content)
-        elif self.message:
+        elif takeover:
             compare_actions = self._notification(content, s, result)
         elif self.mode in (1, 3):
             self._list(content, s)
@@ -821,7 +840,7 @@ class Overlay(QWidget):
         col.addWidget(scroll)
         if compare_actions is not None:
             col.addWidget(compare_actions)
-        if not (s.awaiting_hero or self.main.kit.active or self.message) and s.nav.go:
+        if not (s.awaiting_hero or self.main.kit.active or takeover) and s.nav.go:
             col.addWidget(line())
             arrow = txt("Дальше  →  " + s.nav.go, "gold", True, GOLD)
             arrow.setAccessibleName("Куда дальше")

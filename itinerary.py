@@ -133,13 +133,20 @@ class Plan:
     next_row: list | None = None
     nearby: list = field(default_factory=list)
     progress: str = ""
-    arrival: bool = False
+    # Keep the same objective editable in the zone list after collection.
+    return_task: tuple[str, list] | None = None
+
+    @property
+    def arrival(self):
+        return self.return_task is not None and self.return_task[0] == self.key
 
     @property
     def short(self):
         if not self.row:
             return ""
-        return self.row[1] if self.arrival else DETAIL[self.key].get("hud") or self.row[1]
+        if self.return_task and matches(self.row, self.return_task[1][0]):
+            return self.row[1]
+        return DETAIL[self.key].get("hud") or self.row[1]
 
 
 def _bonus(key, row, local):
@@ -544,6 +551,12 @@ _TURN_INS = {
         40,
         "Портал на фермы → Ogham Village",
     ),
+    ("clearfell encampment", "ogham village"): (
+        18,
+        "Если нашёл Smithing Tools, отдай инструменты Renly в лагере.",
+        20,
+        "Если Leitis в плену, вернись к эшафоту в Ogham Village.",
+    ),
     ("ardura caravan", "deshar"): (
         17,
         "С Final Letter обратись к Shambrin и прочитай книгу.",
@@ -556,9 +569,21 @@ _TURN_INS = {
         19,
         "Портал в Deshar → Path of Mourning",
     ),
+    ("ziggurat encampment", "venom crypts"): (
+        2,
+        "Если принёс яд из крипт, отдай его Servi. Выбери зелье и выпей.",
+        40,
+        "Спроси Servi про ядро → через Jungle Ruins в Infested Barrens.",
+    ),
+    ("ziggurat encampment", "molten vault"): (
+        12,
+        "Если забрал Hammer of Kamasa у Mektul, отдай молот Освальду.",
+        11,
+        "Через The Drowned City → Apex of Filth",
+    ),
     ("hideaway", "grand arena"): (
         5,
-        "Отдай Veronica одному из заказчиков и прочитай книгу.",
+        "Если нашёл Veronica, отдай её Cedrus или Elwynian и прочитай книгу.",
         6,
         "Через Plaza of Patrons → Eternal Pantheon",
     ),
@@ -577,6 +602,74 @@ _TURN_INS = {
 }
 
 
+def _on_return(act, hub, group, checks, task, action, onward, go, progress=""):
+    """Keep the physical return and the next story objective independent."""
+    key = f"quest{act}.{task}"
+    row = [hub, action, *group[key][2:]]
+    goal = group.get(onward)
+    # These two story rows normally include the side objective as a reminder.
+    # On this visit it has its own check, and should be mentioned only once.
+    if goal and onward == "quest1.43" and task == 18:
+        goal = [hub, "Поговори с Leitis о замке.", *goal[2:]]
+        go = "В лагере к Leitis → The Manor Ramparts"
+    if goal and onward == "quest3.40" and task == 2:
+        goal = [hub, "Спроси Servi, где искать большое ядро.", *goal[2:]]
+    if checks.get(key):
+        if goal and act != 6 and matches(goal, hub):
+            go = direction(onward)
+        return Plan(act, onward, goal, go, progress=progress, return_task=(key, row))
+    return Plan(act, key, row, go, goal, progress=progress, return_task=(key, row))
+
+
+def _town_return(act, hub, group, checks, turn):
+    task, action, to, go = turn
+    onward = f"quest{act}.{to}"
+    # Use itinerary order, never the numerical quest IDs. A story check moves
+    # the destination forward without dismissing a separate reward.
+    story = [key for key, row in group.items() if row[3] == "route"]
+    start = story.index(onward)
+    reached = [i for i in range(start, len(story)) if checks.get(story[i])]
+    if reached:
+        last = reached[-1]
+        onward = story[last + 1] if last + 1 < len(story) else ""
+        if act == 1 and _num(story[last]) in (11, 12, 35) and (tomb := _pick(1, _TOMBS, checks, set())):
+            onward = f"quest1.{tomb}"
+            go = "Через кладбище → " + group[onward][0]
+        elif not onward or matches(group[story[last]], hub):
+            go = direction(story[last])
+        elif matches(group[onward], hub):
+            go = group[onward][1]
+        else:
+            go = f"{group[story[last]][0]} → {group[onward][0]}"
+    return _on_return(act, hub, group, checks, task, action, onward, go)
+
+
+def _dream_return(previous, hub, group, visits, checks, progress):
+    if "oriana's dream" in visits or _passed(checks, 6, 10):
+        return None
+    for n, _ in _DREAMS:
+        if not matches(group[f"quest6.{n}"], previous):
+            continue
+        ally = {2: "Asala", 3: "Doryani", 4: "Tavakai"}[n]
+        pronoun = "ней" if n == 2 else "ним"
+        action = f"После победы над {ally} открой кокон и поговори с {pronoun}. Затем отметь спасение."
+        other = _pick(6, _DREAMS, checks, visits, n)
+        if other is None:
+            onward = "quest6.10"
+            go = (
+                direction(onward)
+                if _passed(checks, 6, n)
+                else "После третьего спасения → к Hooded One у прохода"
+            )
+        elif all(norm(group[f"quest6.{i}"][0]) in visits for i, _ in _DREAMS):
+            onward, go = "quest6.10", "Все три кокона открыты? К Hooded One у входа в Oriana’s Dream."
+        else:
+            onward = f"quest6.{other}"
+            go = "Следующий сон → " + group[onward][0]
+        return _on_return(6, hub, group, checks, n, action, onward, go, progress)
+    return None
+
+
 def plan(snap, checks, profile="generic"):
     zone = norm(snap.get("zone", ""))
     fixed = _act(snap)
@@ -593,15 +686,7 @@ def plan(snap, checks, profile="generic"):
     local = [(k, r) for k, r in rows if matches(r, zone)]
     turn = _TURN_INS.get((zone, previous))
     if turn:
-        task, action, to, go = turn
-        key = f"quest{act}.{task}"
-        dest = f"quest{act}.{to}"
-        if not checks.get(dest):
-            if checks.get(key):
-                return Plan(act, dest, group[dest], go)
-            return Plan(
-                act, key, [local[0][1][0], action, group[key][2], "bonus"], go, group[dest], arrival=True
-            )
+        return _town_return(act, local[0][1][0], group, checks, turn)
     if act == 2 and _clean(snap["zone"]) == "sandstorm barrier":
         phase = [16]
     if act == 5 and zone == "hideaway" and previous and previous != "oriath harbour":
@@ -636,7 +721,9 @@ def plan(snap, checks, profile="generic"):
     anchor = focus or here[-1]
     progress = ""
     if act == 6 and zone == "corrupted expanse":
-        progress = f"Спасено по отметкам   {sum(_passed(checks, 6, i) for i in (2, 3, 4))}/3"
+        progress = f"Спасено по отметкам   {sum(_passed(checks, 6, i) for i, _ in _DREAMS)}/3"
+        if returned := _dream_return(previous, local[0][1][0], group, visits, checks, progress):
+            return returned
     if act == 4 and zone == "kingsmarch" and anchor == "quest4.2":
         progress = f"Островов по отметкам   {sum(_passed(checks, 4, i) for i, _ in _ISLANDS)}/4"
     go = direction(anchor)

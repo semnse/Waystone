@@ -1,6 +1,6 @@
-# Waystone 2.4.5 для Path of Exile 2
+# Waystone 2.4.6 для Path of Exile 2
 
-[**Скачать Waystone 2.4.5 для Windows x64**](https://github.com/semnse/Waystone/releases/download/v2.4.5/Waystone-2.4.5-Windows-x64.zip) · [Последний выпуск](https://github.com/semnse/Waystone/releases/latest) · [Сообщить об ошибке](https://github.com/semnse/Waystone/issues/new?template=bug.md)
+[**Скачать Waystone 2.4.6 для Windows x64**](https://github.com/semnse/Waystone/releases/download/v2.4.6/Waystone-2.4.6-Windows-x64.zip) · [Последний выпуск](https://github.com/semnse/Waystone/releases/latest) · [Сообщить об ошибке](https://github.com/semnse/Waystone/issues/new?template=bug.md)
 
 **Публичное тестирование.** Waystone показывает поверх игры цель, важные награды и выход в следующую зону во всех шести актах. Нажми F5 над находкой, чтобы увидеть совет о замене и его причину. Помощник учится на подтверждённых заменах без отдельного голосования.
 
@@ -84,6 +84,12 @@
 
 Названия локаций распознаются на русском и английском. На развилках помощник учитывает посещённые зоны и отметки. Сам факт визита не подтверждает победу над боссом или получение награды. [Подробности маршрута и источники](docs/campaign.md).
 
+При смене уровня или этапа цель и выход остаются на панели. Например, на Whakapanu Island можно сразу увидеть, где найти акулу и куда идти после боя.
+
+![Новый этап, акула и выход в Singing Caverns на одной панели](docs/route-level.png)
+
+Если ты отметил сюжетный шаг и вернулся в лагерь за наградой, Waystone отдельно напомнит о сдаче задания. Нажми **Готово** после получения награды. Подсказка переключится на продолжение пути. Проверить или снять галочку можно в **Кампания → В текущей зоне**.
+
 Открой **Мои гайды** и перетащи в окно файл `.build` или ZIP с этапами одного гайда. Выбери гайд для героя. В режиме **Авто** этап меняется по указанным уровням. Этапы без диапазона можно выбрать вручную.
 
 В режиме **Камни** первыми видны связки, которые осталось проверить на текущем уровне. Нажми **К связке**, чтобы открыть полный список поддержек. Поставь галочку после сверки в игре.
@@ -159,7 +165,7 @@ $python = (Resolve-Path -LiteralPath .\.venv\Scripts\python.exe).Path
 $out = Join-Path $env:TEMP ("Waystone-" + [guid]::NewGuid())
 .\build.ps1 -Python $python -OutRoot $out
 $stage = Get-ChildItem -LiteralPath $out -Directory | Select-Object -First 1
-$zip = Join-Path $stage.FullName "Waystone-2.4.5-Windows-x64.zip"
+$zip = Join-Path $stage.FullName "Waystone-2.4.6-Windows-x64.zip"
 & $python .\distribution\package_windows.py $stage.FullName $zip
 Write-Output $zip
 ```

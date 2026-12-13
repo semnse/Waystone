@@ -690,8 +690,9 @@ def campaign(self: "Window", lay):
         ]
     filtered = j.campaign_rows(rows, s.checks, self.quest_filter, s.snap.get("zone", ""))
     active = s.qkey if act == s.act and s.quest else ""
-    if s.nav.arrival and active and self.quest_filter == "zone":
-        filtered = [(active, s.quest), *((k, r) for k, r in filtered if k != active)]
+    if act == s.act and self.quest_filter == "zone" and s.nav.return_task:
+        task, _ = s.nav.return_task
+        filtered = [s.nav.return_task, *((k, r) for k, r in filtered if k != task)]
     if active and self.quest_filter in ("all", "todo") and any(k == active for k, _ in filtered):
         lay.addWidget(_campaign_focus(self, rows))
     if filtered:
@@ -1020,7 +1021,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.4.5   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.4.6   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )
