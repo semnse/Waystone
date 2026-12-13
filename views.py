@@ -883,8 +883,24 @@ def settings(self: "Window", lay):
     b.addWidget(
         check(
             "Показывать панель поверх Path of Exile 2",
-            s.data.get("auto_hud", True),
+            self.panel_enabled,
             lambda v: self.setting("auto_hud", v),
+        )
+    )
+    b.addWidget(
+        check(
+            "Перемещать панель к центру в городах и убежищах",
+            s.data.get("hud_auto_dock", True),
+            lambda v: self.setting("hud_auto_dock", v),
+        )
+    )
+    b.addWidget(
+        txt(
+            "По названию зоны Waystone освобождает края экрана для тайника и инвентаря. "
+            + ("«Тайник» или " + self.dock_hotkey if s.data.get("keys", True) else "Кнопка «Тайник»")
+            + " меняет положение до следующей зоны. Обе позиции можно настроить перетаскиванием.",
+            "caption",
+            True,
         )
     )
     b.addWidget(
@@ -925,9 +941,13 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         row(
-            btn("Вернуть панель в левый угол", self.reset_panel, "mini"),
+            btn("Сбросить обе позиции", self.reset_panel, "mini"),
             (
-                txt("Перетаскивай за свободную область. Лучше играть в окне без рамки.", "caption", True),
+                txt(
+                    "Обычная позиция слева, у тайника по центру. Для настройки нажми значок панели вверху окна.",
+                    "caption",
+                    True,
+                ),
                 1,
             ),
         )
@@ -1022,7 +1042,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.4.9   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.5.0   ·   Справочник пассивок GGG и подсказки по состоянию на 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )

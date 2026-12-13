@@ -10,7 +10,7 @@ from pathlib import Path
 from queue import Empty, SimpleQueue
 from threading import Thread
 
-from PySide6.QtCore import QLockFile, QPoint, QStandardPaths, Qt, QTimer, QUrl
+from PySide6.QtCore import QLockFile, QPoint, QRect, QStandardPaths, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QApplication,
@@ -98,6 +98,7 @@ class Window(QMainWindow):
         self.quest_filter = "all"
         self.pinned = False
         self.panel_override = None
+        self.game_rect = None
         self.tray = None
         self.notice_text, self.notice_tone = "", "neutral"
         self._last_save = None
@@ -210,14 +211,15 @@ class Window(QMainWindow):
         self.stage_combo.setVisible(bool(s.stage))
         self.player_control(self.stage_combo)
         h.addWidget(self.stage_combo)
-        self.panel_button = btn(
-            "Панель поверх игры",
-            self.pin_panel,
-            "primary",
-            "Открыть панель сейчас. В игре она появляется автоматически.",
-        )
-        with_icon(self.panel_button, "hud", "#17212e", 17)
-        h.addWidget(self.panel_button)
+        panel_controls, buttons = frame(horiz=True, gap=6)
+        self.preview_button = btn("", self.pin_panel, "preview")
+        with_icon(self.preview_button, "hud", "#cfe1ed", 18)
+        self.preview_button.setCheckable(True)
+        buttons.addWidget(self.preview_button)
+        self.panel_button = btn("", self.toggle_panel, "gamePanel")
+        self.panel_button.setCheckable(True)
+        buttons.addWidget(self.panel_button)
+        h.addWidget(panel_controls)
         self.base.insertWidget(0, self.head)
         self.external.setVisible(bool(s.stage and s.stage.get("source_url")))
         if self.banner:
@@ -385,7 +387,6 @@ class Window(QMainWindow):
                 self.refresh_screen()
             return
         if previous != self.s.context:
-            self.panel_override = None
             self.point.cancel()
             self.kit.discard()
             if self.guide_sync.dialog:
@@ -431,9 +432,42 @@ class Window(QMainWindow):
     def global_shortcuts(self):
         return self.pinned and self.s.data.get("global", False)
 
+    @property
+    def panel_enabled(self):
+        return self.s.data.get("auto_hud", True) is not False and self.panel_override is not False
+
+    @property
+    def dock_hotkey(self):
+        return "Alt+Shift+W" if self.s.data.get("alt") else "Shift+F9"
+
+    def _panel_controls(self):
+        enabled = self.panel_enabled
+        label = "Поверх игры  ·  Вкл" if enabled else "Поверх игры  ·  Выкл"
+        if self.panel_button.text() != label:
+            self.panel_button.setText(label)
+            action = "Выключить" if enabled else "Включить"
+            hint = action + " панель поверх PoE 2"
+            self.panel_button.setAccessibleName(hint)
+            key = f"   ·   {self.hot[2]}" if self.s.data.get("keys", True) else ""
+            self.panel_button.setToolTip(hint + key + ". Выбор сохранится после перезапуска.")
+            with_icon(self.panel_button, "eye" if enabled else "eye-off", "#acc1d0", 18)
+        self.panel_button.setChecked(enabled)
+        self.preview_button.setChecked(self.pinned)
+        preview = ("Скрыть" if self.pinned else "Показать") + " панель на рабочем столе"
+        if self.preview_button.accessibleName() != preview:
+            self.preview_button.setAccessibleName(preview)
+            self.preview_button.setToolTip(preview + " для настройки")
+        if self.tray:
+            self.tray.panel_state(enabled)
+
     def visibility(self):
         if self.keys:
             self.game = self.keys.in_game()
+            rect = self.keys.bounds() if self.game else None
+            rect = rect if isinstance(rect, QRect) and rect.isValid() else None
+            if self.game_rect != rect:
+                self.game_rect = rect
+                self.overlay.clamp()
             enable = (self.game or self.isActiveWindow() or self.global_shortcuts()) and self.s.data.get(
                 "keys", True
             )
@@ -442,49 +476,39 @@ class Window(QMainWindow):
                 self.refresh_hotkeys()
                 if self.keys.busy:
                     self.overlay.refresh()
-        normal = self.s.data.get("auto_hud", True) if self.panel_override is None else self.panel_override
-        show = bool(
-            self.pinned
-            or (
-                self.game
-                and (normal or self.kit.active or (self.overlay.message and self.panel_override is not False))
-            )
-        )
+        show = self.panel_enabled if self.game else self.pinned
         if self.overlay.isVisible() != show:
             self.overlay.setVisible(show)
             if show:
                 self.overlay.clamp()
-        label = "Скрыть панель" if show else "Панель поверх игры"
-        if hasattr(self, "panel_button") and self.panel_button.text() != label:
-            self.panel_button.setText(label)
+        self._panel_controls()
 
     def pin_panel(self):
-        self.toggle_panel()
+        self.pinned = not self.pinned
+        self.visibility()
 
     def toggle_panel(self):
-        if self.overlay.isVisible():
-            self.close_hud()
-            return
-        self.panel_override = True
-        self.pinned = not self.game
-        self.visibility()
+        self.setting("auto_hud", not self.panel_enabled)
 
     def close_hud(self):
         self.point.cancel()
         self.kit.stop()
         self.pinned = False
-        self.panel_override = False
+        if self.game:
+            self.panel_override = False
         self.overlay.clear()
-        if self.page == 3:
+        if self.page in (3, 5):
             self.refresh_screen()
 
     def reset_panel(self):
-        self.s.data.pop("pos", None)
-        self.s.save()
+        previous = {k: self.s.data.pop(k) for k in ("pos", "dock_offset") if k in self.s.data}
+        if not self.s.save():
+            self.s.data.update(previous)
+            self.refresh_screen()
+            return
         self.pinned = True
-        self.panel_override = True
         self.overlay.reset_position()
-        self.visibility()
+        self.refresh_screen()
 
     def setting(self, key, value):
         if key == "auto_learn":
@@ -496,19 +520,31 @@ class Window(QMainWindow):
             self.point.cancel()
         if key == "alt" and self.keys:
             self.keys.enable(False)
+        previous = self.s.data.get(key)
         self.s.data[key] = value
+        if not self.s.save():
+            if previous is None:
+                self.s.data.pop(key, None)
+            else:
+                self.s.data[key] = previous
+            self.refresh_screen()
+            return
         if key == "auto_hud":
             self.panel_override = None
-            self.pinned = False
             if not value:
+                self.pinned = False
+                self.point.cancel()
                 self.kit.stop()
-        self.s.save()
-        self.visibility()
+                self.overlay.dismiss()
+        if key == "hud_auto_dock":
+            self.overlay.dock_override = None
         self.refresh_screen()
 
     def shortcut(self, action, shifted=False):
-        if action in ("save", "inspect", "cycle"):
-            self.panel_override = None
+        if action == "dock":
+            if self.overlay.isVisible():
+                self.overlay.toggle_dock()
+            return
         if action == "inspect" and not shifted and self.quick_f5 and self.point.backend is not None:
             self.point.start()
             return
@@ -517,10 +553,8 @@ class Window(QMainWindow):
             self.toggle_panel()
         elif action == "cycle":
             self.overlay.cycle()
-            if not self.game:
+            if not self.game and self.panel_enabled:
                 self.pinned = True
-            elif not self.s.data.get("auto_hud", True):
-                self.panel_override = True
             self.visibility()
         else:
             self.clip(action, shifted)

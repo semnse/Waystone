@@ -71,6 +71,11 @@ QPushButton:hover, QComboBox:hover {background-color:#243849; border-color:#7092
 QPushButton:pressed {background-color:#375565;}
 QPushButton#primary {color:#122022; background:#f2c887; border-color:#f2c887;}
 QPushButton#primary:hover {background:#f7d6a3;}
+QPushButton#gamePanel {background:#1b2a3a; color:#cedae5; border:1px solid #405467; padding:6px 11px;}
+QPushButton#gamePanel:checked {background:#1b3939; color:#a2efdb; border-color:#44786f;}
+QPushButton#gamePanel:hover, QPushButton#preview:hover {border-color:#8ec6cb; background:#273e50;}
+QPushButton#preview {padding:6px 8px;}
+QPushButton#preview:checked {background:#303032; border-color:#ba935c;}
 QPushButton#ghost {color:#8addce; background:transparent; border:none; padding:4px 6px;}
 QPushButton#ghost:hover {background:#203342;}
 QPushButton#mini {padding:3px 8px; font-size:13px;}

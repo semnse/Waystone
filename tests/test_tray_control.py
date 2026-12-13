@@ -180,10 +180,14 @@ class TrayTests(unittest.TestCase):
         actions = [a for a in tray.menu.actions() if not a.isSeparator()]
         self.assertEqual(
             [a.text() for a in actions],
-            ["Открыть Waystone", "Показать / скрыть панель", "Выйти из Waystone"],
+            ["Открыть Waystone", "Панель поверх игры", "Выйти из Waystone"],
         )
         self.window.close()
         actions[1].trigger()
+        self.assertFalse(self.window.panel)
+        self.assertFalse(actions[1].isChecked())
+        tray.panel_state(True)
+        self.assertTrue(actions[1].isChecked())
         self.assertFalse(self.window.panel)
         self.assertTrue(self.window.isHidden())
         actions[0].trigger()

@@ -4,7 +4,7 @@ import json
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QCoreApplication, QEvent, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QPoint, QRect, Qt
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QScrollArea
 
 import guides
@@ -776,6 +776,46 @@ def navigation_check(w, capture):
     assert all(t in labels for t in ("Этап изменился", "Great White One", "Singing Caverns"))
     arrive("Jungle Ruins")
     viewport_check(w, capture)
+    placement_check(w, capture, arrive)
+
+
+def placement_check(w, capture, arrive):
+    """Exercise both controls and a windowed layout without opening or observing a game."""
+    assert w.testing and w.keys is None and w.s.home.is_relative_to(Path(tempfile.gettempdir()))
+    hud = w.overlay
+    w.game = True
+    w.game_rect = QRect(80, 42, 1366, 768)
+    w.go(0)
+    hud.select(0)
+    arrive("Whakapanu Island")
+    original = hud.pos()
+    assert original == QPoint(102, 172)
+    capture(hud, "placement-combat")
+    arrive("Кингсмарш")
+    centered = QPoint(80 + (1366 - hud.width()) // 2, 56)
+    assert hud.docked and hud.pos() == centered
+    capture(hud, "placement-town")
+    control = next(b for b in hud.findChildren(QPushButton) if b.isVisible() and b.objectName() == "hudDock")
+    control.click()
+    assert not hud.docked and hud.pos() == original
+    w.shortcut("dock")
+    assert hud.pos() == centered
+    arrive("Whakapanu Island")
+    assert hud.pos() == original and not hud.docked
+    w.panel_button.click()
+    assert not hud.isVisible() and w.s.data["auto_hud"] is False
+    capture(w, "panel-disabled")
+    w.shortcut("cycle")
+    assert not hud.isVisible()
+    w.shortcut("toggle")
+    assert hud.isVisible() and w.s.data["auto_hud"] is True
+    hud.select(0)
+    capture(w, "panel-enabled")
+    w.game = False
+    w.game_rect = None
+    w.visibility()
+    if not w.pinned:
+        w.pin_panel()
 
 
 def viewport_check(w, capture):

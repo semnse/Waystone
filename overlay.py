@@ -9,6 +9,7 @@ from typing import ClassVar
 from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QScrollArea, QVBoxLayout, QWidget
 
+import hud_placement
 import impact_view
 import journey as j
 import swap
@@ -40,6 +41,7 @@ class Hotkeys(QAbstractNativeEventFilter):
         4104: ("T", False, "cycle"),
         4105: ("Q", True, "inspect"),
         4106: ("E", True, "save"),
+        4107: ("W", True, "dock"),
     }
     FN: ClassVar = {
         4101: ("F5", False, "inspect"),
@@ -48,6 +50,7 @@ class Hotkeys(QAbstractNativeEventFilter):
         4104: ("F7", False, "cycle"),
         4105: ("F5", True, "inspect"),
         4106: ("F6", True, "save"),
+        4107: ("F9", True, "dock"),
     }
 
     @property
@@ -59,6 +62,7 @@ class Hotkeys(QAbstractNativeEventFilter):
         self.main = main
         self.bound, self.busy = [], []
         self.active = False
+        self.foreground = None
         self.api = ctypes.WinDLL("user32", use_last_error=True)
         self.api.GetForegroundWindow.restype = wintypes.HWND
         self.api.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
@@ -71,12 +75,11 @@ class Hotkeys(QAbstractNativeEventFilter):
         application.installNativeEventFilter(self)
 
     def in_game(self):
-        h = self.api.GetForegroundWindow()
-        buf = ctypes.create_unicode_buffer(512)
-        if not h or not self.api.GetWindowTextW(h, buf, len(buf)):
-            return False
-        # A browser tab with a PoE guide can start with the game's name too.
-        return buf.value.strip().casefold() == "path of exile 2"
+        self.foreground = hud_placement.game_window(self.api)
+        return self.foreground is not None
+
+    def bounds(self):
+        return hud_placement.game_bounds(self.api, self.foreground) if self.foreground else None
 
     def enable(self, enabled):
         if enabled == self.active:
@@ -142,6 +145,10 @@ class Overlay(QWidget):
                 background:transparent; border:0; padding:2px 5px; font-size:12px; color:#afc7d6;}
             QPushButton#hudClose {font-size:18px; color:#cadce3;}
             QPushButton#hudCycle:hover, QPushButton#hudClose:hover {background:#283e50;}
+            QPushButton#hudDock {background:#1b2a3a; border:1px solid #42586b; color:#dae7f1;
+                font-size:12px; padding:3px 7px; border-radius:5px; min-height:18px;}
+            QPushButton#hudDock:checked {background:#233e3c; color:#98e5d0; border-color:#43766c;}
+            QPushButton#hudDock:hover {border-color:#f2c887;}
             QLabel#hudKey {
                 background:#213649; border:1px solid #3b5266; border-radius:4px;
                 color:#e2ecf3; font-size:12px; font-weight:600; padding:1px 5px;}
@@ -160,7 +167,10 @@ class Overlay(QWidget):
         self.lay.setContentsMargins(0, 0, 0, 0)
         self.lay.setSpacing(0)
         self.offset = None
+        self._drag_from = None
         self.anchor = QPoint()
+        self.dock_override = None
+        self._location = None
         self.mode = 0
         self.message = ""
         self.kind = ""
@@ -216,6 +226,7 @@ class Overlay(QWidget):
         self.main.setting("hud_transparency", value)
 
     def reset_position(self):
+        self.dock_override = None
         rect = self.main.screen().availableGeometry()
         xy = self.main.s.data.get("pos")
         self.anchor = rect.topLeft() + QPoint(22, 130)
@@ -229,9 +240,84 @@ class Overlay(QWidget):
                 self.anchor = pos
         self.clamp()
 
+    def _update_location(self):
+        # A loading frame can temporarily have no zone. Wait for the next
+        # actual location rather than jumping to the other side and back.
+        s = self.main.s
+        zone = j.norm(s.snap["zone"])
+        if not zone and self._location and self._location[0] == s.context:
+            return
+        key = (s.context, zone)
+        if self._location != key:
+            self._location = key
+            self.dock_override = None
+
+    @property
+    def docked(self):
+        if self.dock_override is not None:
+            return self.dock_override
+        return bool(
+            self.main.s.data.get("hud_auto_dock", True)
+            and self._location
+            and hud_placement.is_hub(self._location[1])
+        )
+
+    def toggle_dock(self):
+        if self.offset is None:
+            self.dock_override = not self.docked
+            self.refresh()
+
+    def _dock_button(self):
+        hint = "Вернуть обычное положение" if self.docked else "Освободить место для тайника"
+        key = "   ·   " + self.main.dock_hotkey if self.main.s.data.get("keys", True) else ""
+        control = btn("Назад" if self.docked else "Тайник", self.toggle_dock, "hudDock", hint + key)
+        control.setCheckable(True)
+        control.setChecked(self.docked)
+        control.setAccessibleName(hint)
+        return control
+
+    def _bounds(self, screen=None):
+        if (
+            self.main.game
+            and self.main.game_rect is not None
+            and (self.docked or "pos" not in self.main.s.data)
+        ):
+            rect = self.main.game_rect
+            if rect.width() >= self.width() and rect.height() >= self.height():
+                return rect
+            screen = QApplication.screenAt(rect.center()) or screen
+        return (screen or QApplication.screenAt(self.anchor) or self.main.screen()).availableGeometry()
+
+    def _save_position(self, point, screen):
+        # A drag at the stash must not overwrite the combat position.
+        data = self.main.s.data
+        key = "dock_offset" if self.docked else "pos"
+        previous = data.get(key)
+        anchor = self.anchor
+        if self.docked:
+            rect = self._bounds(screen)
+            delta = point - hud_placement.dock(rect, self.width(), self.height())
+            data[key] = [delta.x(), delta.y()]
+        else:
+            self.anchor = point
+            data[key] = [point.x(), point.y()]
+        self.clamp(screen)
+        if not self.docked:
+            self.anchor = self.pos()
+            data[key] = [self.x(), self.y()]
+        if not self.main.s.save():
+            self.anchor = anchor
+            if previous is None:
+                data.pop(key, None)
+            else:
+                data[key] = previous
+            self.clamp()
+            self.main.refresh_screen()
+
     def mousePressEvent(self, ev):
         if ev.button() == Qt.MouseButton.LeftButton:
             self.offset = ev.globalPosition().toPoint() - self.pos()
+            self._drag_from = (self.pos(), self._location, self.docked)
             self.setCursor(Qt.CursorShape.ClosedHandCursor)
             ev.accept()
 
@@ -244,21 +330,34 @@ class Overlay(QWidget):
         if self.offset is not None and ev.button() == Qt.MouseButton.LeftButton:
             self.offset = None
             self.unsetCursor()
-            self.anchor = self.pos()
-            self.clamp(QApplication.screenAt(ev.globalPosition().toPoint()))
-            self.anchor = self.pos()
-            self.main.s.data["pos"] = [self.x(), self.y()]
-            self.main.s.save()
+            start = self._drag_from
+            self._drag_from = None
+            if start and start[1:] == (self._location, self.docked) and self.pos() != start[0]:
+                self._save_position(self.pos(), QApplication.screenAt(ev.globalPosition().toPoint()))
+            else:
+                self.clamp()
             ev.accept()
 
     def clamp(self, screen=None):
         if self.offset is not None:
             return
         # Keep the user's anchor when a taller mode briefly has to shift upwards.
-        rect = (screen or QApplication.screenAt(self.anchor) or self.main.screen()).availableGeometry()
+        rect = self._bounds(screen)
+        point = self.anchor
+        if self.docked:
+            point = hud_placement.dock(rect, self.width(), self.height())
+            delta = self.main.s.data.get("dock_offset")
+            if (
+                isinstance(delta, list)
+                and len(delta) == 2
+                and all(type(n) is int and abs(n) < 1_000_000 for n in delta)
+            ):
+                point += QPoint(*delta)
+        elif self.main.game and self.main.game_rect is not None and "pos" not in self.main.s.data:
+            point = rect.topLeft() + QPoint(22, 130)
         self.move(
-            max(rect.left(), min(rect.right() - self.width() + 1, self.anchor.x())),
-            max(rect.top(), min(rect.bottom() - self.height() + 1, self.anchor.y())),
+            max(rect.left(), min(rect.right() - self.width() + 1, point.x())),
+            max(rect.top(), min(rect.bottom() - self.height() + 1, point.y())),
         )
 
     def dismiss(self):
@@ -347,7 +446,8 @@ class Overlay(QWidget):
                 emblem,
                 identity,
                 None,
-                btn(f"{cycle}   Режим  ›" if keys else "Режим  ›", self.cycle, "hudCycle", "Следующий режим"),
+                btn(f"{cycle}  ›" if keys else "Режим  ›", self.cycle, "hudCycle", "Следующий режим"),
+                self._dock_button(),
                 light,
                 btn("×", self.main.close_hud, "hudClose", "Скрыть панель   " + (toggle if keys else "")),
                 gap=5,
@@ -832,6 +932,7 @@ class Overlay(QWidget):
 
     def refresh(self):
         s = self.main.s
+        self._update_location()
         self._remember_zone(s)
         self.appearance()
         if self.card is not None:
@@ -849,6 +950,7 @@ class Overlay(QWidget):
                     Badge(30),
                     txt("НОВЫЙ ВХОД", "eyebrow"),
                     None,
+                    self._dock_button(),
                     btn("×", self.main.close_hud, "hudClose", "Скрыть панель"),
                 )
             )

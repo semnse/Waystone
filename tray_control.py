@@ -34,6 +34,7 @@ class TrayControl(QObject):
         self._app = application
         self.icon = None
         self.menu: QMenu | None = None
+        self.panel_action = None
         self._server: QLocalServer | None = None
         self._disposed = False
         self.exiting = False
@@ -57,7 +58,10 @@ class TrayControl(QObject):
             # QSystemTrayIcon не владеет меню. Оба объекта имеют родителя.
             self.menu = QMenu(self.window)
             self.menu.addAction("Открыть Waystone").triggered.connect(self.restore)
-            self.menu.addAction("Показать / скрыть панель").triggered.connect(self._toggle)
+            self.panel_action = self.menu.addAction("Панель поверх игры")
+            self.panel_action.setCheckable(True)
+            self.panel_action.setChecked(True)
+            self.panel_action.triggered.connect(self._toggle)
             self.menu.addSeparator()
             self.menu.addAction("Выйти из Waystone").triggered.connect(self.request_exit)
             self.icon = self._factory(self.window.windowIcon(), self)
@@ -70,6 +74,10 @@ class TrayControl(QObject):
     def _activate(self, reason):
         if reason in _CLICK:
             self.restore()
+
+    def panel_state(self, enabled):
+        if self.panel_action is not None and not self._disposed and self.panel_action.isChecked() != enabled:
+            self.panel_action.setChecked(enabled)
 
     @Slot()
     def _toggle(self):
