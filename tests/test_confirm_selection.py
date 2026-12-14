@@ -393,6 +393,73 @@ class ConfirmSelection(unittest.TestCase):
         self.assertEqual(set(self.items()), {"Ring1"})
         self.assertEqual(self.items()["Ring1"]["name"], "Left")
 
+    def test_fitting_recommends_the_safe_ring_and_confirm_and_undo_share_the_slot(self):
+        self.press(ring("Fire", 40) + "\n+25% to Fire Resistance", True)
+        self.press(ring("Other", 25), True)
+        self.s.set_sheet({"fire": 85, "fire_cap": 75})
+        before = self.items()
+        found = ring("Upgrade", 50)
+        self.press(found)
+        self.assertEqual(self.s.slot, "Ring2")
+        for root in (self.w.overlay, self.w.view):
+            text = self.labels(root)
+            self.assertIn("Надень вместо кольца II", text)
+            self.assertIn("огнём +60%", text)
+        self.assertEqual(self.items(), before)
+        self.press(found, True)
+        self.assertEqual(self.items()["Ring1"], before["Ring1"])
+        self.assertEqual(self.items()["Ring2"]["name"], "Upgrade")
+        self.assertEqual(len(self.s.history), 1)
+        self.w.undo_gear()
+        self.assertEqual(self.items(), before)
+        self.assertFalse(self.s.history)
+        self.press(found)
+        self.w.change_slot("Ring1")
+        self.assertEqual(self.s.slot, "Ring1")
+        self.assertIn("Не надевай", self.labels(self.w.overlay))
+        self.press(found, True)
+        self.assertEqual(self.items()["Ring1"]["name"], "Upgrade")
+        self.assertFalse(self.s.history)
+
+    def test_skill_and_both_ring_results_visible_before_configuration(self):
+        self.press(ring("Original", 40), True)
+        self.press(ring("Backup", 25), True)
+        self.press(ring("New", 50))
+        base = {"CombinedDPS": 100, "Life": 1322, "FireResist": 75, "FireMaximumHitTaken": 4721}
+        reply = {
+            "average": False,
+            "skill": "Cyclone",
+            "base": base,
+            "slots": {
+                "Ring1": {
+                    "after": {**base, "CombinedDPS": 114, "FireResist": 60, "FireMaximumHitTaken": 3098}
+                },
+                "Ring2": {"after": {**base, "CombinedDPS": 102, "Life": 1348, "FireMaximumHitTaken": 4814}},
+            },
+        }
+        self.assertTrue(self.s.accept_fit(self.s.fit_token(), reply))
+        self.w.refresh_screen()
+        settle()
+        for root in (self.w.overlay, self.w.view):
+            labels = self.labels(root)
+            for label in ("Надень вместо кольца II", "Cyclone", "+2%", "60%", "75%"):
+                self.assertIn(label, labels)
+        detailed = self.labels(self.w.view)
+        for value in ("Кольцо I", "Кольцо II", "+14%", "−34,38%", "+1,97%"):
+            self.assertIn(value, detailed)
+
+    def test_two_uncertain_rings_suggest_which_one_to_check_without_green_light(self):
+        self.press(ring("Ward", 20) + "\n+30% to Cold Resistance\n+10% to Fire Resistance", True)
+        self.press(ring("Backup", 15) + "\n+10% to Cold Resistance", True)
+        self.press(ring("New", 55))
+        self.assertEqual(self.s.slot, "Ring2")
+        result = self.s.comparison()
+        assert result is not None
+        self.assertIn("Проверь кольцо II", self.labels(self.w.overlay))
+        self.assertEqual(result["decision"]["action"], "wait")
+        self.assertIn("85%", self.labels(self.w.overlay))
+        self.assertNotIn("Надень вместо", self.labels(self.w.overlay))
+
     def test_matching_ring_after_restart_and_another_roll_with_the_same_name(self):
         self.press(ring("Twin", 25), True)
         with hidden(self.root, self.plan, self.log) as window:

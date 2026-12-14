@@ -161,6 +161,8 @@ class Viewport(unittest.TestCase):
         self.equip()
         self.s.set_sheet(SHEET | {k + "_cap": 75 for k in ("fire", "cold", "lightning", "chaos")})
         self.press(FIND)
+        self.assertEqual(self.s.slot, "Ring2")
+        self.click("Кольцо I")  # Inspect the risky alternative explicitly.
         result = self.s.comparison()
         assert result is not None
         self.assertEqual(result["effect"]["damage_pct"]["chaos"], 92)
@@ -190,6 +192,8 @@ class Viewport(unittest.TestCase):
     def test_cannot_count_the_new_ring_towards_its_own_requirement(self):
         self.equip()
         self.press(FIND.replace("Level 10", "Level 10, 88 Dex"))
+        self.assertEqual(self.s.slot, "Ring2")
+        self.click("Кольцо I")
         text = self.text()
         self.assertIn("Без прежней вещи", text)
         self.assertIn("Ловкость 73 из 88", text)

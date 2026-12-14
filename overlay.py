@@ -545,12 +545,22 @@ class Overlay(QWidget):
         urgent = effect.get("risks", [])
         dangers = [key for key, pct in effect.get("damage_pct", {}).items() if pct > 0]
         dense = len(urgent) + len(dangers) > 1
-        if ring and not dense:
-            col.addWidget(txt("Надето   ·   " + ring["name"], "caption", True))
         decision = result.get("decision") if result else None
         weapon = bool(result and s.slot.startswith("Weapon") and s.items.get(s.slot))
         if decision:
-            verdict = txt(decision["title"], "title", True, COLOR[decision["tone"]])
+            waiting = self.main.calculator.pending and not (
+                urgent
+                or dangers
+                or result.get("equip_error")
+                or result.get("model")
+                or s.slot.startswith(("Flask", "Charm"))
+            )
+            verdict = txt(
+                "Считаю замену…" if waiting else decision["title"],
+                "title",
+                True,
+                GOLD if waiting else COLOR[decision["tone"]],
+            )
             if weapon:
                 col.addWidget(row((verdict, 1), txt(j.SLOTS[s.slot], "caption", color=GOLD)))
             else:
@@ -559,6 +569,8 @@ class Overlay(QWidget):
             col.addWidget(txt(title, "title", True, COLOR.get(self.tone)))
         extra = 0
         if result:
+            if ring and not dense:
+                col.addWidget(txt("Надето   ·   " + ring["name"], "caption", True))
             item = s.candidate["name"]
             label = "Находка" if s.slot in ("Ring1", "Ring2") else j.SLOTS[s.slot]
             flask = s.candidate.get("kind") in {"life_flask", "mana_flask"}
@@ -591,7 +603,26 @@ class Overlay(QWidget):
                 and decision["why"] not in thresholds
             ):
                 why = decision["why"] if s.slot in s.items else self.main.baseline_hint("Уже надето")
+                if result.get("model") and not result.get("model_risk") and decision["action"] != "wait":
+                    why = result["model"]["summary"]
                 col.addWidget(txt(why, "caption", True, "#e0edf5"))
+            if (
+                decision
+                and result.get("model")
+                and (result.get("model_risk") or decision["action"] == "wait")
+                and not (blocked or urgent or dangers)
+            ):
+                col.addWidget(txt(result["model"]["summary"], "caption", True))
+            if result.get("alternative_risk"):
+                col.addWidget(txt(result["alternative_risk"], "caption", True, GOLD))
+            if result.get("guide_line") and not (urgent or dangers or blocked):
+                col.addWidget(txt(result["guide_line"], "small", True))
+            if (
+                s.build_model
+                and not result.get("model")
+                and not (blocked or flask or s.slot.startswith("Charm"))
+            ):
+                col.addWidget(txt(self.main.calculator.explanation(), "small", True, GOLD))
             if blocked:
                 col.addWidget(txt(result["reasons"][0], "strong", True, COLOR["bad"]))
             if mismatch:
@@ -602,16 +633,16 @@ class Overlay(QWidget):
                 if requirements:
                     warning.setToolTip(escape("\n".join(urgent)).replace("\n", "<br>"))
                 col.addWidget(warning)
-            elif thresholds and not dangers:
+            elif thresholds and not dangers and not result.get("model"):
                 col.addWidget(txt(thresholds[0], "caption", True, GOLD))
             flags = []
             if len(urgent) > 1 and not requirements:
                 flags.append(f"Ещё рисков — {len(urgent) - 1}")
-            if incomplete:
+            if incomplete and not result.get("model"):
                 flags.append(impact_view.partial_label(result))
             if flags:
                 col.addWidget(txt("   ·   ".join(flags), "caption", True, GOLD))
-            if not (blocked or urgent or dangers or mismatch) and (
+            if not (blocked or urgent or dangers or mismatch or result.get("model")) and (
                 relative := impact_view.gear_percentages(result)
             ):
                 col.addWidget(txt(relative, "caption", True))

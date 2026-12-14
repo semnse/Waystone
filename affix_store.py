@@ -23,7 +23,7 @@ POOLS = {
     "implicit": "Свойства базы",
 }
 TYPES = {"Prefix": "Префикс", "Suffix": "Суффикс", "Corrupted": "Осквернение"}
-_TRANSIENT = {"unknown_lines", "mod_lines", "mod_hints", "affix_refs"}
+_TRANSIENT = {"unknown_lines", "mod_lines", "mod_hints", "affix_refs", "incomplete_mods"}
 # Deliberately exclude local defence headers, damage averages, flask totals etc.
 # Aggregates never prove that the original item had one particular modifier.
 _AGGREGATES = {

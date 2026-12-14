@@ -11,6 +11,7 @@ from pathlib import Path
 
 import affix_store
 import auto_learning
+import fitting
 import gear
 import guide_updates
 import guides
@@ -187,6 +188,11 @@ class Session:
         self._unknown = {}
         self.slot = ""
         self._slot_explicit = False
+        self._find_id = 0
+        self._fit_reply = None
+        self.fit_goal = "damage"
+        self.build_model = None
+        self._model_cards = {}
         self.scan()
         self.tick()
 
@@ -230,6 +236,9 @@ class Session:
         self.snap = s
         if before != self.context:
             self.clear_candidate()
+            self.build_model = None
+            self._model_cards.clear()
+            self.fit_goal = "damage"
             self.undo = self._learned = self._last_equipped = None
             self._unknown.clear()
         identifier = s["name"].casefold() or "@local"
@@ -328,6 +337,7 @@ class Session:
         self.refresh()
         if self.candidate and not self._slot_explicit:
             self.slot = slot_match.choose(self.candidate, self.items, self.sheet)
+            self._choose_ring()
         return self.save()
 
     @property
@@ -499,6 +509,8 @@ class Session:
         return True
 
     def clear_candidate(self):
+        self._find_id += 1
+        self._fit_reply = None
         self.candidate = None
         self._held_find = None
         self._viewed = None
@@ -555,7 +567,10 @@ class Session:
             if baseline and target == self.slot:
                 held = (self.candidate, self._slot_explicit)
         else:
-            target = slot_match.choose(item, self.items, {} if self.stale else self.sheet, second)
+            sheet = {} if self.stale else self.sheet
+            if self.build_model and self.model_changes() is not None:
+                sheet = {"weapon_set": self.build_model["set"]}
+            target = slot_match.choose(item, self.items, sheet, second)
         viewed = self._viewed if saving else None
         self.clear_candidate()
         self._held_find = held
@@ -565,6 +580,8 @@ class Session:
         return self._review(saving, viewed)
 
     def _review(self, saving=False, viewed=None):
+        if not saving and not self._slot_explicit:
+            self._choose_ring()
         result = self.comparison()
         assert result is not None
         if self.auto_learn and not self.awaiting_hero and not self.stale:
@@ -576,7 +593,107 @@ class Session:
                 self._viewed = viewed
         return result
 
+    def _choose_ring(self):
+        if (
+            self.slot in fitting.RINGS
+            and not self.awaiting_hero
+            and all(k in self.items for k in fitting.RINGS)
+        ):
+            results = {k: self._one_slot(k) for k in fitting.RINGS}
+            self.slot = fitting.best_ring(results, self.candidate, self.items, self.fit_goal) or "Ring1"
+
+    @property
+    def focus_skill(self):
+        if self.build_model:
+            return self.build_model["skills"][self.build_model["main"]]
+        active = [entry["name"] for entry in self.skills if entry["active"]]
+        saved = self.player.get("fit_skills", {})
+        choice = saved.get(self.choice_key) if isinstance(saved, dict) else None
+        if choice in active:
+            return choice
+        if self.stage and self.stage.get("group") == guides.SOURCE and "Cyclone" in active:
+            return "Cyclone"
+        return ""
+
+    def fit_token(self):
+        return (
+            self._find_id,
+            self._learning_scope(),
+            self.fit_goal,
+            self.focus_skill,
+            tuple((k, id(v)) for k, v in self.items.items()),
+            self.build_model and (id(self.build_model), self.build_model["main"]),
+        )
+
+    def reset_fit(self):
+        self._fit_reply = None
+        self._comparison_cache.clear()
+        self._find_id += 1
+        if self.candidate and not self._slot_explicit:
+            self._choose_ring()
+        self._viewed = None
+
+    def attach_build(self, model, weapon_set):
+        self._fit_reply = None
+        self._model_cards.clear()
+        self.build_model = None
+        if model:
+            self.build_model = {
+                **model,
+                "items": dict(self.items),
+                "set": weapon_set,
+                "passives": frozenset(self.known),
+                "context": self.context,
+            }
+
+    def model_changes(self):
+        model = self.build_model
+        if (
+            not model
+            or model["context"] != self.context
+            or model["level"] != self.level
+            or model["passives"] != frozenset(self.known)
+            or (not self.stale and self.sheet and self.sheet.get("weapon_set") != model["set"])
+        ):
+            return None
+        changes = {}
+        if set(self.items) != set(model["items"]):
+            return None
+        for slot, item in self.items.items():
+            if model["items"][slot] is item:
+                continue
+            card, stats = self._model_cards.get(id(item), ("", {}))
+            if not card:
+                return None
+            changes[slot] = {"card": card, "stats": stats}
+        return changes
+
+    def accept_fit(self, token, reply):
+        if not self.candidate or self.awaiting_hero or token != self.fit_token():
+            return False
+        self._fit_reply = (token, reply)
+        self._comparison_cache.clear()
+        if not self._slot_explicit:
+            self._choose_ring()
+        if self._viewed:
+            self._viewed = auto_learning.Viewed.capture(
+                self._viewed.scope, self.slot, self.candidate, self.comparison(), expires=self._viewed.expires
+            )
+        return True
+
     def comparison(self, other_slot=None):
+        slot = other_slot or self.slot
+        result = self._one_slot(slot)
+        if (
+            result
+            and not self.awaiting_hero
+            and slot in fitting.RINGS
+            and all(k in self.items for k in fitting.RINGS)
+        ):
+            fitting.describe_ring(slot, {k: self._one_slot(k) for k in fitting.RINGS})
+        return result
+
+    def _one_slot(self, slot):
         if self.candidate is None:
             return None
         if self.awaiting_hero:
@@ -586,7 +703,6 @@ class Session:
                 "rows": [],
                 "reasons": ["После подтверждения сравню находку с надетой вещью."],
             }
-        slot = other_slot or self.slot
         if slot not in j.slots_for(self.candidate):
             return None
         if slot not in self._comparison_cache:
@@ -612,6 +728,9 @@ class Session:
             result["decision"] = recommendation.decide(
                 result, self.candidate, items.get(slot), slot, self.profile, self.priorities, self.stale
             )
+            fitting.guide_check(result, self.candidate, items.get(slot), slot, self.planned, self.focus_skill)
+            if self._fit_reply and self._fit_reply[0] == self.fit_token():
+                fitting.apply_model(result, self.candidate, slot, self._fit_reply[1], self.fit_goal)
             result["recovered_effects"] = bool(items.get(slot, {}).get("recovered_effects"))
             report = self.catalog.report(self.candidate)
             if report:
@@ -700,6 +819,8 @@ class Session:
         learned = self._replace({self.slot: stored}, True)
         self.undo = (self.slot, previous)
         self._last_equipped = item
+        if self.build_model:
+            self._model_cards[id(stored)] = (fitting.model_card(item), item["stats"])
         # Only show skipped lines from items still in memory. Never store them on disk.
         self._unknown[id(stored)] = item.get("unknown_lines", [])
         self._trim_lines()
@@ -778,3 +899,4 @@ class Session:
         elif self.undo:
             live.add(id(self.undo[1]))
         self._unknown = {k: v for k, v in self._unknown.items() if k in live}
+        self._model_cards = {k: v for k, v in self._model_cards.items() if k in live}

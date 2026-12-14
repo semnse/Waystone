@@ -97,7 +97,7 @@ class _BoundedTree(ET.TreeBuilder):
         return super().end(tag)
 
 
-def _document(raw: bytes | str) -> ET.Element:
+def _root(raw: bytes | str) -> ET.Element:
     if not isinstance(raw, (str, bytes)) or not raw:
         raise ValueError(_BAD_INPUT)
     if len(raw) > MAX_BYTES:
@@ -123,7 +123,64 @@ def _document(raw: bytes | str) -> ET.Element:
         raise ValueError(_BAD_INPUT) from exc
     if root.tag != "PathOfBuilding2" or len(root.findall("Items")) != 1:
         raise ValueError(_BAD_INPUT)
-    return root.findall("Items")[0]
+    return root
+
+
+def _document(raw: bytes | str) -> ET.Element:
+    return _root(raw).findall("Items")[0]
+
+
+def combat_model(raw: bytes | str) -> dict | None:
+    """A bounded, in-memory build for a separately confirmed personal import."""
+    root = _root(raw)
+    for key in ("Build", "Items", "Skills", "Tree"):
+        if len(root.findall(key)) != 1:
+            return None
+    build = root.findall("Build")[0]
+    level = build.get("level", "")
+    tree = root.findall("Tree")[0]
+    if not re.fullmatch(r"[1-9]\d?|100", level) or not tree.findall("Spec"):
+        return None
+    if not all(re.fullmatch(r"\d+_\d+", node.get("treeVersion", "")) for node in tree.findall("Spec")):
+        return None
+    skills = root.findall("Skills")[0]
+    sets = skills.findall("SkillSet")
+    active = [v for v in sets if v.get("id") == skills.get("activeSkillSet", "1")] if sets else [skills]
+    if len(active) != 1:
+        return None
+    choices = {}
+    for i, group in enumerate(active[0].findall("Skill"), 1):
+        if group.get("enabled") == "false":
+            continue
+        gem = next(
+            (
+                g
+                for g in group.findall("Gem")
+                if g.get("enabled") != "false" and "Support" not in g.get("gemId", "") and g.get("nameSpec")
+            ),
+            None,
+        )
+        if gem is not None:
+            choices[i] = gem.get("nameSpec", "")[:90]
+    if not choices:
+        return None
+    for child in list(root):
+        if child.tag not in ("Build", "Tree", "Config", "Items", "Skills", "Calcs"):
+            root.remove(child)
+    for node in root.iter():
+        for attr in ("note", "itemPbURL", "accountName", "characterName", "lastAccountHash"):
+            node.attrib.pop(attr, None)
+        if node.tag == "Item" and node.text:
+            node.text = re.sub(r"(?im)^[ \t]*(?:Unique ID|League|Note):[^\n]*\n?", "", node.text)
+    main = build.get("mainSocketGroup", "1")
+    return {
+        "level": int(level),
+        "skills": choices,
+        "main": int(main)
+        if main.isdigit() and len(main) < 5 and int(main) in choices
+        else next(iter(choices)),
+        "xml": ET.tostring(root, encoding="unicode"),
+    }
 
 
 def _active_set(items: ET.Element) -> tuple[ET.Element, int]:
@@ -285,7 +342,7 @@ def _card(node: ET.Element, slot: str, *, include_mod_lines=False) -> dict:
     }
 
 
-def preview(raw: bytes | str, *, include_mod_lines=False) -> dict:
+def preview(raw: bytes | str, *, include_mod_lines=False, include_model=False) -> dict:
     """Только предложения. Выбранные слоты подтверждает игрок до изменения профиля."""
     items = _document(raw)
     selected, weapon_set = _active_set(items)
@@ -327,7 +384,9 @@ def preview(raw: bytes | str, *, include_mod_lines=False) -> dict:
         )
     if skipped:
         warnings.append(f"Пропущено занятых слотов — {skipped}. Проверь их вручную.")
+    model = combat_model(raw) if include_model else None
     return {
+        **({"model": model} if model else {}),
         "source": "Path of Building 2",
         "items": cards,
         "weapon_set": weapon_set,
@@ -336,9 +395,11 @@ def preview(raw: bytes | str, *, include_mod_lines=False) -> dict:
     }
 
 
-def read_preview(path: Path, *, include_mod_lines=False) -> dict:
+def read_preview(path: Path, *, include_mod_lines=False, include_model=False) -> dict:
     """Прочитать один локальный файл по выбору игрока."""
     if str(path).startswith(("\\\\", "//")) or not path.is_file():
         raise ValueError("Выбери локальный XML или текстовый файл с кодом PoB2.")
     with path.open("rb") as source:
-        return preview(source.read(MAX_BYTES + 1), include_mod_lines=include_mod_lines)
+        return preview(
+            source.read(MAX_BYTES + 1), include_mod_lines=include_mod_lines, include_model=include_model
+        )

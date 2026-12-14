@@ -194,7 +194,11 @@ class ImpactTests(unittest.TestCase):
         self.equip(ring("Spare", 70), True)
         self.s.items["Weapon2"] = gear.parse_item(COAT)
         self.s.set_sheet(SHEET)
-        first = self.s.examine(NEW)
+        self.s.examine(NEW)
+        self.assertEqual(self.s.slot, "Ring2")
+        self.s.select_slot("Ring1")
+        first = self.s.comparison()
+        assert first
         other = self.s.comparison("Ring2")
         assert other
         self.assertNotIn("Stone Guard", str(first["effect"]["risks"]))

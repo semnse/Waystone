@@ -3,6 +3,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QGridLayout, QLineEdit, QVBoxLayout
 
+import fitting
 import gear
 import journey as j
 import local_choice
@@ -272,6 +273,87 @@ def gear_percentages(result):
     return "Бонусы вещей · " + " · ".join(parts) if parts else ""
 
 
+def model_grid(s, col, result):
+    model = result["model"]
+    base = model["before"]
+    targets = [(s.slot, model)]
+    if s.slot in fitting.RINGS:
+        other = fitting.other_ring(s.slot)
+        second = (s.comparison(other) or {}).get("model")
+        if second:
+            targets = sorted([*targets, (other, second)])
+    grid = QGridLayout()
+    grid.setContentsMargins(0, 3, 0, 3)
+    grid.setHorizontalSpacing(14)
+    grid.setVerticalSpacing(5)
+    grid.setColumnStretch(0, 4)
+    grid.setColumnStretch(1, 2)
+    grid.addWidget(txt("По билду PoB2", "gold"), 0, 0)
+    grid.addWidget(txt("Сейчас", "caption"), 0, 1)
+    for i, (slot, _) in enumerate(targets, 2):
+        grid.setColumnStretch(i, 3)
+        grid.addWidget(
+            txt(
+                ("✓ " if slot == s.slot else "") + j.SLOTS[slot],
+                "strong",
+                True,
+                MINT if slot == s.slot else MUTED,
+            ),
+            0,
+            i,
+        )
+    fields = [
+        (model["key"], "Урон " + model["unit"]),
+        ("Life", "Здоровье"),
+        ("EnergyShield", "Энерг. щит"),
+        ("TotalEHP", "Эфф. здоровье"),
+    ]
+    fields += [(kind + "Resist", "Сопр. " + label) for kind, label in fitting.ELEMENTS.items()]
+    fields += [(kind + "MaximumHitTaken", "Макс. удар " + label) for kind, label in fitting.MAX_HITS.items()]
+    fields += [
+        ("MovementSpeedMod", "Скорость бега"),
+        ("HitChance", "Шанс попадания"),
+        ("SpiritUnreserved", "Свободный дух"),
+    ]
+    for key, label in fields:
+        before = base.get(key)
+        if before is None or (key != model["key"] and all(m["after"].get(key) == before for _, m in targets)):
+            continue
+        points = key.endswith("Resist") or key == "HitChance"
+
+        def display(number, field=key, pp=points):
+            return gear._fmt(round(number * (100 if field == "MovementSpeedMod" else 1), 2), "life") + (
+                "%" if pp or field == "MovementSpeedMod" else ""
+            )
+
+        n = grid.rowCount()
+        grid.addWidget(txt(label, "caption", True), n, 0)
+        grid.addWidget(txt(display(before), "caption", True), n, 1)
+        for i, (_, m) in enumerate(targets, 2):
+            after = m["after"].get(key)
+            text, color = "—", MUTED
+            if after is not None:
+                text = display(after)
+                if before != after:
+                    d = fitting.percent(before, after)
+                    change = (
+                        signed(after - before) + (" п. п." if points else "")
+                        if points or d is None
+                        else signed(d) + "%"
+                    )
+                    text += "  " + change
+                    color = MINT if after > before else COLOR["bad"]
+            grid.addWidget(txt(text, "strong", True, color), n, i)
+    col.addLayout(grid)
+    col.addWidget(
+        txt(
+            "Максимальный удар — сколько урона одного типа выдержит герой по модели PoB2. Условия боя взяты из экспорта.",
+            "small",
+            True,
+        )
+    )
+
+
 def _resistance_line(key, values, damage):
     before, after = values["before"], values["after"]
     spare, left = values["spare_before"], values["spare_after"]
@@ -422,7 +504,7 @@ def summary(col, result):
             if affected > 4:
                 text += f"   ·   ещё {affected - 4}"
             col.addWidget(row(txt(direction, "strong", color=color), (txt(text, "", True), 1)))
-    if not result.get("equip_error") and (relative := gear_percentages(result)):
+    if not result.get("equip_error") and not result.get("model") and (relative := gear_percentages(result)):
         col.addWidget(txt(relative, "caption", True))
     for risk in result["effect"]["risks"]:
         if risk != decision.get("why", lead):
@@ -441,7 +523,7 @@ def summary(col, result):
         col.addWidget(
             txt("При стандартных бонусах характеристик, до множителей и особых эффектов.", "small", True)
         )
-    if result["incomplete"]:
+    if result["incomplete"] and not result.get("model"):
         col.addWidget(txt(partial_label(result, compact=False), "caption", True, GOLD))
     if result.get("recovered_effects"):
         col.addWidget(

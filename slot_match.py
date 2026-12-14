@@ -23,7 +23,8 @@ def confirmation(
         # An active comparison can also refresh the worn ring. Only standalone
         # copies fill a free slot. The previous receipt alone is not a selection.
         if compared is not None and selected in options:
-            return selected if explicit else "Ring1"
+            reviewed_pair = compared == item and items and all(k in items for k in ("Ring1", "Ring2"))
+            return selected if explicit or reviewed_pair else "Ring1"
         return "Ring2" if items and "Ring1" in items and "Ring2" not in items else "Ring1"
     if selected in options and (compared == item or baseline):
         return selected

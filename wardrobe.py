@@ -27,13 +27,13 @@ SCAN = 2
 def import_file(path):
     if path.suffix.lower() == ".json":
         return character_file.read_preview(path, include_mod_lines=True)
-    return wardrobe_import.read_preview(path, include_mod_lines=True)
+    return wardrobe_import.read_preview(path, include_mod_lines=True, include_model=True)
 
 
 def preview_code(raw):
     if isinstance(raw, str) and raw.lstrip("\ufeff \t\r\n").startswith("{"):
         return character_file.preview(raw, include_mod_lines=True)
-    return wardrobe_import.preview(raw, include_mod_lines=True)
+    return wardrobe_import.preview(raw, include_mod_lines=True, include_model=True)
 
 
 def preferred_slot(item, staged, session, second=False):
@@ -243,6 +243,12 @@ class KitDialog(QDialog):
             "Предлагать изменения этого JSON до смены героя или закрытия Waystone", False, lambda _: None
         )
         lay.addWidget(self.follow)
+        self.use_build = check(
+            "Использовать билд для расчёта урона и защиты до выхода из Waystone",
+            False,
+            lambda _: self.validate(),
+        )
+        lay.addWidget(self.use_build)
         self.confirm = check(
             "Проверил слоты. Выбранные вещи надеты на моём герое", False, lambda _: self.validate()
         )
@@ -264,6 +270,7 @@ class KitDialog(QDialog):
             self.present(main.gear_link.pending, main.gear_link.path)
 
     def show_intro(self):
+        self.use_build.hide()
         self.follow.hide()
         self.follow.setChecked(False)
         self.origin_path = None
@@ -336,6 +343,14 @@ class KitDialog(QDialog):
         self.follow.setVisible(self.origin_path is not None)
         self.follow.setChecked(self.origin_path is not None and self.main.gear_link.path == self.origin_path)
         self.preview = data
+        model = data.get("model")
+        self.use_build.setVisible(bool(model))
+        if model:
+            main = model["skills"][model["main"]]
+            self.use_build.setText(
+                f"Это мой билд · ур. {model['level']} · {short(main, 28)} · считать урон и защиту в этом сеансе"
+            )
+        self.use_build.setChecked(False)
         self.selections = []
         self.confirm.setChecked(False)
         self.confirm.show()
@@ -443,6 +458,20 @@ class KitDialog(QDialog):
             # A PoB plan can describe intended gear. Only a confirmed live collection
             # or a matching character export can corroborate a recent comparison.
             s = self.main.s
+            model = self.preview.get("model") if self.use_build.isChecked() else None
+            if model:
+                if model["level"] != s.level:
+                    raise ValueError(
+                        "Уровень героя отличается от PoB2. Обнови экспорт или загрузи только вещи."
+                    )
+                if (
+                    self.selected != self.preview["items"]
+                    or self.preview["skipped"]
+                    or set(s.items) - set(self.selected)
+                ):
+                    raise ValueError(
+                        "Для расчёта сверь весь комплект и исходные слоты. Можно загрузить только вещи."
+                    )
             named = self.preview.get("name")
             confirmed = self.preview.get("collected") is True or (
                 bool(named)
@@ -450,6 +479,7 @@ class KitDialog(QDialog):
                 and self.preview.get("level") == s.level
             )
             self.learned = s.equip_many(self.selected, self.context, confirmed=confirmed)
+            s.attach_build(model, self.preview.get("weapon_set", 1))
         except (ValueError, OSError) as e:
             self.hint.setText(str(e))
             return

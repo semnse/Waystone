@@ -2,6 +2,7 @@
 
 import ctypes
 import datetime
+import multiprocessing
 import os
 import sys
 import traceback
@@ -33,6 +34,7 @@ import guide_update_view
 import impact_view
 import journey as j
 import library
+import pob_client
 import point_compare
 import tier_view
 import tree_source
@@ -153,6 +155,7 @@ class Window(QMainWindow):
         self.point = point_compare.PointCompare(self, backend)
         self.kit = wardrobe.ManualCopy(self)
         self.overlay = Overlay(self)
+        self.calculator = pob_client.Calculator(self)
         if not testing and sys.platform == "win32":
             self.tray = TrayControl(self, self.toggle_panel)
         self.refresh_screen(False)
@@ -322,6 +325,7 @@ class Window(QMainWindow):
             )
 
     def refresh_screen(self, keep=True):
+        self.calculator.sync()
         context = (self.s.context, self.s.awaiting_hero, self.s.group, self.page)
         keep = keep and context == self._view_context
         self._view_context = context
@@ -1019,6 +1023,25 @@ class Window(QMainWindow):
         self.overlay.compare()
         self.refresh_screen()
 
+    def change_fit(self, *, group=None, goal=None, focus=None):
+        if not self.player_ready():
+            return
+        s = self.s
+        if group is not None and s.build_model and group in s.build_model["skills"]:
+            s.build_model["main"] = group
+        if goal in ("damage", "defence"):
+            s.fit_goal = goal
+        if focus is not None and focus in [r["name"] for r in s.skills if r["active"]]:
+            current = s.player.get("fit_skills", {})
+            values = dict(current) if isinstance(current, dict) else {}
+            values[s.choice_key] = focus
+            if not s.select(fit_skills=values):
+                self.notice_text, self.notice_tone = s.warning, "warn"
+        s.reset_fit()
+        if s.candidate:
+            self.overlay.compare()
+        self.refresh_screen(False)
+
     def resume_comparison(self):
         """Keep a held item for the same player. Never save implicitly after confirmation."""
         self.notice_text = ""
@@ -1183,6 +1206,7 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         if self.tray and self.tray.handle_close(event):
             return
+        self.calculator.close()
         self.point.cancel()
         self.guide_sync.close()
         self.kit.discard()
@@ -1212,6 +1236,24 @@ def main():
     app.setStyle("Fusion")
     app.setStyleSheet(QSS)
     app.setWindowIcon(icon())
+    if "--fit-test" in sys.argv:
+        from fit_trial import run
+
+        try:
+            return run(app, Window, Path(sys.argv[-2]), Path(sys.argv[-1]))
+        except (
+            AssertionError,
+            RuntimeError,
+            ValueError,
+            OSError,
+            TypeError,
+            KeyError,
+            IndexError,
+            AttributeError,
+        ) as exc:
+            # Never open a crash dialog during unattended fixture verification.
+            sys.excepthook(type(exc), exc, exc.__traceback__)
+            return 1
     if "--friends-test" in sys.argv:
         from friends_trial import run
 
@@ -1253,13 +1295,14 @@ def main():
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
 
     def fail(typ, value, tb):
         # Never store the clipboard, trace locals or game chat.
         try:
             out = (
                 Path(sys.argv[-1])
-                if any(v in sys.argv for v in ("--friends-test", "--self-test", "--preview"))
+                if any(v in sys.argv for v in ("--friends-test", "--self-test", "--preview", "--fit-test"))
                 else app_home()
             )
             out.mkdir(exist_ok=True, parents=True)
@@ -1275,6 +1318,7 @@ if __name__ == "__main__":
                 and "--self-test" not in sys.argv
                 and "--preview" not in sys.argv
                 and "--friends-test" not in sys.argv
+                and "--fit-test" not in sys.argv
             ):
                 ctypes.windll.user32.MessageBoxW(
                     None,

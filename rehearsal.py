@@ -161,6 +161,9 @@ def impact_check(w, capture):
     w.inspect(coat, True)
     w.inspect(old, True)
     w.inspect(new)
+    # This exercise is about removing Copper Pact, even when fitting selects
+    # the safer second ring. Keep the original risk checks on the first slot.
+    w.change_slot("Ring1")
     first = s.comparison()
     assert first and "98" in first["lead"] and not first["effect"]["damage_pct"]
     capture(w.overlay, "no-stats")
@@ -191,6 +194,7 @@ def impact_check(w, capture):
     w.inspect(ring("Moon Coil", 20) + "\n+28% to Cold Resistance", True)
     s.set_sheet({"fire": 89, "cold": 97, "fire_cap": 75, "cold_cap": 75})
     w.inspect(ring("Dawn Loop", 70) + "\n+8% to Fire Resistance\n+12% to Cold Resistance")
+    w.change_slot("Ring1")
     for root in (w.view, w.overlay):
         answers = " ".join(q.text() for q in root.findChildren(QLabel) if q.isVisible())
         assert "запас 22 → 6" in answers and "запас 14 → 22" in answers
@@ -208,8 +212,10 @@ def impact_check(w, capture):
         life = (7 + n) * (-1 if n % 2 else 1)
         mana = n if n % 4 < 2 else -n
         s.examine(ring("Training Pair", 55 + life) + f"\n+{55 + mana} to maximum Mana")
+        s.select_slot("Ring1")
         assert s.vote(life > 0)
     w.inspect(ring("Other Ring", 68) + "\n+48 to maximum Mana")
+    w.change_slot("Ring1")
     trained = s.comparison()
     assert trained and trained["personal"]["direction"] == 1
     assert trained["verdict"] == "Есть плюсы и потери"
@@ -219,6 +225,7 @@ def impact_check(w, capture):
     w.view.ensureWidgetVisible(section, 10, 150)
     capture(w, "personal")
     w.inspect(ring("Conditional", 75) + "\n+20 to maximum Mana while moving")
+    w.change_slot("Ring1")
     partial = s.comparison()
     assert partial and partial["incomplete"] and not partial["personal"]
     capture(w, "unknown")
@@ -243,6 +250,7 @@ def context_check(w, capture):
         "\n+5% to Cold Resistance\n+5 to Strength\n+3 to Spirit\n+12% to Fire Resistance while moving"
     )
     w.inspect(found)
+    w.change_slot("Ring1")
     risk = s.comparison()
     assert risk and risk["incomplete"] and not risk["personal"] and not risk["sample"]
     assert len(risk["effect"]["risks"]) == 3  # Body armour, reservation, skill floor.
@@ -252,6 +260,7 @@ def context_check(w, capture):
         assert "Часть свойств не учтена" in text and "холодом +40%" in text
     capture(w.overlay, "mixed-risk")
     w.inspect(found.replace("Level 10", "Level 50"))
+    w.change_slot("Ring1")
     level = s.comparison()
     assert level and level["equip_error"]
     for root in (w.overlay, w.view):

@@ -371,7 +371,7 @@ def _resistances(suffix):
 # Убираем только известные метки игры. В скобках также встречаются условия.
 _MOD_TAG = re.compile(
     r" ?\((?:implicit|explicit|rune|enchant|crafted|desecrated|fractured|corrupted|"
-    r"собственное|руна|осквернено|зачарование)\)$"
+    r"собственное(?: свойство)?|руна|осквернено|очернено|зачарование)\)$"
 )
 _DEFENCE_MODS = {"armour", "evasion", "es"}
 _ATTRIBUTE_PAIRS = {
@@ -660,7 +660,22 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
 
         # Если невидимые символы изменили разбиение строк, используем нормализованные позиции.
         source = original if len(original) == len(lines) else lines
-        extra = affix_language.collect(source[sep + 2 + index : sep + 1 + end] if identified else [])
+        mods = source[sep + 2 + index : sep + 1 + end] if identified else []
+        extra = affix_language.collect(mods)
+        for header in headers:
+            if quality := re.fullmatch(r"(?:quality|качество):\s*\+?(\d{1,2})%", _HEADER_TAG.sub("", header)):
+                extra["quality"] = int(quality[1])
+        # The affix dictionary intentionally omits unfamiliar lines. Never send a
+        # silently shortened item to the character calculator.
+        meaningful = [
+            x
+            for x in mods
+            if x.strip("-")
+            and not x.startswith("{")
+            and _normal(x) not in {"corrupted", "осквернено", "осквернен", "mirrored", "отражено"}
+        ]
+        if len(meaningful) != len(extra["mod_lines"]):
+            extra["incomplete_mods"] = True
     return {
         "name": names[0],
         "base": names[-1],

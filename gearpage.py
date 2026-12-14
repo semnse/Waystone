@@ -251,11 +251,19 @@ def _comparison(window):
     if not old and verdict == "Нет надетой вещи":
         verdict = "В слоте пока нет отметки"
     decision = result.get("decision")
+    pending = window.calculator.pending and not (
+        result.get("model")
+        or result.get("equip_error")
+        or slot.startswith(("Flask", "Charm"))
+        or not old
+        or decision
+        and decision["action"] == "block"
+    )
     title = txt(
-        decision["title"] if decision else verdict,
+        "Считаю замену…" if pending else decision["title"] if decision else verdict,
         "display",
         True,
-        COLOR[decision["tone"] if decision else result["tone"]],
+        GOLD if pending else COLOR[decision["tone"] if decision else result["tone"]],
     )
     choose = combo(choices, slot, window.change_slot, 158)
     choose.setAccessibleName("Слот сравнения")
@@ -272,13 +280,21 @@ def _comparison(window):
         if not old and not result.get("equip_error"):
             why = window.baseline_hint("Запомнить как надетую")
         col.addWidget(row((txt(why, "strong", True), 1), txt(decision["source"], "gold")))
+        if result.get("alternative_risk"):
+            col.addWidget(txt(result["alternative_risk"], "caption", True, GOLD))
+        if result.get("model"):
+            impact_view.model_grid(s, col, result)
+        elif window.calculator.status and not slot.startswith(("Flask", "Charm")):
+            col.addWidget(txt(window.calculator.explanation(), "caption", True, GOLD))
+        if result.get("guide_line"):
+            col.addWidget(txt(result["guide_line"], "caption", True))
         if decision["detail"]:
             col.addWidget(txt(decision["detail"], "caption", True))
         if decision["damage"] and decision["why"] != decision["damage"]:
             col.addWidget(txt(decision["damage"], "caption", True))
         if votes := impact_view.choice_line(window, result):
             col.addWidget(votes)
-        elif decision["action"] in ("block", "wait"):
+        elif not result.get("model") and decision["action"] in ("block", "wait"):
             col.addWidget(
                 txt(
                     "Личный прогноз отключён для этой проверки. Сначала устрани ограничение или уточни свойства.",
@@ -435,6 +451,36 @@ def _examples(s, lay):
     lay.addWidget(card)
 
 
+def _fit_controls(window, lay):
+    s = window.s
+    model = s.build_model
+    if model:
+        options = [(impact_view.short(name, 19), k) for k, name in model["skills"].items()]
+        skill = combo(options, model["main"], lambda k: window.change_fit(group=k), 184)
+        skill.setAccessibleName("Умение PoB2")
+        goal = combo(
+            [("Урон умения", "damage"), ("Выживаемость", "defence")],
+            s.fit_goal,
+            lambda value: window.change_fit(goal=value),
+            159,
+        )
+        goal.setAccessibleName("Приоритет примерки")
+        lay.addWidget(
+            row((txt(window.calculator.status or "Умение для расчёта", "caption", True), 1), skill, goal)
+        )
+    else:
+        options = [(impact_view.short(v["name"], 21), v["name"]) for v in s.skills if v["active"]]
+        label = "По карточкам · для урона навыка загрузи свой билд PoB2 через «Мой комплект»."
+        controls = []
+        if options:
+            if not s.focus_skill:
+                options.insert(0, ("Умение из гайда", ""))
+            skill = combo(options, s.focus_skill, lambda name: window.change_fit(focus=name), 192)
+            skill.setAccessibleName("Основное умение из гайда")
+            controls.append(skill)
+        lay.addWidget(row((txt(label, "caption", True), 1), *controls))
+
+
 def equipment(self, lay):
     """Build the complete equipment page using only the current session snapshot."""
     s = self.s
@@ -446,6 +492,8 @@ def equipment(self, lay):
             btn("Сравнить из буфера", lambda: self.clip("inspect"), "" if s.candidate else "primary"),
         )
     )
+    if s.candidate and not s.awaiting_hero:
+        lay.addWidget(_comparison(self))
     if not s.awaiting_hero:
         kit = self.kit
         if kit.active:
@@ -498,6 +546,7 @@ def equipment(self, lay):
                     btn("Мой комплект", self.open_kit, "go" if s.items else "primary"),
                 )
             )
+        _fit_controls(self, lay)
         lay.addWidget(impact_view.status(self))
     if s.stage and not s.awaiting_hero:
         selected = "   ·   ".join(preferences.OPTIONS[k] for k in s.priorities)
@@ -554,7 +603,6 @@ def equipment(self, lay):
         lay.addWidget(card)
         return
     if s.candidate:
-        lay.addWidget(_comparison(self))
         impact_view.details(self, s.comparison(), lay)
     else:
         lay.addWidget(_first_steps(self))
