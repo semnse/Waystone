@@ -120,7 +120,7 @@ end
 -- Import into a disposable copy. The parent only receives a calculated build.
 local function refresh(q)
     calculator=nil
-    loadBuildFromXML(q.template,"Waystone")
+    if q.first then newBuild() else loadBuildFromXML(q.template,"Waystone") end
     assert(not __mainObject__.promptMsg)
     local tab=build.importTab
     local cfg=build.configTab
@@ -145,15 +145,40 @@ local function refresh(q)
     end
     tab:ImportItemsAndSkills(q.hero)
     build.itemsTab.activeItemSet.weaponSet=q.set
-    local mainIndex
+    local mainIndex,choices=nil,{}
     for i,group in ipairs(build.skillsTab.socketGroupList) do
         local gem=group.gemList[1]
         local name=gem and gem.gemData and gem.gemData.name
         if name==q.skill and group.enabled then
             if not mainIndex or i==q.group then mainIndex=i end
         end
+        if q.first and group.enabled and name then
+            table.insert(choices,{index=i,name=name,supports=#group.gemList})
+        end
         if q.reserveFloor and (name=="Herald of Blood" or name=="Herald of Ash" or name=="Attrition") then
             group.enabled,group.set1,group.set2,group.set3=true,true,true,true
+        end
+    end
+    if q.first then
+        -- Keep the guide preference when it works. Otherwise try supported skills first.
+        table.sort(choices,function(a,b)
+            if (a.index==mainIndex) ~= (b.index==mainIndex) then return a.index==mainIndex end
+            if a.supports~=b.supports then return a.supports>b.supports end
+            return a.index<b.index
+        end)
+        mainIndex=nil
+        build.itemsTab:PopulateSlots()
+        for _,choice in ipairs(choices) do
+            build.mainSocketGroup=choice.index
+            build.buildFlag=true
+            runCallback("OnFrame")
+            local main=build.calcsTab.mainEnv.player.mainSkill
+            local metric=main.skillData.showAverage and "AverageDamage" or "CombinedDPS"
+            if main.activeEffect.grantedEffect.name==choice.name and (build.calcsTab.mainOutput[metric] or 0)>0 then
+                mainIndex=choice.index
+                q.skill=choice.name
+                break
+            end
         end
     end
     if not mainIndex then return {error="skill"} end

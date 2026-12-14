@@ -42,6 +42,11 @@ if ($LASTEXITCODE -ne 0 -or !(Test-Path "$stage\preview\Waystone.ico")) {throw "
 & $Python -m PyInstaller --log-level WARN --windowed --onedir --name Waystone --icon "$stage\preview\Waystone.ico" @dataArgs --exclude-module tkinter --exclude-module unittest --workpath "$stage\work" --distpath "$stage\dist" --specpath $stage "$PSScriptRoot\waystone.py"
 if ($LASTEXITCODE -ne 0) {throw "Packaging failed"}
 $dist = Join-Path $stage "dist\Waystone"
+$companion = Join-Path $dist "PoB2"
+New-Item -ItemType Directory -Path $companion | Out-Null
+foreach ($name in @("AutoSnapshot.lua", "README.md")) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot "distribution\PoB2\$name") -Destination $companion
+}
 foreach ($name in ($localOnly + $included)) {
     $original = Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $name) -Algorithm SHA256
     $packed = Get-FileHash -LiteralPath (Join-Path $dist "_internal\$name") -Algorithm SHA256

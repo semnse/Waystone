@@ -84,6 +84,7 @@ def badge_link(text, fn, mark):
 
 def dashboard(self: "Window", lay):
     s = self.s
+    self.pob_connection.panel(lay)
     lay.addWidget(Landscape(s))
     if not s.stage:
         box, body = panel("НАЧАЛО РАБОТЫ", gap=13)
@@ -790,6 +791,7 @@ def equipment(self: "Window", lay):
 
 def settings(self: "Window", lay):
     s = self.s
+    self.pob_connection.panel(lay, settings=True)
     lay.addWidget(
         section(
             "Настройки",
@@ -1050,7 +1052,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "Waystone 2.6.0   ·   Справочник пассивок GGG от 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
+            "Waystone 2.7.0   ·   Справочник пассивок GGG от 13.12.2026. This product isn't affiliated with or endorsed by Grinding Gear Games in any way.",
             "caption",
             True,
         )

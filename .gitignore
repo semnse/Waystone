@@ -22,6 +22,9 @@ dist/
 profile.json
 recovery*.json
 poe_api_response.json
+AutoSnapshot.txt
+Settings.xml
+WaystoneLink.txt
 Client.txt
 verification/
 ITERATIONS.md

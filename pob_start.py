@@ -9,6 +9,8 @@ from ctypes import wintypes as wt
 from pathlib import Path
 from threading import Thread
 
+import pob_setup
+
 EXE = "Path of Building-PoE2.exe"
 SETTING = "start_pob"
 MISSING = "Автозапуск PoB2 · проверь установку в Programs\\Path of Building 2."
@@ -76,10 +78,10 @@ def _running(exe: Path) -> bool:
         kernel.CloseHandle(snapshot)
 
 
-def _launch(exe: Path, kernel):
+def _launch(exe: Path, kernel, interactive=False):
     startup = subprocess.STARTUPINFO()
     startup.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    startup.wShowWindow = _SW_SHOWMINNOACTIVE
+    startup.wShowWindow = 1 if interactive else _SW_SHOWMINNOACTIVE
     # Frozen Waystone uses its bundled DLL directory. PoB must load its own libraries.
     # Do this at startup, before creating the calculator or any helper threads.
     bundle = getattr(sys, "_MEIPASS", None)
@@ -135,7 +137,7 @@ def _minimize_main(proc, user, deadline):
         time.sleep(0.01)
 
 
-def start(data: dict) -> str:
+def start(data: dict, *, interactive=False) -> str:
     """Called only by the primary interactive instance after acquiring active.lock."""
     if sys.platform != "win32" or data.get(SETTING) is not True:
         return ""
@@ -145,12 +147,21 @@ def start(data: dict) -> str:
     # Never derive an executable path or command from a profile, imported build or JSON.
     exe = Path(root) / "Programs" / "Path of Building 2" / EXE
     try:
+        if data.get(pob_setup.MODE) in (pob_setup.WAITING, pob_setup.LINKED):
+            folder = pob_setup.editor(Path(root) / "Waystone")
+            if not pob_setup.ready(folder):
+                return "Проверь подключение PoB2 в настройках Waystone."
+            exe = folder / EXE
+            interactive = interactive or data[pob_setup.MODE] == pob_setup.WAITING
         if not exe.is_file() or exe.is_symlink() or exe.parent.is_junction() or exe.parent.is_symlink():
             return MISSING
         if _running(exe):
             return ""
         kernel = c.WinDLL("kernel32")
         kernel.SetDllDirectoryW.argtypes = [wt.LPCWSTR]
+        if interactive:
+            _launch(exe, kernel, interactive=True)
+            return ""
         proc = _launch(exe, kernel)
         Thread(
             target=_minimize_main, args=(proc, c.WinDLL("user32"), time.monotonic() + 12), daemon=True

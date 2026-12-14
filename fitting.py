@@ -273,7 +273,8 @@ def apply_model(result, item, slot, reply, goal="damage"):
             warning = warning or f"Без старой вещи {available:g} {label}, нужно {need}."
         if after.get(attr, 0) < after.get("Req" + attr, 0):
             warning = warning or f"Останется {after.get(attr, 0):g} {label}, нужно {after['Req' + attr]:g}."
-    if after.get("SpiritUnreserved", 0) < 0:
+    uncertain_spirit = base.get("SpiritUnreserved", 0) < 0 and after.get("SpiritUnreserved", 0) < 0
+    if after.get("SpiritUnreserved", 0) < 0 and not uncertain_spirit:
         warning = warning or "Не хватит духа для поддержания умений."
     for kind, label in ELEMENTS.items():
         stat = kind + "Resist"
@@ -290,6 +291,12 @@ def apply_model(result, item, slot, reply, goal="damage"):
     if warning:
         action, title, why = "block", "Не надевай", warning
         result["model_risk"] = warning
+    elif uncertain_spirit:
+        action, title, why = (
+            "wait",
+            "Проверь дух",
+            "В исходном билде уже не хватает духа по расчёту PoB2. Сверь резервы в игре.",
+        )
     elif (
         data.get("partial")
         or item.get("partial")

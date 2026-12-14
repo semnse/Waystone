@@ -35,6 +35,7 @@ import impact_view
 import journey as j
 import library
 import pob_client
+import pob_connect
 import pob_start
 import pob_sync
 import point_compare
@@ -153,6 +154,7 @@ class Window(QMainWindow):
             self.keys = Hotkeys(self)
         self.gear_link = wardrobe.EquipmentLink()
         self.build_watcher = pob_sync.Watcher()
+        self.pob_connection = pob_connect.Setup(self)
         self.guide_sync = guide_update_view.Updates(self)
         backend = point_compare.GameCopy(int(self.winId())) if self.keys else None
         self.point = point_compare.PointCompare(self, backend)
@@ -391,8 +393,10 @@ class Window(QMainWindow):
         if previous != self.s.context:
             self.build_watcher.close()
             self.build_watcher = pob_sync.Watcher()
+        linked = self.pob_connection.poll() or linked
         if not self.kit.active and not self.kit.items and not QApplication.activeModalWidget():
             linked = self.build_watcher.poll(self.s) or linked
+            changed = changed or previous != self.s.context
         if not changed:
             if linked:
                 self.refresh_screen()
@@ -1247,6 +1251,7 @@ class Window(QMainWindow):
             return
         self.calculator.close()
         self.build_watcher.close()
+        self.pob_connection.close()
         self.point.cancel()
         self.guide_sync.close()
         self.kit.discard()

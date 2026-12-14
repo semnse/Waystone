@@ -13,6 +13,7 @@ import character_file
 import equipment_link
 import journey
 import pob_runtime
+import pob_setup
 import wardrobe_import
 
 KEY = "auto_build"
@@ -26,7 +27,7 @@ def digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def _read(path, stamp):
+def _read(path, stamp, *, original_name=False):
     if path.name.casefold() != "poe_api_response.json":
         raise ValueError("Нужен локальный poe_api_response.json из папки PoB2.")
     raw = equipment_link.read_stable(path, stamp)
@@ -40,7 +41,7 @@ def _read(path, stamp):
     if (
         not isinstance(tree, dict)
         or not isinstance(tree.get("hashes"), list)
-        or not tree["hashes"]
+        or (not tree["hashes"] and level > 2)
         or len(tree["hashes"]) > 1024
         or not isinstance(tree.get("specialisations"), dict)
         or not isinstance(tree.get("quest_stats"), list)
@@ -67,7 +68,47 @@ def _read(path, stamp):
     # Item order and character experience do not change combat.
     hero["equipment"].sort(key=lambda item: (item["inventoryId"], item.get("x", 0)))
     version = digest([level, hero["class"], slots, hero["skills"], hero["jewels"], tree])
-    return name.casefold(), identity, hero, slots, version
+    return name if original_name else name.casefold(), identity, hero, slots, version
+
+
+def _first_request(s, path, stamp):
+    if stamp[3] <= s.data.get("pob_after", 0):
+        return None
+    try:
+        display, identity, hero, slots, version = _read(path, stamp, original_name=True)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        raw = json.loads(equipment_link.read_stable(path, stamp).decode("utf-8-sig"))
+        if isinstance(raw, dict) and isinstance(raw.get("characters"), list):
+            s.sync_notice = (
+                "Выбери героя в PoB2 и нажми Use selected character."
+                if raw["characters"]
+                else "На аккаунте нет героев PoE 2."
+            )
+            return None
+        raise
+    name = display.casefold()
+    known = s.snap.get("name", "").casefold()
+    if s.snap.get("character_confirmed") and known != name:
+        s.sync_notice = "В игре и PoB2 разные герои. Проверь выбор в PoB2."
+        return None
+    if known == name and s.snap.get("level") and hero["level"] != s.snap["level"]:
+        s.sync_notice = "Жду снимок текущего уровня из PoB2."
+        return None
+    if not re.fullmatch(r"\w{1,64}", name) or s.data.get("pob_target") not in ("", name):
+        raise ValueError
+    if s.data.get("pob_start_items") != digest(s.items):
+        s.sync_notice = "Комплект изменился. Отключи и повтори подключение."
+        return None
+    # The child's first import starts with no template and no account fields.
+    message = {
+        "first": True,
+        "hero": hero,
+        "skill": s.focus_skill,
+        "set": s.sheet.get("weapon_set", 1) if not s.stale else 1,
+    }
+    if s.snap.get("area_id") and isinstance(s.act, int) and 1 <= s.act <= 7:
+        message["penalty"] = -10 * (s.act - 1)
+    return message, slots, version, (display, identity, hero["level"])
 
 
 def _cache(s, token):
@@ -178,7 +219,32 @@ def _revert(s, old):
         s.player[KEY] = old
 
 
+def stop_managed(s, *, unlink=False):
+    previous = dict(s.data)
+    old = s.player.get(KEY)
+    if unlink:
+        s.player.pop(KEY, None)
+    for key in (pob_setup.MODE, "pob_owner", "pob_after", "pob_target", "pob_start_items"):
+        s.data.pop(key, None)
+    s.data["start_pob"] = False
+    s.data["pob_later"] = True
+    if not s.save():
+        s.data = previous
+        _revert(s, old)
+        return False
+    if unlink and old:
+        _forget(s, old["cache"])
+    s.sync_notice = ""
+    try:
+        pob_setup.command(s.home, "off")
+    except (ValueError, OSError):
+        s.warning = "Билд отключён. Проверь паузу Auto snapshot в PoB2."
+    return True
+
+
 def disable(s):
+    if s.player.get(KEY, {}).get("managed"):
+        return stop_managed(s, unlink=True)
     old = s.player.pop(KEY, None)
     if old is not None and not s.save():
         s.player[KEY] = old
@@ -268,7 +334,9 @@ def request(s, path, stamp):
     name, identity, hero, slots, version = _read(path, stamp)
     if identity != link["identity"] or name != s.context[0].casefold() or link["owner"] != _owner(s):
         raise ValueError
-    if hero["level"] != s.level:
+    if hero["level"] != s.level and (
+        s.snap.get("level") or hero["level"] < s.level or not link.get("managed")
+    ):
         s.sync_notice = "Уровень в PoB2 и журнале различается. Жду обновление."
         return None
     old = set(link["nodes"])
@@ -277,12 +345,13 @@ def request(s, path, stamp):
         raise ValueError
     m = s.build_model
     auto_floor = FLOOR in m["xml"]
-    if auto_floor and isinstance(s.act, int) and 1 <= s.act <= 7:
+    campaign = auto_floor or (link.get("managed") and s.snap.get("area_id"))
+    if campaign and isinstance(s.act, int) and 1 <= s.act <= 7:
         version = digest([version, s.act])
     if version == link.get("version"):
         s.sync_notice = WAIT if added or removed else ""
         return None
-    # Only the explicitly labelled campaign estimate is adjusted with progression.
+    # Never transfer the custom reservation estimate from a different character.
     reward = any("spirit" in str(v).lower() for v in hero["passives"]["quest_stats"])
     q = {
         "hero": hero,
@@ -295,36 +364,74 @@ def request(s, path, stamp):
         "reserveFloor": auto_floor,
         "spiritReward": reward,
     }
-    if auto_floor and isinstance(s.act, int) and 1 <= s.act <= 7:
+    if campaign and isinstance(s.act, int) and 1 <= s.act <= 7:
         q["penalty"] = -10 * (s.act - 1)
     return q, slots, version
 
 
-def apply(s, reply, slots, version, stamp):
+def apply(s, reply, slots, version, stamp, first=None):
     """Commit a complete, verified server snapshot once. No training or implicit slot guessing."""
     if reply.get("error") == "tree":
         s.sync_notice = WAIT
         return
+    if reply.get("error") == "skill":
+        s.sync_notice = "PoB2 не нашёл умение с уроном. Проверь камни и активный набор."
+        return
     data = wardrobe_import.preview(reply["xml"], include_mod_lines=True, include_model=True)
     model = data["model"]
-    link = s.player[KEY]
+    if not model:
+        raise ValueError
+    level = first[2] if first else s.level
+    if not first and s.player[KEY].get("managed") and not s.snap.get("level"):
+        level = max(s.level, model["level"])
+    weapon_set = data["weapon_set"] if first else s.player[KEY]["set"]
+    skill = model["skills"][model["main"]] if first else s.focus_skill
     if (
         data["skipped"]
         or set(data["items"]) != set(slots)
-        or model["level"] != s.level
-        or data["weapon_set"] != link["set"]
-        or model["skills"][model["main"]] != s.focus_skill
+        or model["level"] != level
+        or data["weapon_set"] != weapon_set
+        or model["skills"][model["main"]] != skill
         or any(
-            k not in journey.slots_for(v) or not v["identified"] or v["unmet"] or v["level"] > s.level
+            k not in journey.slots_for(v) or not v["identified"] or v["unmet"] or v["level"] > level
             for k, v in data["items"].items()
         )
     ):
         raise ValueError
+    if first:
+        display, identity, _ = first
+        name = display.casefold()
+        if s.data.get(pob_setup.MODE) != pob_setup.WAITING:
+            raise ValueError
+        if not s.snap.get("character_confirmed"):
+            if s.data["players"].get(name, {}).get("items") and name != s.context[0].casefold():
+                s.sync_notice = "Подтверди сохранённого героя в Waystone."
+                return
+            s.track.confirm_character(display)
+            s.tick()
+        if s.context[0].casefold() != name or s.awaiting_hero or (s.snap["level"] and s.level != level):
+            raise ValueError
+        if s.player.get(KEY) or s.data.get("pob_start_items") != digest(s.items):
+            raise ValueError
+        link = {
+            "path": str(pob_setup.response(s.home)),
+            "owner": _owner(s),
+            "identity": identity,
+            "set": weapon_set,
+            "items": {},
+            "remote": {},
+            "cache": None,
+            "managed": True,
+        }
+        if s.snap.get("area_id") and isinstance(s.act, int) and 1 <= s.act <= 7:
+            version = digest([version, s.act])
+    else:
+        link = s.player[KEY]
     reported = {k: s.catalog.store(v) for k, v in data["items"].items()}
     merged = dict(reported)
     edits = {}
     # Preserve a newer local F6/undo while PoB2 still reports the previous item.
-    for k in set(s.items) | set(link["items"]):
+    for k in () if first else set(s.items) | set(link["items"]):
         if slots.get(k) != link["remote"].get(k):
             continue
         local = s.items.get(k)
@@ -347,12 +454,28 @@ def apply(s, reply, slots, version, stamp):
         remote=slots,
         items=_fingerprints(reported),
         edits=edits,
-        skill=s.focus_skill,
+        skill=skill,
         goal=s.fit_goal,
     )
+    old_level = s.player.get("level")
+    old_options = dict(s.data) if first else {}
+    if first:
+        s.data.update(pob_setup=pob_setup.LINKED, pob_owner=s.context[0])
+        for k in ("pob_target", "pob_after", "pob_start_items"):
+            s.data.pop(k, None)
+    if link.get("managed"):
+        s.player["level"] = level
     s.player[KEY] = new
     if not s._save_gear(merged, None):
-        s.player[KEY] = link
+        if first:
+            s.player.pop(KEY, None)
+            s.data = old_options
+        else:
+            s.player[KEY] = link
+        if old_level is None:
+            s.player.pop("level", None)
+        else:
+            s.player["level"] = old_level
         _forget(s, token)
         raise ValueError
     _forget(s, link["cache"])
@@ -366,6 +489,7 @@ def apply(s, reply, slots, version, stamp):
 
 def _current(s):
     return (
+        s.data.get(pob_setup.MODE),
         s.context,
         s.level,
         frozenset(s.known),
@@ -417,9 +541,10 @@ class Watcher:
 
     def _poll(self, s, path):
         stamp = equipment_link._snapshot(path)
+        connecting = s.data.get(pob_setup.MODE) == pob_setup.WAITING
         mark = (s.context, s.level, frozenset(s.known), s.act, str(path), stamp)
         if self.job:
-            (prior, owner, slots, version), raw = self.job
+            (prior, owner, slots, version, first), raw = self.job
             if prior != mark or owner != _current(s):
                 self.close()
                 self.processed = None
@@ -440,7 +565,7 @@ class Watcher:
             if equipment_link._snapshot(path) != stamp or _current(s) != owner:
                 self.processed = None
                 return
-            apply(s, reply, slots, version, stamp)
+            apply(s, reply, slots, version, stamp, first)
             self.last = stamp[3]
             return
         if mark == self.processed:
@@ -450,27 +575,30 @@ class Watcher:
             self.processed = None
             return
         self.processed = mark
-        pending = request(s, path, stamp)
+        pending = _first_request(s, path, stamp) if connecting else request(s, path, stamp)
         if not pending:
             self.last = stamp[3]
             return
-        message, slots, version = pending
-        self._start(s, message, (mark, _current(s), slots, version))
+        message, slots, version, *initial = pending
+        self._start(s, message, (mark, _current(s), slots, version, initial[0] if initial else None))
 
     def poll(self, s):
         old = (self.status, id(s.build_model))
         link = s.player.get(KEY)
-        if not isinstance(link, dict) or s.awaiting_hero or not link.get("path") or not s.build_model:
+        connecting = s.data.get(pob_setup.MODE) == pob_setup.WAITING
+        if not connecting and (
+            not isinstance(link, dict) or s.awaiting_hero or not link.get("path") or not s.build_model
+        ):
             self.close()
             self.observed = self.processed = self.last = None
             self.status = ""
         else:
             try:
-                self._poll(s, Path(link["path"]))
+                self._poll(s, pob_setup.response(s.home) if connecting else Path(link["path"]))
             except OSError:
                 self.close()
                 self.observed = self.processed = None
-                s.sync_notice = "Снимок недоступен. Проверь PoB2 и путь к файлу."
+                s.sync_notice = "" if connecting else "Снимок недоступен. Проверь PoB2 и путь к файлу."
             except (
                 ValueError,
                 KeyError,
@@ -483,11 +611,15 @@ class Watcher:
                 ET.ParseError,
             ):
                 self.close()
-                s.sync_notice = INVALID
+                s.sync_notice = (
+                    "Жду полный снимок героя, экипировки и умений из PoB2." if connecting else INVALID
+                )
             if self.job:
                 self.status = "Обновляю билд из PoB2…"
             elif s.sync_notice:
                 self.status = s.sync_notice
+            elif s.data.get(pob_setup.MODE) == pob_setup.WAITING:
+                self.status = "В PoB2 нажми Authorize with Path of Exile и подтверди вход в браузере."
             elif self.last is None or time.time() - self.last / 1e9 > 300:
                 self.status = "Сохранённый билд · для обновлений открой PoB2"
             else:

@@ -126,14 +126,17 @@ def _checked_files(root, verified):
             or name.startswith(("_internal/PySide6/", "_internal/shiboken6/"))
         ) and path.suffix.lower() in {".dll", ".pyd"}
         translation = name.startswith("_internal/PySide6/translations/") and name.endswith(".qm")
-        ensure(name in APP_FILES or native or translation, "Unexpected file type in distribution")
+        ensure(
+            name in APP_FILES or name in OPTIONAL_POB or native or translation,
+            "Unexpected file type in distribution",
+        )
         files[name] = path
     ensure(set(files) | set(ignored) == set(verified), "Files missing from verified build")
     ensure(LOCAL_DATA <= set(ignored), "Expected a full local build with all three data files")
     files["НАЧНИ ЗДЕСЬ.txt"] = HERE / "START.md"
-    for name in NOTICES | OPTIONAL_POB:
+    for name in NOTICES:
         files[name] = HERE / name
-    for path in [files["НАЧНИ ЗДЕСЬ.txt"], *(files[name] for name in NOTICES | OPTIONAL_POB)]:
+    for path in [files["НАЧНИ ЗДЕСЬ.txt"], *(files[name] for name in NOTICES)]:
         ensure(
             path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(HERE),
             "Missing or linked instruction or third-party notice",

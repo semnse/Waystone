@@ -17,6 +17,7 @@ import guide_updates
 import guides
 import journey as j
 import local_choice
+import pob_setup
 import pob_sync
 import preferences
 import recommendation
@@ -197,6 +198,22 @@ class Session:
         self.sync_notice = ""
         self.scan()
         self.tick()
+        # Without a game log, restore the identity already chosen in the editor.
+        # Never carry this confirmation into a different game login.
+        owner = self.data.get("pob_owner")
+        if (
+            self.data.get(pob_setup.MODE) == pob_setup.LINKED
+            and isinstance(owner, str)
+            and owner
+            and not self.snap.get("name")
+            and not self.snap.get("session_start")
+            and self.data["players"].get(owner.casefold(), {}).get(pob_sync.KEY)
+        ):
+            try:
+                self.track.confirm_character(owner)
+                self.tick()
+            except ValueError:
+                pass
 
     def save(self):
         try:
