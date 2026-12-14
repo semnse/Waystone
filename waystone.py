@@ -35,6 +35,7 @@ import impact_view
 import journey as j
 import library
 import pob_client
+import pob_start
 import pob_sync
 import point_compare
 import tier_view
@@ -1319,7 +1320,11 @@ def main():
                 return 0
         QMessageBox.information(None, "Waystone", "Приложение уже открыто или папка профиля занята.")
         return 0
-    window = Window(Session(home, game_builds()))
+    session = Session(home, game_builds())
+    startup_warning = pob_start.start(session.data)
+    if startup_warning and not session.warning:
+        session.warning = startup_warning
+    window = Window(session)
     if window.tray:
         window.tray.listen(home)
     if "--resume-panel" in sys.argv:

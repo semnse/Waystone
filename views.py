@@ -8,6 +8,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QSizePolicy
 
 import journey as j
+import pob_start
 from artwork import Landscape, with_icon
 from design import (
     GOLD,
@@ -859,6 +860,13 @@ def settings(self: "Window", lay):
             "При новом входе игра может сообщить имя только на следующем уровне. До этого подтверди, за кого играешь. При смене героя и при обрезанном журнале список пассивок может быть неполным.",
             "caption",
             True,
+        )
+    )
+    b.addWidget(
+        check(
+            "Запускать PoB2 свёрнутым вместе с Waystone",
+            s.data.get(pob_start.SETTING) is True,
+            lambda v: self.setting(pob_start.SETTING, v),
         )
     )
     lay.addWidget(box)
