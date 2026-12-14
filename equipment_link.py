@@ -59,7 +59,7 @@ def _snapshot(path: Path):
     return _stamp(_checked_stat(path))
 
 
-def _read(path, expected, rich=False):
+def read_stable(path, expected):
     if not 0 < expected[2] <= character_file.MAX_BYTES:
         raise ValueError("Выбранный файл пуст или слишком велик.")
     with path.open("rb") as stream:
@@ -70,7 +70,11 @@ def _read(path, expected, rich=False):
             raise ValueError(_CHANGED)
     if _snapshot(path) != expected:
         raise ValueError(_CHANGED)
-    return character_file.preview(raw, include_mod_lines=rich)
+    return raw
+
+
+def _read(path, expected, rich=False):
+    return character_file.preview(read_stable(path, expected), include_mod_lines=rich)
 
 
 class EquipmentLink:

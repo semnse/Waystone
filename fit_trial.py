@@ -82,9 +82,14 @@ def run(app, window_type, engine_home, out):
         kit.show()
         kit.present(wardrobe.preview_code(example()))
         kit.use_build.setChecked(True)
+        kit.remember.setChecked(True)
         kit.confirm.setChecked(True)
         kit.apply()
         assert kit.applied == 8 and s.build_model, kit.hint.text()
+        reopened = Session(root, planner, log)
+        assert (
+            reopened.build_model and reopened.focus_skill == s.focus_skill and reopened.model_changes() == {}
+        )
         w.refresh_screen(False)
 
         def settle():
@@ -134,15 +139,19 @@ def run(app, window_type, engine_home, out):
             w.inspect(ru, True)
             settle()
             assert s.items["Ring2"]["name"] == "Обновление"
+            reopened = Session(root, planner, log)
+            assert "Ring2" in (reopened.model_changes() or {})
             w.inspect(en)
             same = settle()
             assert s.slot == "Ring2" and same["model"]["damage"] == 0, (s.slot, same["model"]["damage"])
             w.undo_gear()
             restored = settle()
             assert restored["model"] == one["model"]
+            assert Session(root, planner, log).model_changes() == {}
             assert "PathOfBuilding2" not in s.path.read_text(encoding="utf8")
             result = {
                 "verified": True,
+                "automatic_restore": True,
                 "en_ru_identical": True,
                 "slot": "Ring2",
                 "main": one["model"],

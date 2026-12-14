@@ -17,6 +17,7 @@ import guide_updates
 import guides
 import journey as j
 import local_choice
+import pob_sync
 import preferences
 import recommendation
 import slot_match
@@ -193,6 +194,7 @@ class Session:
         self.fit_goal = "damage"
         self.build_model = None
         self._model_cards = {}
+        self.sync_notice = ""
         self.scan()
         self.tick()
 
@@ -233,6 +235,7 @@ class Session:
         if s == self.snap:
             return False
         before = self.context
+        was_ready = not self.awaiting_hero
         self.snap = s
         if before != self.context:
             self.clear_candidate()
@@ -260,6 +263,9 @@ class Session:
                     )
             self.save()
         self.refresh()
+        if before != self.context or (not was_ready and not self.awaiting_hero):
+            pob_sync.restore(self)
+        pob_sync.advance(self)
         return True
 
     def refresh(self):
@@ -635,6 +641,7 @@ class Session:
 
     def attach_build(self, model, weapon_set):
         self._fit_reply = None
+        self._comparison_cache.clear()
         self._model_cards.clear()
         self.build_model = None
         if model:
@@ -816,7 +823,13 @@ class Session:
             return None
         previous = self.items.get(self.slot)
         stored = self.catalog.store(item)
-        learned = self._replace({self.slot: stored}, True)
+        prior = pob_sync.pending_edit(self, item, stored)
+        try:
+            learned = self._replace({self.slot: stored}, True)
+        except ValueError:
+            if prior is not None:
+                self.player[pob_sync.KEY] = prior
+            raise
         self.undo = (self.slot, previous)
         self._last_equipped = item
         if self.build_model:
@@ -836,7 +849,7 @@ class Session:
         self.refresh()
         self.save()
 
-    def equip_many(self, selected, context, *, confirmed=False):
+    def equip_many(self, selected, context, *, confirmed=False, remember=None, weapon_set=1):
         """Commit only the reviewed slots, in one write with one undo operation."""
         self.require_hero()
         if not selected or self.context != context:
@@ -854,7 +867,21 @@ class Session:
                 raise ValueError("Проверь слоты, уровень и требования выбранных вещей.")
             replacements[slot] = self.catalog.store(item)
         previous = dict(self.items)
-        learned = self._replace(replacements, confirmed)
+        old = self.player.get(pob_sync.KEY)
+        if remember:
+            self.player[pob_sync.KEY] = pob_sync._binding(self, remember, weapon_set, replacements)
+        else:
+            self.player.pop(pob_sync.KEY, None)
+        try:
+            learned = self._replace(replacements, confirmed)
+        except ValueError:
+            failed = self.player.get(pob_sync.KEY, {})
+            pob_sync._revert(self, old)
+            pob_sync._forget(self, failed.get("cache"))
+            raise
+        self.sync_notice = ""
+        if isinstance(old, dict):
+            pob_sync._forget(self, old.get("cache"))
         self.undo = ("@kit", previous)
         self._last_equipped = None
         for key, stored in replacements.items():

@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 import character_file
 import gear
 import journey as j
+import pob_sync
 import wardrobe_import
 from design import GOLD, MINT, MUTED, btn, check, combo, frame, line, row, txt
 from equipment_link import EquipmentLink
@@ -249,6 +250,12 @@ class KitDialog(QDialog):
             lambda _: self.validate(),
         )
         lay.addWidget(self.use_build)
+        self.remember = check(
+            "Подгружать при запуске · сохранить копию билда на этом компьютере",
+            False,
+            lambda _: None,
+        )
+        lay.addWidget(self.remember)
         self.confirm = check(
             "Проверил слоты. Выбранные вещи надеты на моём герое", False, lambda _: self.validate()
         )
@@ -271,6 +278,7 @@ class KitDialog(QDialog):
 
     def show_intro(self):
         self.use_build.hide()
+        self.remember.hide()
         self.follow.hide()
         self.follow.setChecked(False)
         self.origin_path = None
@@ -348,9 +356,11 @@ class KitDialog(QDialog):
         if model:
             main = model["skills"][model["main"]]
             self.use_build.setText(
-                f"Это мой билд · ур. {model['level']} · {short(main, 28)} · считать урон и защиту в этом сеансе"
+                f"Это мой билд · ур. {model['level']} · {short(main, 28)} · считать урон и защиту"
             )
         self.use_build.setChecked(False)
+        self.remember.setChecked(bool(self.main.s.player.get(pob_sync.KEY)))
+        self.remember.hide()
         self.selections = []
         self.confirm.setChecked(False)
         self.confirm.show()
@@ -418,6 +428,9 @@ class KitDialog(QDialog):
         self.validate()
 
     def validate(self):
+        self.remember.setVisible(
+            bool(self.context[0] and self.preview.get("model")) and self.use_build.isChecked()
+        )
         self.selected = {}
         conflict = False
         for select, box, before, item in self.selections:
@@ -478,8 +491,15 @@ class KitDialog(QDialog):
                 and named.casefold() == s.snap.get("name", "").casefold()
                 and self.preview.get("level") == s.level
             )
-            self.learned = s.equip_many(self.selected, self.context, confirmed=confirmed)
-            s.attach_build(model, self.preview.get("weapon_set", 1))
+            weapon_set = self.preview.get("weapon_set", 1)
+            self.learned = s.equip_many(
+                self.selected,
+                self.context,
+                confirmed=confirmed,
+                remember=model if self.remember.isChecked() else None,
+                weapon_set=weapon_set,
+            )
+            s.attach_build(model, weapon_set)
         except (ValueError, OSError) as e:
             self.hint.setText(str(e))
             return

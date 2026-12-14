@@ -35,6 +35,7 @@ import impact_view
 import journey as j
 import library
 import pob_client
+import pob_sync
 import point_compare
 import tier_view
 import tree_source
@@ -150,6 +151,7 @@ class Window(QMainWindow):
         if not testing and sys.platform == "win32":
             self.keys = Hotkeys(self)
         self.gear_link = wardrobe.EquipmentLink()
+        self.build_watcher = pob_sync.Watcher()
         self.guide_sync = guide_update_view.Updates(self)
         backend = point_compare.GameCopy(int(self.winId())) if self.keys else None
         self.point = point_compare.PointCompare(self, backend)
@@ -385,6 +387,11 @@ class Window(QMainWindow):
         was_gap = self.s.stage_gap
         changed = self.s.tick()
         linked = self.gear_link.poll(self.s.context)
+        if previous != self.s.context:
+            self.build_watcher.close()
+            self.build_watcher = pob_sync.Watcher()
+        if not self.kit.active and not self.kit.items and not QApplication.activeModalWidget():
+            linked = self.build_watcher.poll(self.s) or linked
         if not changed:
             if linked:
                 self.refresh_screen()
@@ -1031,6 +1038,9 @@ class Window(QMainWindow):
             s.build_model["main"] = group
         if goal in ("damage", "defence"):
             s.fit_goal = goal
+        if s.build_model and s.player.get(pob_sync.KEY):
+            s.player[pob_sync.KEY].update(skill=s.focus_skill, goal=s.fit_goal)
+            s.save()
         if focus is not None and focus in [r["name"] for r in s.skills if r["active"]]:
             current = s.player.get("fit_skills", {})
             values = dict(current) if isinstance(current, dict) else {}
@@ -1077,6 +1087,34 @@ class Window(QMainWindow):
         else:
             self.refresh_screen()
         dlg.deleteLater()
+
+    def link_build(self):
+        if not self.player_ready():
+            return
+        name, _ = QFileDialog.getOpenFileName(
+            self, "Снимок этого героя из PoB2", "", "Снимок PoB2 (poe_api_response.json)"
+        )
+        if not name:
+            return
+        try:
+            self.poll()
+            pob_sync.enable(self.s, Path(name))
+            self.build_watcher.close()
+            self.build_watcher = pob_sync.Watcher()
+            self.notice_text = "Снимки PoB2 подключены"
+            self.notice_tone = "good"
+        except (ValueError, OSError) as exc:
+            self.notice_text = str(exc) if isinstance(exc, ValueError) else "Не удалось сохранить билд."
+            self.notice_tone = "warn"
+        self.refresh_screen()
+
+    def forget_build(self):
+        if self.player_ready() and pob_sync.disable(self.s):
+            self.build_watcher.close()
+            self.build_watcher = pob_sync.Watcher()
+            self.notice_text = "Автозагрузка выключена. Вещи остаются в профиле."
+            self.notice_tone = "good"
+        self.refresh_screen()
 
     def unlink_kit(self):
         self.gear_link.clear()
@@ -1207,6 +1245,7 @@ class Window(QMainWindow):
         if self.tray and self.tray.handle_close(event):
             return
         self.calculator.close()
+        self.build_watcher.close()
         self.point.cancel()
         self.guide_sync.close()
         self.kit.discard()

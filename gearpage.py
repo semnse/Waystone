@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QGridLayout, QSizePolicy, QWidget
 
 import impact_view
 import journey as j
+import pob_sync
 import preferences
 import tier_view
 from design import (
@@ -537,6 +538,20 @@ def equipment(self, lay):
                     ),
                     btn("Отключить", self.unlink_kit, "mini"),
                     btn("Проверить" if new else "Мой комплект", self.open_kit, "primary" if new else "go"),
+                )
+            )
+        elif s.player.get(pob_sync.KEY):
+            link = s.player[pob_sync.KEY]
+            status = s.sync_notice or self.build_watcher.status or "Автозагрузка билда включена"
+            controls = []
+            if s.build_model and isinstance(link, dict) and not link.get("path"):
+                controls.append(btn("Подключить снимки PoB2", self.link_build, "go"))
+            lay.addWidget(
+                row(
+                    (txt(status, "caption", True, GOLD if s.sync_notice else MINT), 1),
+                    *controls,
+                    btn("Отключить", self.forget_build, "mini"),
+                    btn("Мой комплект", self.open_kit, "go"),
                 )
             )
         else:

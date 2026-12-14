@@ -117,8 +117,70 @@ local function compare(q)
     return {skill=skill,average=average,base=baseline,slots=results}
 end
 
+-- Import into a disposable copy. The parent only receives a calculated build.
+local function refresh(q)
+    calculator=nil
+    loadBuildFromXML(q.template,"Waystone")
+    assert(not __mainObject__.promptMsg)
+    local tab=build.importTab
+    local cfg=build.configTab
+    local previousPenalty=cfg.input.resistancePenalty
+    tab.controls.charImportTreeClearJewels.state=true
+    tab.controls.charImportItemsClearItems.state=true
+    tab.controls.charImportItemsClearSkills.state=true
+    tab:ImportPassiveTreeAndJewels(q.hero)
+    local ids,allocated={},{}
+    for id,node in pairs(build.spec.tree.nodes) do
+        if node.stringId then ids[node.stringId]=id end
+    end
+    for _,id in ipairs(q.hero.passives.hashes) do allocated[id]=true end
+    for _,list in pairs(q.hero.passives.specialisations) do
+        for _,id in ipairs(list) do allocated[id]=true end
+    end
+    for _,key in ipairs(q.added or {}) do
+        if not allocated[ids[key]] then return {error="tree"} end
+    end
+    for _,key in ipairs(q.removed or {}) do
+        if not ids[key] or allocated[ids[key]] then return {error="tree"} end
+    end
+    tab:ImportItemsAndSkills(q.hero)
+    build.itemsTab.activeItemSet.weaponSet=q.set
+    local mainIndex
+    for i,group in ipairs(build.skillsTab.socketGroupList) do
+        local gem=group.gemList[1]
+        local name=gem and gem.gemData and gem.gemData.name
+        if name==q.skill and group.enabled then
+            if not mainIndex or i==q.group then mainIndex=i end
+        end
+        if q.reserveFloor and (name=="Herald of Blood" or name=="Herald of Ash" or name=="Attrition") then
+            group.enabled,group.set1,group.set2,group.set3=true,true,true,true
+        end
+    end
+    if not mainIndex then return {error="skill"} end
+    build.mainSocketGroup=mainIndex
+    cfg.input.resistancePenalty=q.penalty or previousPenalty
+    if q.reserveFloor then
+        local blocks=cfg.configSets[cfg.activeConfigSetId].customModsList
+        for _,block in ipairs(blocks) do
+            if block.title=="Spirit floor for 3 active skills (estimate)" then
+                block.enabled=not q.spiritReward
+            end
+        end
+    end
+    cfg:UpdateControls()
+    cfg:BuildModList()
+    build.itemsTab:PopulateSlots()
+    build.buildFlag=true
+    runCallback("OnFrame")
+    local xml=build:SaveDB("code")
+    local check=load({xml=xml,level=q.hero.level,skill=q.skill,group=mainIndex,set=q.set,changes={}})
+    if not check.loaded then return check end
+    return {xml=xml}
+end
+
 return function(request)
     local q=json.decode(request)
+    if q.hero then return json.encode(refresh(q)) end
     if q.xml then return json.encode(load(q)) end
     return json.encode(compare(q))
 end

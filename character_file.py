@@ -224,7 +224,7 @@ def _reject_constant(_):
     raise ValueError
 
 
-def _character(raw):
+def read_character(raw):
     if not isinstance(raw, (str, bytes)) or not 0 < len(raw) <= MAX_BYTES:
         raise ValueError
     if isinstance(raw, str):
@@ -257,7 +257,12 @@ def _character(raw):
         raise ValueError
     name = _title(char.get("name"))
     league = _title(char["league"]) if char.get("league") else ""
-    return equipped, name, league, level
+    return char, name, league, level
+
+
+def _character(raw):
+    char, name, league, level = read_character(raw)
+    return char["equipment"], name, league, level
 
 
 def preview(raw: bytes | str, *, include_mod_lines=False) -> dict:

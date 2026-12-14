@@ -81,7 +81,7 @@ class Calculator:
         changes = s.model_changes()
         if changes is None:
             self.close()
-            self.status = ERRORS["build"]
+            self.status = s.sync_notice or ERRORS["build"]
             return
         try:
             if not self.process:
