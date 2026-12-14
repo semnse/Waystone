@@ -101,7 +101,6 @@ class Window(QMainWindow):
         self.game_rect = None
         self.tray = None
         self.notice_text, self.notice_tone = "", "neutral"
-        self._last_save = None
         self.keys = None
         self.game = False
         self.head = self.banner = None
@@ -1076,27 +1075,11 @@ class Window(QMainWindow):
         self.poll()
         if expected_context is not None and self.s.context != expected_context:
             return
-        # An immediate repeat of F6 while the receipt is visible must not
-        # fall back to the first slot, or consume the player's single undo.
-        # This in-memory fingerprint never contains the copied text.
-        stamp = (self.s.context, second, hash(text.strip())) if save and isinstance(text, str) else None
-        if (
-            stamp is not None
-            and stamp == self._last_save
-            and self.s.undo
-            and self.s.undo[0] == self.s.slot
-            and self.s.slot in self.s.items
-            and self.overlay.kind == "saved"
-            and self.overlay.timeout.isActive()
-        ):
-            return
-        self._last_save = None
         try:
-            self.s.examine(text, second, saving=save)
+            if not self.s.examine(text, second, saving=save):
+                return
             if save:
                 self.equip()
-                if self.s.candidate is None and self.overlay.kind == "saved":
-                    self._last_save = stamp
                 return
             self.notice_text = ""
             self.overlay.compare()
@@ -1108,19 +1091,43 @@ class Window(QMainWindow):
             self.overlay.notice("Не удалось сравнить\n" + str(e), "warn", 6500)
         self.go(3)
 
-    def equip(self):
+    def baseline_hint(self, label):
+        if self.s.data.get("keys", True) and not (self.keys and self.keys.busy):
+            key = ("Shift+" if self.s.slot == "Ring2" else "") + self.hot[1]
+            hint = f"Нажми Ctrl+C над надетой вещью, затем {key}. Сразу сравню обе вещи."
+        else:
+            hint = "Для записи надетой вещи настрой горячие клавиши."
+        return hint + f"\n«{label}» сохранит саму находку."
+
+    def equip_button(self, label, role):
+        # A queued click belongs to the comparison that was on screen, including
+        # its original worn item. F6 may already have replaced that comparison.
+        shown = self.s.comparison()
+        name = self.s.candidate["name"]
+        tip = (
+            f"Записать находку «{name}» в слот «{j.SLOTS[self.s.slot]}» этого героя. В игре вещь надень сам."
+        )
+        return btn(label, lambda: self.equip(shown), role, tip)
+
+    def equip(self, shown=None):
         try:
             previous = self.s.context
             self.poll()
-            if previous != self.s.context:
+            if previous != self.s.context or self.s.candidate is None:
+                return
+            if shown is not None and shown is not self.s.comparison():
                 return
             item = self.s.candidate
             learned = self.s.equip()
+            if learned is None:
+                return
             self.notice_text = "Запомнил   ·   " + j.SLOTS[self.s.slot] + "   ·   " + item["name"]
             self.notice_tone = "good"
             if self.s.warning:
                 self.notice_text, self.notice_tone = self.s.warning, "warn"
                 self.overlay.notice(self.s.warning, "warn", 6500)
+            elif self.s.candidate:
+                self.overlay.compare()
             else:
                 hotkey = ("Shift+" if self.s.slot == "Ring2" else "") + self.hot[0]
                 hint = (

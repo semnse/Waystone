@@ -5,12 +5,12 @@ import unicodedata
 import journey as j
 
 
-def confirmation(item: dict, compared: dict | None, selected: str, second: bool) -> str:
-    """Keep the reviewed hand/set for an identical card. Explicit ring keys stay independent."""
+def confirmation(item: dict, compared: dict | None, selected: str, second: bool, *, baseline=False) -> str:
+    """Keep the reviewed slot for the find or its missing baseline. Ring keys stay explicit."""
     options = j.slots_for(item)
     if second and len(options) > 1:
         return options[1]
-    if selected in options and not selected.startswith("Ring") and compared == item:
+    if selected in options and not selected.startswith("Ring") and (compared == item or baseline):
         return selected
     return options[0]
 

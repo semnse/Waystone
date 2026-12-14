@@ -262,16 +262,16 @@ def _comparison(window):
     actions = []
     if not result.get("equip_error") and not s.awaiting_hero:
         actions.append(
-            btn(
-                "Запомнить как надетую",
-                window.equip,
-                "go" if result["tone"] in {"warn", "bad"} else "primary",
-                "Сохранить предмет в профиле этого героя",
+            window.equip_button(
+                "Запомнить как надетую", "go" if result["tone"] in {"warn", "bad"} else "primary"
             )
         )
     col.addWidget(row((title, 1), choose, *actions))
     if decision:
-        col.addWidget(row((txt(decision["why"], "strong", True), 1), txt(decision["source"], "gold")))
+        why = decision["why"]
+        if not old and not result.get("equip_error"):
+            why = window.baseline_hint("Запомнить как надетую")
+        col.addWidget(row((txt(why, "strong", True), 1), txt(decision["source"], "gold")))
         if decision["detail"]:
             col.addWidget(txt(decision["detail"], "caption", True))
         if decision["damage"] and decision["why"] != decision["damage"]:

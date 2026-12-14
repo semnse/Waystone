@@ -178,12 +178,15 @@ class Session:
         self.track = tracking.Tracker(log or self.data.get("log") or tracking.discover_log())
         self.snap = {}
         self.candidate = self.undo = None
+        self._held_find = None
+        self._last_equipped = None
         self._viewed = None
         self._learned = None
         self.last_task = None
         self._comparison_cache = {}
         self._unknown = {}
         self.slot = ""
+        self._slot_explicit = False
         self.scan()
         self.tick()
 
@@ -226,10 +229,9 @@ class Session:
         before = self.context
         self.snap = s
         if before != self.context:
-            self.candidate = self.undo = None
-            self._viewed = self._learned = None
+            self.clear_candidate()
+            self.undo = self._learned = self._last_equipped = None
             self._unknown.clear()
-            self.slot = ""
         identifier = s["name"].casefold() or "@local"
         if s.get("incarnation"):
             identifier += "#" + s["incarnation"]
@@ -324,6 +326,8 @@ class Session:
         self.player["sheet"] = self.sheet
         self.player["snapshot_id"] = self.sheet_signature()
         self.refresh()
+        if self.candidate and not self._slot_explicit:
+            self.slot = slot_match.choose(self.candidate, self.items, self.sheet)
         return self.save()
 
     @property
@@ -362,6 +366,7 @@ class Session:
         if not self.candidate or slot not in j.slots_for(self.candidate):
             return
         self.slot = slot
+        self._slot_explicit = True
         # Reading an alternative comparison during rendering is not a selection.
         if self._viewed:
             self._viewed = auto_learning.Viewed.capture(
@@ -495,32 +500,62 @@ class Session:
 
     def clear_candidate(self):
         self.candidate = None
+        self._held_find = None
         self._viewed = None
         self._comparison_cache.clear()
         self.slot = ""
+        self._slot_explicit = False
+
+    def _repeat(self, item, slot, explicit):
+        # Keep the receipt with the undo step, independent of the HUD timer and
+        # auto-learning. Comparing again is not a request to copy into another set.
+        return (
+            self.undo is not None and item == self._last_equipped and (slot == self.undo[0] or not explicit)
+        )
 
     def examine(self, text, second=False, *, saving=False):
-        # Retain the exact displayed comparison for this parse only. A failed
-        # read clears it. Saving must not depend on whether learning is enabled.
-        compared, selected = self.candidate, self.slot
+        """Prepare a comparison or a save. An empty result means F6 repeated the last save."""
+        waiting = self.candidate if saving and self.slot not in self.items else None
+        try:
+            item = gear.parse_item(text, include_mod_lines=True)
+            if not j.slots_for(item):
+                raise ValueError(
+                    "Не знаю этот тип предмета. Сравни экипировку, например меч, кольцо или сапоги."
+                )
+        except ValueError:
+            if waiting is None:
+                self.clear_candidate()
+            raise
+        held = None
+        if saving:
+            baseline = waiting is not None and waiting != item and waiting["kind"] == item["kind"]
+            target = slot_match.confirmation(item, self.candidate, self.slot, second, baseline=baseline)
+            explicit = second or (
+                self._slot_explicit and self.slot == target and (self.candidate == item or baseline)
+            )
+            if self._repeat(item, target, explicit):
+                return {}
+            if baseline and target == self.slot:
+                held = (self.candidate, self._slot_explicit)
+        else:
+            target = slot_match.choose(item, self.items, {} if self.stale else self.sheet, second)
         viewed = self._viewed if saving else None
         self.clear_candidate()
-        item = gear.parse_item(text, include_mod_lines=True)
-        options = j.slots_for(item)
-        if not options:
-            raise ValueError("Не знаю этот тип предмета. Сравни экипировку, например меч, кольцо или сапоги.")
-        self.slot = (
-            slot_match.confirmation(item, compared, selected, second)
-            if saving
-            else slot_match.choose(item, self.items, {} if self.stale else self.sheet, second)
-        )
+        self._held_find = held
+        self.slot = target
         self.candidate = item
+        self._slot_explicit = second or saving
+        return self._review(saving, viewed)
+
+    def _review(self, saving=False, viewed=None):
         result = self.comparison()
         assert result is not None
         if self.auto_learn and not self.awaiting_hero and not self.stale:
             if not saving:
-                self._viewed = auto_learning.Viewed.capture(self._learning_scope(), self.slot, item, result)
-            elif viewed and viewed.matches(self._learning_scope(), self.slot, item):
+                self._viewed = auto_learning.Viewed.capture(
+                    self._learning_scope(), self.slot, self.candidate, result
+                )
+            elif viewed and viewed.matches(self._learning_scope(), self.slot, self.candidate):
                 self._viewed = viewed
         return result
 
@@ -621,16 +656,33 @@ class Session:
         return bool(learned)
 
     def equip(self):
+        if not self._held_find:
+            return self._equip()
+        # The copy filled the empty slot. Keep the find even if the write fails,
+        # and evaluate the actual pair only after the baseline has been saved.
+        find, explicit = self._held_find
+        try:
+            return self._equip()
+        finally:
+            self._held_find = None
+            self.candidate, self._slot_explicit = find, explicit
+            self._comparison_cache.clear()
+            self._review()
+
+    def _equip(self):
         self.require_hero()
         error = self.equip_error(self.slot)
         if error:
             raise ValueError(error)
         item = self.candidate
         assert item is not None
+        if self._repeat(item, self.slot, self._slot_explicit):
+            return None
         previous = self.items.get(self.slot)
         stored = self.catalog.store(item)
         learned = self._replace({self.slot: stored}, True)
         self.undo = (self.slot, previous)
+        self._last_equipped = item
         # Only show skipped lines from items still in memory. Never store them on disk.
         self._unknown[id(stored)] = item.get("unknown_lines", [])
         self._trim_lines()
@@ -640,7 +692,7 @@ class Session:
 
     def remove(self, slot):
         self.require_hero()
-        self._viewed = self._learned = None
+        self._viewed = self._learned = self._last_equipped = None
         self.undo = (slot, self.items.pop(slot))
         self._trim_lines()
         self.refresh()
@@ -666,9 +718,10 @@ class Session:
         previous = dict(self.items)
         learned = self._replace(replacements, confirmed)
         self.undo = ("@kit", previous)
+        self._last_equipped = None
         for key, stored in replacements.items():
             self._unknown[id(stored)] = selected[key].get("unknown_lines", [])
-        self.candidate, self.slot = None, ""
+        self.clear_candidate()
         self._trim_lines()
         self.refresh()
         return learned
@@ -695,7 +748,7 @@ class Session:
                     choices.pop(key, None)
             if not self._save_gear(restored, choices):
                 return False
-            self.undo = self._learned = None
+            self.undo = self._learned = self._last_equipped = None
             self._trim_lines()
             self.refresh()
             return True

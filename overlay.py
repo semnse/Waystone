@@ -590,7 +590,8 @@ class Overlay(QWidget):
                 and not (urgent or blocked or mismatch or dangers)
                 and decision["why"] not in thresholds
             ):
-                col.addWidget(txt(decision["why"], "caption", True, "#e0edf5"))
+                why = decision["why"] if s.slot in s.items else self.main.baseline_hint("Уже надето")
+                col.addWidget(txt(why, "caption", True, "#e0edf5"))
             if blocked:
                 col.addWidget(txt(result["reasons"][0], "strong", True, COLOR["bad"]))
             if mismatch:
@@ -694,9 +695,7 @@ class Overlay(QWidget):
                 b.setAccessibleName("Свойства находки")
                 actions.append(b)
             if not result.get("equip_error"):
-                actions.append(
-                    btn("Уже надето", self.main.equip, "mini", "Запомнить в слоте «" + j.SLOTS[s.slot] + "»")
-                )
+                actions.append(self.main.equip_button("Уже надето", "mini"))
             return row(*actions, gap=6)
         elif self.kind == "saved" and s.undo:
             col.addWidget(

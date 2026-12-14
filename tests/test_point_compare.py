@@ -154,6 +154,21 @@ class DirectF5(unittest.TestCase):
         self.assertEqual(self.user.SendInput.call_count, 2)
         self.assertEqual(self.user.GetClipboardData.call_count, 2)
 
+    def test_one_point_f5_and_one_manual_copy_are_enough_for_first_comparison(self):
+        self.press()
+        self.fill(ring("Bright Find", 60))
+        self.w.point.observe()
+        self.assertNotIn("Ring1", self.s.items)
+        self.qt_clip.text.return_value = ring("Old Band", 25)
+        self.w.shortcut("save")
+        self.assertIn("+35", self.labels())
+        self.assertIn("Bright Find", self.labels())
+        self.assertEqual(self.s.items["Ring1"]["name"], "Old Band")
+        self.assertFalse(self.s.history)
+        self.user.SendInput.assert_called_once()
+        self.user.GetClipboardData.assert_called_once_with(13)
+        self.qt_clip.text.assert_called_once()
+
     def test_no_change_timeout_stale_result_is_not_equippable(self):
         self.press()
         self.press()

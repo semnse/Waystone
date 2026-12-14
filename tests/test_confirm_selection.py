@@ -74,6 +74,11 @@ class ConfirmSelection(unittest.TestCase):
     def labels(self, root):
         return "\n".join(q.text() for q in root.findChildren(QLabel) if q.isVisible())
 
+    def confirm_button(self):
+        return next(
+            b for b in self.w.overlay.findChildren(QPushButton) if b.isVisible() and b.text() == "Уже надето"
+        )
+
     def equipment(self):
         key = import_pack([write(self.root / "guide.zip", guide())], self.root / "guides")
         self.s.scan()
@@ -145,6 +150,48 @@ class ConfirmSelection(unittest.TestCase):
         self.w.undo_gear()
         self.assertEqual(self.items(), before)
 
+    def test_click_then_f6_after_receipt_keeps_one_save_one_example_and_one_undo(self):
+        self.equipment()
+        before = self.items()
+        self.press(NEW)
+        self.w.change_slot("Weapon2")
+        self.confirm_button().click()
+        settle()
+        self.assertEqual(self.s.slot, "Weapon2")
+        self.assertEqual(len(self.s.history), 1)
+        self.w.overlay.timeout.timeout.emit()
+        self.press(NEW, True)
+        again = Session(self.root, self.plan, self.log)
+        self.assertEqual({k for k in before if again.items[k] != before[k]}, {"Weapon2"})
+        self.assertEqual(again.items["Weapon2"]["name"], "New Horizon")
+        self.assertEqual(len(again.history), 1)
+        self.w.undo_gear()
+        again = Session(self.root, self.plan, self.log)
+        self.assertEqual(again.items, before)
+        self.assertFalse(again.history or self.s.undo)
+
+    def test_f6_then_queued_click_and_reopened_card_keep_the_original_undo(self):
+        self.equipment()
+        before = self.items()
+        self.press(NEW)
+        self.w.change_slot("Weapon3")
+        button = self.confirm_button()
+        self.clip.text.return_value = NEW
+        self.w.shortcut("save")
+        button.click()
+        settle()
+        self.assertEqual(self.w.overlay.kind, "saved")
+        self.w.overlay.clear()
+        self.press(NEW, True)
+        self.press(NEW)
+        self.w.change_slot("Weapon3")
+        self.confirm_button().click()
+        settle()
+        self.assertEqual({k for k, v in self.items().items() if v != before[k]}, {"Weapon3"})
+        self.w.undo_gear()
+        self.assertEqual(self.items(), before)
+        self.assertFalse(self.s.history)
+
     def test_incompatible_set_still_cannot_become_a_training_example(self):
         self.press(BLADE, True, True)
         self.s.set_sheet({"dex": 60, "str": 50, "weapon_set": 2})
@@ -156,6 +203,210 @@ class ConfirmSelection(unittest.TestCase):
         self.assertEqual(self.s.slot, "Weapon2")
         self.assertFalse(self.s.history)
         self.assertNotIn("Weapon1", self.items())
+
+    def test_sheet_refresh_reselects_only_automatic_comparisons(self):
+        self.equipment()
+        sheet = {"str": 65, "dex": 58, "weapon_set": 2}
+        self.s.set_sheet(sheet)
+        self.press(ring("Oak Ring", 15), True)
+        self.assertTrue(self.s.stale)
+        self.press(NEW)
+        self.assertEqual(self.s.slot, "Weapon1")
+        # Rendering another slot is not a manual choice.
+        self.s.comparison("Weapon3")
+        self.s.set_sheet(sheet)
+        self.w.overlay.compare()
+        self.assertEqual(self.s.slot, "Weapon2")
+        self.assertIn("Silver Edge", self.labels(self.w.overlay))
+        self.assertNotIn("Снимок набора", self.labels(self.w.overlay))
+        self.s.set_sheet(sheet | {"weapon_set": 3})
+        self.assertEqual(self.s.slot, "Weapon3")
+        self.w.change_slot("Weapon1")
+        self.s.set_sheet(sheet)
+        self.assertEqual(self.s.slot, "Weapon1")
+        self.press(NEW, shift=True)
+        self.s.set_sheet(sheet | {"weapon_set": 3})
+        self.assertEqual(self.s.slot, "Weapon2")
+        self.press(NEW)
+        self.s.set_sheet(sheet)
+        self.press(NEW, True)
+        self.assertEqual(self.items()["Weapon2"]["name"], "New Horizon")
+        self.assertFalse(self.s.history)
+
+    def test_first_copy_compares_the_held_find_and_only_a_later_replacement_teaches(self):
+        self.press(NEW)
+        self.assertFalse(self.s.items)
+        self.press(BLADE, True)
+        self.assertEqual(self.w.overlay.kind, "comparison")
+        self.assertIn("Oak Edge", self.labels(self.w.overlay))
+        self.assertIn("New Horizon", self.labels(self.w.overlay))
+        self.assertEqual(self.items()["Weapon1"]["name"], "Oak Edge")
+        self.assertNotIn("New Horizon", self.s.path.read_text(encoding="utf-8"))
+        self.assertFalse(self.s.history)
+        self.w.overlay.clear()
+        self.press(BLADE, True)
+        self.assertIsNotNone(self.s.comparison())
+        self.w.overlay.compare()
+        self.confirm_button().click()
+        settle()
+        again = Session(self.root, self.plan, self.log)
+        self.assertEqual(again.items["Weapon1"]["name"], "New Horizon")
+        self.assertEqual(len(again.history), 1)
+        self.w.undo_gear()
+        self.assertEqual(self.items()["Weapon1"]["name"], "Oak Edge")
+        self.assertFalse(self.s.history)
+
+    def test_empty_selected_slots_accept_the_baseline_without_overwriting_another_slot(self):
+        self.press(BLADE.replace("Oak Edge", "Keep Me"), True)
+        before = self.items()
+        for slot, found, worn, shift in (
+            ("Weapon2", NEW, BLADE, False),
+            ("Weapon3", NEW, BLADE, False),
+            ("Ring1", ring("Find", 90), ring("Old", 15), False),
+            ("Ring2", ring("Find", 90), ring("Old", 15), True),
+            ("Flask2", FIND, LIFE, False),
+            ("Flask1", MANA.replace("271", "342"), MANA, False),
+        ):
+            with self.subTest(slot=slot):
+                self.press(found)
+                self.w.change_slot(slot)
+                self.w.overlay.clear()
+                self.press(worn, True, shift)
+                self.assertEqual(self.s.slot, slot)
+                self.assertEqual(set(self.items()), {*before, slot})
+                self.assertEqual(self.items()["Weapon1"], before["Weapon1"])
+                self.assertEqual(self.w.overlay.kind, "comparison")
+                result = self.s.comparison()
+                assert result is not None
+                self.assertTrue(result["rows"])
+                self.assertFalse(self.s.history)
+                self.w.undo_gear()
+                self.assertEqual(self.items(), before)
+                self.assertFalse(self.s.undo)
+
+    def test_same_card_needs_an_explicit_new_destination_even_after_another_f5(self):
+        self.equipment()
+        self.press(NEW)
+        self.w.change_slot("Weapon2")
+        self.confirm_button().click()
+        settle()
+        after = self.items()
+        self.press(NEW)
+        self.press(NEW, True)
+        self.assertEqual(self.items(), after)
+        self.press(NEW)
+        self.w.change_slot("Weapon3")
+        self.press(NEW, True)
+        self.assertEqual(self.items()["Weapon3"]["name"], "New Horizon")
+        self.assertEqual(len(self.s.history), 1)
+        self.w.undo_gear()
+        self.assertEqual(self.items(), after)
+        self.assertEqual(len(self.s.history), 1)
+
+    def test_old_button_cannot_apply_to_a_new_comparison_after_f6(self):
+        self.press(NEW)
+        old_button = self.confirm_button()
+        self.clip.text.return_value = BLADE
+        self.w.shortcut("save")
+        old_button.click()
+        settle()
+        self.assertEqual(self.items()["Weapon1"]["name"], "Oak Edge")
+        self.assertFalse(self.s.history)
+        self.assertIn("New Horizon", self.labels(self.w.overlay))
+        self.confirm_button().click()
+        self.assertEqual(self.items()["Weapon1"]["name"], "New Horizon")
+
+    def test_empty_slot_explains_copy_and_click_in_both_views(self):
+        self.press(ring("Dawn Loop", 55))
+        self.w.change_slot("Ring2")
+        settle()
+        for root, label in ((self.w.overlay, "Уже надето"), (self.w.view, "Запомнить как надетую")):
+            text = self.labels(root)
+            self.assertIn("Ctrl+C", text)
+            self.assertIn("Shift+F6", text)
+            self.assertIn(f"«{label}»", text)
+            button = next(b for b in root.findChildren(QPushButton) if b.isVisible() and b.text() == label)
+            self.assertIn("Dawn Loop", button.toolTip())
+            self.assertIn("Кольцо II", button.toolTip())
+        self.s.data["alt"] = True
+        self.w.overlay.compare()
+        self.assertIn("Shift+Alt+E", self.labels(self.w.overlay))
+        self.s.data["keys"] = False
+        self.w.overlay.compare()
+        self.assertNotIn("Alt+E", self.labels(self.w.overlay))
+        self.confirm_button().click()
+        self.assertEqual(self.items()["Ring2"]["name"], "Dawn Loop")
+        self.assertIsNone(self.s.candidate)
+        self.assertFalse(self.s.history)
+
+    def test_failed_baseline_copy_or_write_can_be_retried_without_another_f5(self):
+        self.press(NEW)
+        self.w.change_slot("Weapon3")
+        self.press("not a card", True)
+        self.assertFalse(self.s.items)
+        with patch("session.save_json", side_effect=OSError("write failed")):
+            self.press(BLADE, True)
+        self.assertFalse(self.items() or self.s.history or self.s.undo)
+        self.press(BLADE, True)
+        self.assertEqual(set(self.items()), {"Weapon3"})
+        self.assertIn("New Horizon", self.labels(self.w.overlay))
+        self.assertFalse(self.s.history)
+
+    def test_ring_and_flask_repeats_keep_the_worn_pair_until_explicit_shift(self):
+        self.press(MANA, True, True)
+        self.press(LIFE, True, True)
+        self.press(ring("Left", 20), True)
+        self.press(ring("Right", 30), True, True)
+        before = self.items()
+        for slot, found in (("Ring2", ring("New", 50)), ("Flask2", FIND)):
+            with self.subTest(slot=slot):
+                self.press(found)
+                self.w.change_slot(slot)
+                self.confirm_button().click()
+                settle()
+                self.w.overlay.clear()
+                self.press(found, True)
+                self.press(found, True, True)
+                self.assertEqual({k for k, v in self.items().items() if v != before[k]}, {slot})
+                self.w.undo_gear()
+                self.assertEqual(self.items(), before)
+                self.assertFalse(self.s.history)
+        self.press(ring("New", 50), True)
+        self.press(ring("New", 50), True, True)
+        self.assertEqual(self.items()["Ring2"]["name"], "New")
+        self.w.undo_gear()
+        self.assertEqual(self.items()["Ring2"]["name"], "Right")
+        self.assertEqual(self.items()["Ring1"]["name"], "New")
+
+    def test_another_slot_or_another_find_cannot_resume_a_previous_comparison(self):
+        self.press(NEW)
+        self.press(BLADE, True, True)
+        self.assertEqual(set(self.items()), {"Weapon2"})
+        self.assertIsNone(self.s.candidate)
+        self.press(ring("Forgotten", 50))
+        self.press(ring("Current", 60))
+        self.press(ring("Old", 15), True)
+        self.assertIn("Current", self.labels(self.w.overlay))
+        self.assertNotIn("Forgotten", self.labels(self.w.overlay))
+        again = Session(self.root, self.plan, self.log)
+        self.assertIsNone(again.candidate)
+        self.assertIsNone(again.undo)
+        self.assertFalse(again.history)
+
+    def test_login_clears_both_the_receipt_and_the_waiting_find(self):
+        self.press(BLADE, True, True)
+        self.press(NEW)
+        self.w.change_slot("Weapon3")
+        with self.log.open("ab") as f:
+            for event in (LOGIN, level(41, "Ira")):
+                f.write(f"2026/12/13 11:12:13 101 3ef23181 [INFO Client 7] {event}\n".encode())
+        self.w.poll()
+        self.assertIsNone(self.s.candidate)
+        self.assertIsNone(self.s.undo)
+        self.press(BLADE, True)
+        self.assertEqual(set(self.items()), {"Weapon1"})
+        self.assertIsNone(self.s.candidate)
+        self.assertFalse(self.s.history)
 
     def test_standalone_save_other_card_and_explicit_shift_are_unaffected(self):
         self.equipment()
