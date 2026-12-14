@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from test_wardrobe_import import RING, code, export
 
+import fit_trial
 import fitting
 import gear
 import wardrobe_import
@@ -55,6 +56,23 @@ def demo():
 
 
 class FitInputs(unittest.TestCase):
+    def test_portable_trial_copies_only_the_verified_dictionary(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        home, target = folder / "home", folder / "trial"
+        home.mkdir()
+        target.mkdir()
+        (home / "profile.json").write_text("PRIVATE")
+        fit_trial._test_dictionary(home, target)
+        self.assertFalse(list(target.iterdir()))
+        name = "affix_ru.json.gz"
+        (home / name).write_bytes(b"invalid")
+        with self.assertRaises(ValueError):
+            fit_trial._test_dictionary(home, target)
+        self.assertFalse(list(target.iterdir()))
+        (home / name).write_bytes((Path(fitting.__file__).parent / name).read_bytes())
+        fit_trial._test_dictionary(home, target)
+        self.assertEqual(list(target.iterdir()), [target / name])
+
     def test_english_and_russian_have_the_same_calculator_input(self):
         items = [gear.parse_item(raw, include_mod_lines=True) for raw in (EN, RU)]
         self.assertEqual(items[0]["stats"], items[1]["stats"])

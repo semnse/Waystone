@@ -38,9 +38,11 @@ NOTICES = {
     "NOTICES/Qt/LLVM/THIRD-PARTY-NOTICES.txt",
     "NOTICES/Qt/Mesa/LICENSE.txt",
 }
+OPTIONAL_POB = {"PoB2/AutoSnapshot.lua", "PoB2/README.md"}
 REQUIRED = {
     *APP_FILES,
     *NOTICES,
+    *OPTIONAL_POB,
     "_internal/_queue.pyd",
     "_internal/_ssl.pyd",
     "_internal/libssl-3.dll",
@@ -129,9 +131,9 @@ def _checked_files(root, verified):
     ensure(set(files) | set(ignored) == set(verified), "Files missing from verified build")
     ensure(LOCAL_DATA <= set(ignored), "Expected a full local build with all three data files")
     files["НАЧНИ ЗДЕСЬ.txt"] = HERE / "START.md"
-    for name in NOTICES:
+    for name in NOTICES | OPTIONAL_POB:
         files[name] = HERE / name
-    for path in [files["НАЧНИ ЗДЕСЬ.txt"], *(files[name] for name in NOTICES)]:
+    for path in [files["НАЧНИ ЗДЕСЬ.txt"], *(files[name] for name in NOTICES | OPTIONAL_POB)]:
         ensure(
             path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(HERE),
             "Missing or linked instruction or third-party notice",

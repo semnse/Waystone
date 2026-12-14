@@ -126,7 +126,9 @@ def run(app, cls, output, download=False, catalog_download=False):
             hidden(modal)
             snap(modal, "14-install")
             modal.download.click()
-            end = time.monotonic() + 160
+            # The optional online run fetches 41 tables and three language files.
+            # Keep validating both the catalog and its translations on slow links.
+            end = time.monotonic() + 480
             while modal.job and time.monotonic() < end:
                 app.processEvents()
                 time.sleep(0.025)
@@ -149,7 +151,7 @@ def run(app, cls, output, download=False, catalog_download=False):
         if download:
             assert not bundled
             w.download_tree()
-            end = time.monotonic() + 46
+            end = time.monotonic() + 240
             while w.loading_tree and time.monotonic() < end:
                 app.processEvents()
                 time.sleep(0.04)

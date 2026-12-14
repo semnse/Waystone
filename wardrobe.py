@@ -16,7 +16,9 @@ from PySide6.QtWidgets import (
 import character_file
 import gear
 import journey as j
+import pob_runtime
 import pob_sync
+import prepare_pob
 import wardrobe_import
 from design import GOLD, MINT, MUTED, btn, check, combo, frame, line, row, txt
 from equipment_link import EquipmentLink
@@ -227,11 +229,14 @@ class KitDialog(QDialog):
         lay.addWidget(row(txt("Мой комплект", "heading"), None, txt(hero, "gold")))
         self.header = txt("Загрузи вещи своего героя. Пустые слоты останутся без изменений.", "", True)
         lay.addWidget(self.header)
+        self.engine_button = btn("Подключить движок", self.install_engine)
+        self.engine_button.setVisible(not pob_runtime.directory(self.main.s.home).is_dir())
         actions = row(
             btn("Собрать в игре", lambda: self.done(SCAN), "go"),
             btn("Выбрать файл", self.pick),
             btn("Из буфера PoB 2", self.paste),
             None,
+            self.engine_button,
         )
         lay.addWidget(actions)
         self.list_view = QScrollArea()
@@ -324,6 +329,25 @@ class KitDialog(QDialog):
         self.list_view.setWidget(view)
         self.confirm.hide()
         self.apply_btn.setEnabled(False)
+
+    def install_engine(self):
+        folder = QFileDialog.getExistingDirectory(
+            self, "Выбери папку исходников PoB2 с каталогами src и runtime"
+        )
+        if not folder:
+            return
+        try:
+            prepare_pob.install(Path(folder), self.main.s.home)
+        except (OSError, ValueError):
+            self.hint.setText(
+                "Движок не подключён. Нужна папка с src и runtime из версии PoB2 "
+                + pob_runtime.REVISION[:7]
+                + ". Ссылка есть в инструкции PoB2."
+            )
+            return
+        self.main.calculator.failed = None
+        self.engine_button.hide()
+        self.hint.setText("Движок PoB2 подключён. Загрузи свой билд для расчёта урона и защиты.")
 
     def pick(self):
         name, _ = QFileDialog.getOpenFileName(

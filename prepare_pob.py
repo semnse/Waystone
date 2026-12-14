@@ -14,9 +14,12 @@ def install(source, home):
     if target.exists():
         pob_runtime.verify(target)
         return target
+    if not (source / "src").is_dir() or not (source / "runtime/lua").is_dir():
+        raise ValueError("Choose the PoB2 source root")
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as folder:
         stage = Path(folder) / "checked"
+        count = 0
         for top in ("src", "runtime/lua"):
             for path in (source / top).rglob("*.lua"):
                 name = path.relative_to(source).as_posix()
@@ -24,11 +27,17 @@ def install(source, home):
                     ("src/Export/", "src/Data/StatDescriptions/", "src/TreeData/0_", "src/Assets/")
                 ):
                     continue
+                count += 1
+                if count > 245 or path.is_symlink() or path.stat().st_size > 24 * 1024 * 1024:
+                    raise ValueError("Unexpected engine content")
                 dest = stage / name
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(path.read_bytes().replace(b"\r\n", b"\n"))
         for dll in ("lua51.dll", "lua-utf8.dll"):
-            shutil.copyfile(source / "runtime" / dll, stage / "runtime" / dll)
+            path = source / "runtime" / dll
+            if path.is_symlink() or path.stat().st_size > 24 * 1024 * 1024:
+                raise ValueError("Unexpected engine library")
+            shutil.copyfile(path, stage / "runtime" / dll)
         pob_runtime.verify(stage)
         if (source / "LICENSE.md").is_file():
             shutil.copyfile(source / "LICENSE.md", stage / "LICENSE.md")

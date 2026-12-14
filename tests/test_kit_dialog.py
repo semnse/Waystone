@@ -75,6 +75,24 @@ class KitDialogTests(unittest.TestCase):
         self.app.processEvents()
         return dialog
 
+    def test_engine_picker_is_optional_and_never_applies_a_kit(self):
+        dlg = self.show()
+        self.assertTrue(dlg.engine_button.isVisible())
+        before = self.s.path.read_bytes() if self.s.path.exists() else None
+        with patch("wardrobe.QFileDialog.getExistingDirectory", return_value=""):
+            dlg.engine_button.click()
+        self.assertTrue(dlg.engine_button.isVisible())
+        with patch("wardrobe.QFileDialog.getExistingDirectory", return_value=str(self.root)):
+            dlg.engine_button.click()
+            self.assertIn("не подключён", dlg.hint.text())
+            self.assertTrue(dlg.engine_button.isVisible())
+            with patch("wardrobe.prepare_pob.install") as install:
+                dlg.engine_button.click()
+                install.assert_called_once_with(self.root, self.s.home)
+        self.assertFalse(dlg.engine_button.isVisible())
+        self.assertFalse(self.s.items)
+        self.assertEqual(before, self.s.path.read_bytes() if self.s.path.exists() else None)
+
     def choose(self, dialog, name, raw):
         path = self.root / name
         data = raw.encode("utf-8-sig")

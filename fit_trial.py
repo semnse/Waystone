@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QLabel
 
+import affix_language
 import pob_runtime
 import wardrobe
 from rehearsal import fixture, ring
@@ -62,10 +63,22 @@ def example():
     </PathOfBuilding2>"""
 
 
+def _test_dictionary(engine_home, root):
+    """The portable package keeps the verified bilingual dictionary outside the EXE."""
+    path = Path(engine_home) / affix_language.FILENAME
+    if not path.is_file():
+        return
+    with path.open("rb") as stream:
+        packed = stream.read(512 * 1024 + 1)
+    affix_language.verify(packed)
+    (root / affix_language.FILENAME).write_bytes(packed)
+
+
 def run(app, window_type, engine_home, out):
     out.mkdir(parents=True, exist_ok=False)
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)
+        _test_dictionary(engine_home, root)
         planner, log = fixture(root)
         log.write_text(log.read_text(encoding="utf8").replace("level 41", "level 57"), encoding="utf8")
         s = Session(root, planner, log)
