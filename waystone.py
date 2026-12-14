@@ -1139,6 +1139,8 @@ class Window(QMainWindow):
                     if self.s.data.get("keys", True)
                     else "Сравнение доступно во вкладке «Вещи»."
                 )
+                if self.s.slot == "Ring1" and "Ring2" not in self.s.items and self.s.data.get("keys", True):
+                    hint = f"Скопируй другое кольцо и нажми {self.hot[1]}. Запишу его в «Кольцо II»."
                 if learned:
                     hint = "Учёл замену в обучении. Отмена уберёт и этот пример."
                 self.overlay.notice(self.notice_text + "\n" + hint, self.notice_tone, 5500, kind="saved")

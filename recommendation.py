@@ -132,8 +132,15 @@ def decide(r, new, old, slot, profile, priorities, stale):
         return action("keep", lead, title="Оставь свой флакон")
     if r.get("check_requirements"):
         needed = new.get("requirements", {})
-        names = ", ".join(f"{gear._LABEL[k]} {needed[k]}" for k in r["check_requirements"])
-        return action("wait", f"Сначала проверь требования без старой вещи. {names}.", source="Требования")
+        units = {"str": "силы", "dex": "ловкости", "int": "интеллекта"}
+        names = ", ".join(f"{needed[k]} {units[k]}" for k in r["check_requirements"])
+        return action(
+            "wait",
+            f"Нужно {names} без старой вещи.",
+            source="Не проверено",
+            title="Проверь требования",
+            detail="В «Показателях героя» укажи характеристики и сопротивления до лимита с надетой вещью.",
+        )
     if r.get("thresholds"):
         return action("wait", r["thresholds"][0], source="Проверь запас")
     if not r.get("effect") or not r.get("rows"):

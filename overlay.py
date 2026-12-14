@@ -611,6 +611,10 @@ class Overlay(QWidget):
                 flags.append(impact_view.partial_label(result))
             if flags:
                 col.addWidget(txt("   ·   ".join(flags), "caption", True, GOLD))
+            if not (blocked or urgent or dangers or mismatch) and (
+                relative := impact_view.gear_percentages(result)
+            ):
+                col.addWidget(txt(relative, "caption", True))
             if dangers:
                 impact_view.resistances(col, result, compact=True)
             measured = impact_view.measured_labels(result)
@@ -620,6 +624,8 @@ class Overlay(QWidget):
             ):
                 deltas = []
             limit = 2 if urgent or dangers else 3 if thresholds or result.get("personal") else 4
+            if result.get("check_requirements") and not (blocked or urgent or dangers or mismatch):
+                limit = 5
             shown = deltas[:limit]
             if len(deltas) > limit and len({d[-1][0] for d in shown}) == 1:
                 shown[-1] = next((r for r in deltas[limit:] if r[-1][0] != shown[0][-1][0]), shown[-1])
@@ -673,7 +679,9 @@ class Overlay(QWidget):
                 and decision["action"] in ("try", "keep", "wait")
                 and not (urgent or blocked or dangers)
             ):
-                notes.append(decision["detail"])
+                notes.append(
+                    "Подробнее → Показатели героя" if result.get("check_requirements") else decision["detail"]
+                )
         for note in notes:
             col.addWidget(txt(note, "caption" if result else "", True))
         if result:

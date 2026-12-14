@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton, QSystemTrayIcon
+from test_swap import COAT
 from test_tray_control import FakeApp, FakeTray
 
 from rehearsal import BLADE, ring
@@ -178,6 +179,32 @@ class RecommendationTests(unittest.TestCase):
         self.s.set_sheet({"str": 68, "dex": 80, "weapon_set": 2})
         self.assertEqual(self.inspect(required)["decision"]["action"], "wait")
         self.assertFalse(self.s.vote(True))
+
+    def test_body_armour_separates_unknown_requirement_gear_totals_and_fire_damage(self):
+        old = COAT.replace("88 Str", "45 Str").replace("240", "424").replace("+22", "+52")
+        old += (
+            "\n+10 to Stun Threshold\n+18% to Fire Resistance"
+            "\n26% of Armour also applies to Elemental Damage\n+5 to maximum Mana while moving"
+        )
+        found = COAT.replace("88 Str", "72 Str").replace("240", "385").replace("+22", "+29")
+        found += "\n+18 to Stun Threshold\n+17% to Lightning Resistance\n+21 to Strength"
+        helm = COAT.replace("Body Armours", "Helmets").replace("240", "280").replace("+22", "+281")
+        self.w.inspect(helm, True)
+        self.w.inspect(old, True)
+        r = self.inspect(found)
+        self.assertEqual(r["decision"]["action"], "wait")
+        self.assertEqual(r["decision"]["title"], "Проверь требования")
+        self.assertTrue(r["incomplete"])
+        self.assertFalse(r["personal"] or r["sample"])
+        for root in (self.w.view, self.p):
+            words = "\n".join(q.text() for q in root.findChildren(QLabel) if q.isVisible())
+            for expected in ("72", "без", "Бонусы вещей", "здоровье −6,9%", "броня −5,5%", "93%"):
+                self.assertIn(expected, words)
+            self.assertNotIn("огнём +72%", words)
+        self.s.set_sheet({"fire": 75, "fire_cap": 75})
+        measured = self.inspect(found)
+        self.assertEqual(measured["decision"]["action"], "block")
+        self.assertIn("огнём +72%", "\n".join(self.hud_labels()))
 
     def test_vote_from_overlay_is_reversible_and_does_not_equip(self):
         self.assertTrue(self.s.set_auto_learn(False))

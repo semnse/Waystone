@@ -5,12 +5,27 @@ import unicodedata
 import journey as j
 
 
-def confirmation(item: dict, compared: dict | None, selected: str, second: bool, *, baseline=False) -> str:
-    """Keep the reviewed slot for the find or its missing baseline. Ring keys stay explicit."""
+def confirmation(
+    item: dict,
+    compared: dict | None,
+    selected: str,
+    second: bool,
+    *,
+    baseline=False,
+    explicit=False,
+    items=None,
+) -> str:
+    """Honour a deliberate slot choice. Standalone ring copies fill the vacant hand."""
     options = j.slots_for(item)
     if second and len(options) > 1:
         return options[1]
-    if selected in options and not selected.startswith("Ring") and (compared == item or baseline):
+    if options[0] == "Ring1":
+        # An active comparison can also refresh the worn ring. Only standalone
+        # copies fill a free slot. The previous receipt alone is not a selection.
+        if compared is not None and selected in options:
+            return selected if explicit else "Ring1"
+        return "Ring2" if items and "Ring1" in items and "Ring2" not in items else "Ring1"
+    if selected in options and (compared == item or baseline):
         return selected
     return options[0]
 

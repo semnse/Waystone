@@ -87,7 +87,7 @@ def number(value):
 
 
 def _summary(keys, rows):
-    return "   ·   ".join(f"{gear._LABEL[k]} {gear._fmt(rows[k][2], k, True)}" for k in keys[:3])
+    return "   ·   ".join(f"{gear._LABEL[k]} {gear._fmt(rows[k][2], k, True)}" for k in keys[:4])
 
 
 def _attribute_effects(changes):
@@ -114,11 +114,16 @@ def _gear_totals(items, slot, selected_set, changes):
     active = int(slot[-1]) if slot.startswith(("Weapon", "Offhand")) else selected_set
     counted = worn(items, active)
     result = []
+    relative = {}
     if slot in counted:
         for key, (before, after, delta) in changes.items():
             if not delta or key not in ADDITIVE:
                 continue
             old = sum(piece["stats"].get(key, 0) for piece in counted.values())
+            # Relative to recorded flat bonuses only. Resistance changes need
+            # the character's uncapped value and use a separate damage formula.
+            if key in ("life", "armour", "es", "evasion", "mana") and old > 0:
+                relative[key] = 100 * delta / old
             result.append(
                 [
                     gear._LABEL[key],
@@ -127,7 +132,7 @@ def _gear_totals(items, slot, selected_set, changes):
                     gear._fmt(delta, key, True),
                 ]
             )
-    return {"set": active, "count": len(counted), "rows": result}
+    return {"set": active, "count": len(counted), "rows": result, "relative": relative}
 
 
 def _preference_order(profile, priorities, slot):
@@ -175,9 +180,7 @@ def _thresholds(items, slot, sheet, numeric, effects):
         ):
             continue
         cap = sheet.get(key + "_cap", 75)
-        thresholds.append(
-            f"{gear._LABEL[key]} до замены нужно от {cap - change:g}%, чтобы сохранить {cap}% при том же пределе."
-        )
+        thresholds.append(f"{gear._LABEL[key]} от {cap - change:g}% сейчас → {cap}% после замены.")
     spirit = numeric.get("spirit", (0, 0, 0))[2]
     if spirit and spirit < 0 and "free_spirit" not in sheet:
         thresholds.append(f"Для прежнего резервирования нужно от {-spirit:g} свободного духа до замены.")

@@ -529,12 +529,29 @@ class Session:
         held = None
         if saving:
             baseline = waiting is not None and waiting != item and waiting["kind"] == item["kind"]
-            target = slot_match.confirmation(item, self.candidate, self.slot, second, baseline=baseline)
+            target = slot_match.confirmation(
+                item,
+                self.candidate,
+                self.slot,
+                second,
+                baseline=baseline,
+                explicit=self._slot_explicit,
+                items=None if self.awaiting_hero else self.items,
+            )
             explicit = second or (
-                self._slot_explicit and self.slot == target and (self.candidate == item or baseline)
+                self._slot_explicit
+                and self.slot == target
+                and self.candidate is not None
+                and (item["kind"] == "ring" or self.candidate == item or baseline)
             )
             if self._repeat(item, target, explicit):
                 return {}
+            if item["kind"] == "ring" and not explicit and not self.awaiting_hero:
+                # The same worn ring may be copied again after another save or a restart.
+                # Compare the persisted roll, never just the name or the item's class slot.
+                stored = self.catalog.store(item)
+                if any(self.items.get(key) == stored for key in ("Ring1", "Ring2")):
+                    return {}
             if baseline and target == self.slot:
                 held = (self.candidate, self._slot_explicit)
         else:

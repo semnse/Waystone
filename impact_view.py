@@ -262,6 +262,16 @@ def reserve_labels(result):
     return {gear._LABEL[key] for key in result.get("reserve", [])}
 
 
+def gear_percentages(result):
+    """Summarise changes against known gear, never a percentage score for the character."""
+    parts = []
+    for key, percent in result.get("totals", {}).get("relative", {}).items():
+        if round(percent, 1):
+            value = f"{percent:+.1f}".removesuffix(".0").replace(".", ",").replace("-", "−")
+            parts.append(f"{gear._LABEL[key].lower()} {value}%")
+    return "Бонусы вещей · " + " · ".join(parts) if parts else ""
+
+
 def _resistance_line(key, values, damage):
     before, after = values["before"], values["after"]
     spare, left = values["spare_before"], values["spare_after"]
@@ -312,10 +322,10 @@ def partial_label(result, compact=True):
     text = "Часть свойств не учтена"
     unknown = result.get("unknown", [])
     if unknown:
-        label = gear._LABEL[unknown[0]]
-        more = f" и ещё {len(unknown) - 1}" if len(unknown) > 1 else ""
+        label = ", ".join(gear._LABEL[key] for key in unknown[:2])
+        more = f" и ещё {len(unknown) - 2}" if len(unknown) > 2 else ""
         if compact:
-            return f"{text}   ·   {label}{more} — ?"
+            return f"{text} · {label}{more}" if len(unknown) > 1 else f"{text}   ·   {label} — ?"
         text += f". Не удалось сравнить «{label}»{more}"
     return text if compact else text + ". Список ниже."
 
@@ -409,9 +419,11 @@ def summary(col, result):
         if result[key]:
             text = result[key].replace(" -", " −")
             affected = len(result["plus_keys" if key == "gains" else "minus_keys"])
-            if affected > 3:
-                text += f"   ·   ещё {affected - 3}"
+            if affected > 4:
+                text += f"   ·   ещё {affected - 4}"
             col.addWidget(row(txt(direction, "strong", color=color), (txt(text, "", True), 1)))
+    if not result.get("equip_error") and (relative := gear_percentages(result)):
+        col.addWidget(txt(relative, "caption", True))
     for risk in result["effect"]["risks"]:
         if risk != decision.get("why", lead):
             col.addWidget(txt(risk, "", True, COLOR["bad"]))
