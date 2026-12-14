@@ -231,6 +231,12 @@ class Session:
         self.bad.extend(self.updates.errors.values())
 
     def tick(self):
+        # Set before poll so replay on startup agrees with live tracking.
+        self.track.linked_heroes = {
+            name
+            for name, profile in self.data["players"].items()
+            if isinstance(profile.get(pob_sync.KEY), dict) and profile[pob_sync.KEY].get("path")
+        }
         s = self.track.poll()
         if s == self.snap:
             return False

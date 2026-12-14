@@ -79,14 +79,49 @@ class AutoBuildTests(unittest.TestCase):
 
     def test_login_hero_and_incarnation_are_isolated(self):
         pob_sync.enable(self.s, self.file)
+        self.event("Connected to example.login.pathofexile2.com in 21ms.")
         self.event(": Other (Master at Arms) is now level 41")
         self.assertIsNone(self.s.build_model)
         self.assertFalse(self.s.items)
+        self.event("Connected to example.login.pathofexile2.com in 21ms.")
         self.event(": Demo (Master at Arms) is now level 42")
         self.assertEqual((self.s.build_model or {})["level"], 42)
         self.event(": Demo (Master at Arms) is now level 2")
         self.assertIsNone(self.s.build_model)
         self.assertFalse(self.s.items)
+
+    def test_party_members_level_cannot_claim_a_linked_hero_or_its_next_node(self):
+        pob_sync.enable(self.s, self.file)
+        self.s.examine(EN)
+        owner = self.s.context
+        self.event(": Teammate (Titan) is now level 62")
+        self.assertEqual(self.s.context, owner)
+        self.assertEqual(self.s.level, 41)
+        self.assertIsNotNone(self.s.candidate)
+        self.assertEqual(self.s.model_changes(), {})
+        self.event("Successfully allocated passive skill id: rage1, name: Demo")
+        self.assertIn("rage1", self.s.known)
+        again = self.restart()
+        self.assertEqual(again.context, owner)
+        self.assertEqual(again.focus_skill, "Cyclone")
+        self.assertNotIn("teammate", again.data["players"])
+        self.event(": Demo (Master at Arms) is now level 42")
+        self.assertEqual(self.s.level, 42)
+
+    def test_party_notice_after_manual_confirmation_and_real_new_login(self):
+        pob_sync.enable(self.s, self.file)
+        self.event("Connected to example.login.pathofexile2.com in 21ms.")
+        self.assertTrue(self.s.awaiting_hero)
+        self.s.track.confirm_character("Demo")
+        self.s.tick()
+        self.event(": Teammate (Titan) is now level 62")
+        self.assertEqual(self.s.context[0], "Demo")
+        self.assertEqual(self.s.model_changes(), {})
+        self.event("Connected to example.login.pathofexile2.com in 21ms.")
+        self.event(": Other (Titan) is now level 62")
+        self.assertEqual(self.s.context[0], "Other")
+        self.assertFalse(self.s.items)
+        self.assertIsNone(self.s.build_model)
 
     def test_level_recalculates_without_applying_old_gear(self):
         pob_sync.enable(self.s, self.file)

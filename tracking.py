@@ -112,6 +112,7 @@ class Tracker:
 
     def __init__(self, path: str | Path | None):
         self.path = Path(path) if path else None
+        self.linked_heroes: set[str] = set()
         self._reset()
 
     def _reset(self):
@@ -170,6 +171,15 @@ class Tracker:
 
     def _level_up(self, stamp, name, character_class, level):
         key = name.casefold()
+        # A party member's level-up has exactly the same log format as our own.
+        # Protect the linked character only after identification in this login.
+        # A new login, log rotation or client PID resets both confirmation flags.
+        current = self._profile.name.casefold()
+        if (self._confirmed or self._manual) and current != key:
+            incarnation = self._profile.incarnation
+            linked = current + ("#" + incarnation if incarnation else "")
+            if linked in self.linked_heroes:
+                return
         profile = self._profiles.setdefault(key, _Profile(name))
         if level < profile.level:
             # Use the first lower level's log time so replay selects the same fresh profile.
