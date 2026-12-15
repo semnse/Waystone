@@ -235,6 +235,17 @@ def usable_count(history, family, context=""):
     return sum(transferable(r) for r in _examples(_history(history).values(), family, context))
 
 
+def history_counts(history):
+    """Library totals across slots, not the prediction threshold for any single slot."""
+    rows = _history(history).values()
+    return {
+        "total": len(rows),
+        "manual": sum(not row.get("auto") for row in rows),
+        "limited": sum(row.get("weapon_context", "").endswith(":limited") for row in rows),
+        "usable": sum(transferable(row) for row in rows),
+    }
+
+
 def _agreement(votes):
     """Порог согласия — три четверти похожих решений в одну сторону."""
     balance = sum(votes)

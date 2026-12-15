@@ -1239,6 +1239,8 @@ def compare(
     level: int,
     profile: str = "cyclone",
     priorities: list[str] | None = None,
+    *,
+    authored: bool = True,
 ) -> dict:
     """Сравнение одного слота. target_slot на входной копии выбирает, например, Ring2 или Weapon2."""
     custom = preferences.clean(priorities)
@@ -1280,7 +1282,7 @@ def compare(
         notes.append("Урон/с рассчитан по оружию без умений, критов и пассивок.")
     unique = item.get("rarity") == "unique" or (current and current.get("rarity") == "unique")
     if unique:
-        notes.insert(0, _unique_note(item, current, cyclone))
+        notes.insert(0, _unique_note(item, current, cyclone and authored))
     if level and item["level"] > level:
         return result("Пока рано", "bad", f"Нужен уровень {item['level']}, сейчас {level}.")
     if unmet:
@@ -1303,11 +1305,17 @@ def compare(
         return result(
             "Проверь второй набор",
             "warn",
-            "Для Shroud проверь кинжал. При выборе баклера сверь его требования.",
+            "Для Shroud проверь кинжал. При выборе баклера сверь его требования."
+            if authored
+            else "Сверь второй набор с требованиями текущих умений.",
         )
     if cyclone and selected in {"Weapon3", "Offhand3"}:
         return result(
-            "Проверь парное оружие", "warn", "Для стоек в третьем наборе нужны два совместимых оружия."
+            "Проверь парное оружие",
+            "warn",
+            "Для стоек в третьем наборе нужны два совместимых оружия."
+            if authored
+            else "Сверь обе руки с требованиями текущих умений.",
         )
     if selected.startswith("Offhand"):
         notes.insert(0, "Проверь совместимость с оружием в правой руке.")

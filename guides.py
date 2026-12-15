@@ -208,6 +208,9 @@ def parse_build(data, path):
         and title in ("Lvl 1-23", "Lvl 23-46", "Lvl 46-65", _CAMPAIGN, "Early Endgame", "Endgame")
     )
     source_url = _VARIANT_URL + _VARIANTS[title] if cyclone and title in _VARIANTS else link
+    # Both defaults come from the recognised guide, never from fields in an export.
+    # Versioned stages can retire the old walkthrough independently of equipment.
+    profile = "cyclone" if cyclone else "generic"
     return {
         **data,
         "name": name,
@@ -219,7 +222,9 @@ def parse_build(data, path):
         "link": link,
         "group": group,
         "path": str(path.resolve()),
-        "profile": "cyclone" if cyclone else "generic",
+        "profile": profile,
+        "gear_profile": profile,
+        "updated_export": False,
         "title": title,
         "start": start,
         "end": end,

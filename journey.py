@@ -104,9 +104,7 @@ def readable_stage(b) -> str:
 def short_build(b):
     if not b:
         return "Выберите гайд"
-    if b.get("updated_export") and b.get("display_title") == "Trinity Cyclone":
-        return "Trinity Cyclone"
-    if b.get("profile") == "cyclone":
+    if b.get("gear_profile", b.get("profile")) == "cyclone":
         return "Trinity Cyclone"
     if b.get("family"):
         return b["family"]
@@ -154,19 +152,22 @@ def wake(gear):
     return any(word in text for word in ("wake of destruction", "зачинщики разрушений"))
 
 
-def priorities(profile, slot):
+def priorities(profile, slot, *, authored=True):
     if profile != "cyclone":
         return ""
     return {
         "Weapon1": "Сравни физический урон в секунду у двуручных мечей, уровни ближнего боя и скорость атак.",
-        "Weapon2": "Второй набор для перемещения с Shroud. Проверь кинжал и требования.",
+        "Weapon2": "Второй набор для перемещения с Shroud. Проверь кинжал и требования."
+        if authored
+        else "Сверь второй набор с текущими умениями.",
         "Ring": "Добавленный физический урон к атакам, здоровье и недостающие сопротивления.",
         "Gloves": "Физический урон к атакам, скорость атаки и здоровье.",
-        "Boots": "Скорость бега, здоровье и сопротивления. Для ветки Cyclone проверь Wake of Destruction.",
+        "Boots": "Скорость бега, здоровье и сопротивления."
+        + (" Для ветки Cyclone проверь Wake of Destruction." if authored else ""),
         "Flask": "Проверь восстановление и требования по уровню.",
         "Amulet": "Уровни умений ближнего боя, недостающие характеристики и здоровье.",
     }.get(slot, "") or (
-        priorities(profile, slot[:-1])
+        priorities(profile, slot[:-1], authored=authored)
         if slot.endswith(("1", "2", "3"))
         else "Проверь здоровье, защиту и недостающие сопротивления."
     )
@@ -197,7 +198,7 @@ def stage_advice(stage, level, gear, tips):
 
 def loot(s):
     """What to pick up before names/affixes of actual drops are known."""
-    if s.profile != "cyclone":
+    if s.priorities or s.gear_profile != "cyclone":
         from preferences import OPTIONS
 
         personal = [("Мои приоритеты", " · ".join(OPTIONS[k] for k in s.priorities))] if s.priorities else []
@@ -226,7 +227,7 @@ def loot(s):
         else "Смотри на физический урон в секунду, уровни умений ближнего боя и скорость атак."
     )
     out = [("Двуручные мечи", sword)]
-    if not wake(items) and 23 <= s.level <= 65 and not s.stage["manual"]:
+    if s.profile == "cyclone" and not wake(items) and 23 <= s.level <= 65 and not s.stage["manual"]:
         out.append(("Wake of Destruction", "Для перехода на Cyclone. Нужны ур. 38, сила 29 и интеллект 29."))
     else:
         speed = items.get("Boots1", {}).get("stats", {}).get("move_speed")
@@ -235,7 +236,7 @@ def loot(s):
                 "Сапоги",
                 (
                     "Проверь источник заряженной земли до замены."
-                    if wake(items)
+                    if s.profile == "cyclone" and wake(items)
                     else (f"Сейчас +{speed:g}% скорости. " if speed else "")
                     + "Ищи скорость бега, здоровье и сопротивления."
                 ),

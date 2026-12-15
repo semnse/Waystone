@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+import guide_diff
 import guide_updates as core
 import journey
 from design import GOLD, btn, check, frame, row, txt
@@ -211,9 +212,12 @@ class Updates:
             and s.data.get("auto_hud", True)
         ):
             if active_changed:
-                first = next(iter(draft["summary"]), "")
+                first = s.gear_change or next(iter(draft["summary"]), "")
+                detail = "Вещи → Приоритеты вещей" if s.gear_change else "Вещи · " + s.gear_mode
                 w.overlay.notice(
-                    "Гайд обновлён\n" + short(first, 108) + "\nОтмена доступна в «Моих гайдах».", "good", 9000
+                    "Гайд обновлён\n" + short(first, 108) + "\n" + detail + " · Откат в «Моих гайдах».",
+                    "warn" if s.gear_change else "good",
+                    9000,
                 )
             else:
                 w.overlay.notice("Есть новая выгрузка\nПроверь изменения в «Моих гайдах».", "warn", 8000)
@@ -378,7 +382,9 @@ class UpdateDialog(QDialog):
         self.control.action(self.key, "apply")
 
     def refresh_view(self):
-        state = self.w.s.updates.states.get(self.key, {})
+        s = self.w.s
+        state = s.updates.states.get(self.key, {})
+        self.head.setText(short(journey.short_build(s.stage), 42))
         busy = self.control.queue is not None
         connected = bool(state.get("source"))
         self.current.setText(
@@ -390,16 +396,29 @@ class UpdateDialog(QDialog):
         self.alert.setText(self.control.errors.get(self.key, ""))
         self.alert.setVisible(bool(self.alert.text()))
         risks = state.get("risks", [])
-        summary = state.get("changes") or state.get("summary") or []
-        visible = state.get("candidate") is not None
-        text = (
-            ("Новая версия ждёт проверки" if visible else "В последнем обновлении")
-            + "\n"
-            + "\n".join(summary)
-            if summary
-            else "Проверяются этапы, связки умений, пассивные узлы и снаряжение. Изменение даты файла без новых указаний не заменяет гайд."
-        )
-        self.changes.setPlainText(text)
+        pending = s.updates.pending(self.key)
+        visible = bool(pending)
+        previous = list(s.updates.previous.get(self.key, {}).values())
+        lines = ["Сейчас " + guide_diff.revision(s.builds) + " · " + s.gear_summary]
+        if visible:
+            change = s.rules_transition(s.builds, pending)
+            lines.append(
+                "После применения "
+                + guide_diff.revision(pending)
+                + " · "
+                + (change or "Правила сравнения сохранятся.")
+            )
+            lines.extend(state.get("changes", []))
+        elif previous:
+            if s.gear_change:
+                lines.append(s.gear_change)
+            lines.append("Можно вернуть версию " + guide_diff.revision(previous) + ".")
+            lines.extend(state.get("summary", []))
+        else:
+            lines.append(
+                "Проверяю этапы, связки, пассивные узлы и снаряжение. Дата файла не влияет на версию."
+            )
+        self.changes.setPlainText("\n".join(lines))
         self.now.setVisible(connected)
         self.pause.setVisible(connected)
         self.pause.setText("Продолжить" if state.get("paused") else "Пауза")

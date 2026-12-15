@@ -319,13 +319,20 @@ class Session:
                 self.stage_notice = (
                     f"Этапы по уровням закончились на ур. {self.stage['end']}. Выбери этап вручную."
                 )
-        self.profile = self.stage["profile"] if self.stage and not self.stage_gap else "generic"
+        # The stage walkthrough may be superseded while the gear rules still apply.
+        active = self.stage if not self.stage_gap else None
+        self.profile = active["profile"] if active else "generic"
+        self.gear_profile = active["gear_profile"] if active else "generic"
         self.priorities = self.priorities_for(self.group)
+        inherited = self.group not in self.player.get("priorities", {})
+        self.gear_mode = preferences.mode(self.gear_profile, self.priorities, inherited)
+        self.gear_summary = preferences.describe(self.gear_profile, self.priorities, inherited)
+        previous_stages = self.updates.previous.get(self.group, {})
+        self.gear_change = self.rules_transition(list(previous_stages.values()), self.builds)
         if self._viewed and self._viewed.scope != self._learning_scope():
             self._viewed = None
         # A reference returned by choose_stage in a hole is still selectable.
         # Do not advertise its unbounded skills, gear or passives as current.
-        active = self.stage if not self.stage_gap else None
         if active and self.transition and self.transition[0] <= active["end"]:
             active = {**active, "end": self.transition[0] - 1}
         a: dict = (
@@ -396,6 +403,7 @@ class Session:
             self.context,
             self.choice_key,
             self.stage["path"] if self.stage else "",
+            self.gear_profile,
             tuple(self.priorities),
             self.sheet_signature(),
             tuple(sorted(self.sheet.items())),
@@ -485,6 +493,35 @@ class Session:
         defaults = self.data.get("priorities", {}).get(group, [])
         personal = self.player.get("priorities", {}).get(group, defaults)
         return preferences.clean(personal) if group else []
+
+    def rules_transition(self, before, after):
+        """Compare the two versions for this hero, including pins and level gaps."""
+        if not before or not after or self.awaiting_hero:
+            return ""
+
+        def active(stages):
+            fixed = self.player.get("fixed")
+            pinned = next((b for b in stages if b["path"] == fixed), None)
+            if pinned:
+                return pinned
+            automatic = guides.choose_stage(stages, self.level)
+            return automatic if guides.covers(automatic, self.level) else None
+
+        old, new = active(before), active(after)
+        first = old["gear_profile"] if old else "generic"
+        last = new["gear_profile"] if new else "generic"
+        if first == last:
+            return ""
+        change = f"{preferences.mode(first, [])} → {preferences.mode(last, [])}"
+        if new:
+            stage = "этого варианта" if new["manual"] else f"ур. {new['start']}–{new['end']}"
+            why = "есть встроенные правила" if last == "cyclone" else "нет встроенных правил"
+            reason = f"Для {stage} {why}."
+        else:
+            reason = f"Нет этапа для ур. {self.level}."
+        if self.priorities:
+            return f"{change}. {reason} Действуют твои настройки."
+        return f"{change}. {reason}"
 
     def guide_position(self, group):
         """Return the same stage and target for the library preview and the switch."""
@@ -788,11 +825,12 @@ class Session:
                 items,
                 slot,
                 self.level,
-                self.profile,
+                self.gear_profile,
                 self.priorities,
                 self.sheet,
                 self.stale,
                 self.history,
+                authored=self.profile == "cyclone",
             )
             result["unparsed"] = {
                 "Надето": self._unknown.get(id(self.items.get(slot)), []),
@@ -800,7 +838,7 @@ class Session:
             }
             result["equip_error"] = self.equip_error(slot)
             result["decision"] = recommendation.decide(
-                result, self.candidate, items.get(slot), slot, self.profile, self.priorities, self.stale
+                result, self.candidate, items.get(slot), slot, self.gear_profile, self.priorities, self.stale
             )
             info = result.get("personal") or {}
             if info.get("vote") is not None:
@@ -823,7 +861,7 @@ class Session:
             if report:
                 result["affixes"] = report
                 order = self.priorities or (
-                    gear._PRIORITY.get(gear._family(slot), ()) if self.profile == "cyclone" else ()
+                    gear._PRIORITY.get(gear._family(slot), ()) if self.gear_profile == "cyclone" else ()
                 )
                 result["highlight"] = affix_store.highlight(report, order)
             self._comparison_cache[slot] = result

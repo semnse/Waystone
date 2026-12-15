@@ -1,8 +1,9 @@
 """Сравнение двух наборов этапов Build Planner после проверки источника вызывающей стороной."""
 
+import hashlib
 import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 
 import guides
 
@@ -97,6 +98,13 @@ def _stage(build: dict) -> _Stage:
         tuple(sorted(passives)),
         tuple(sorted(equipment)),
     )
+
+
+def revision(builds):
+    """Short content label only. Copies and player history are keyed separately."""
+    compared = [f.name for f in fields(_Stage) if f.compare]
+    rows = [tuple(getattr(s, name) for name in compared) for s in map(_stage, builds)]
+    return hashlib.sha256(repr(sorted(rows, key=repr)).encode()).hexdigest()[:8].upper()
 
 
 def _key(stage):

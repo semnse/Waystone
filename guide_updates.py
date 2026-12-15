@@ -140,11 +140,10 @@ def _payload(stage):
 
 
 def _copy_stage(stage, path, dynamic=False):
-    # A changed stage must not keep a manually authored rotation for old skills.
+    # Re-derive equipment rules even for old version-1 snapshots. Only the
+    # walkthrough and its source point to an obsolete set of skills.
     clean = guides.parse_build(_payload(stage), path)
     if dynamic:
-        if clean["profile"] == "cyclone":
-            clean["display_title"] = "Trinity Cyclone"
         clean.update(profile="generic", source_url=clean["link"], source_date="", updated_export=True)
     return clean
 
@@ -325,6 +324,10 @@ class GuideUpdates:
 
     def _file(self, group):
         return self.root / (hashlib.sha256(group.encode()).hexdigest() + ".json")
+
+    def pending(self, group):
+        candidate = self.states.get(group, {}).get("candidate")
+        return _unpack(candidate) if candidate else []
 
     def restore(self, groups):
         self.states = {}

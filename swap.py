@@ -204,16 +204,16 @@ def _keep_special(base, candidate, current, slot):
     )
 
 
-def review(candidate, items, slot, level, profile, priorities, sheet, stale, history):
+def review(candidate, items, slot, level, profile, priorities, sheet, stale, history, *, authored=True):
     old = items.get(slot)
     if old and gear.card_gaps(old):
         # Older or inconsistent records cannot prove the absence of a bonus.
         old = {**old, "partial": True}
         items = {**items, slot: old}
     item = {**candidate, "target_slot": slot}
-    base = gear.compare(item, old, level, profile, priorities=priorities)
+    base = gear.compare(item, old, level, profile, priorities=priorities, authored=authored)
     if profile == "cyclone" and priorities and old:
-        default = gear.compare(item, old, level, profile)
+        default = gear.compare(item, old, level, profile, authored=authored)
         if _keep_special(default, item, old, slot):
             base = default
     special = slot.startswith(("Flask", "Charm"))

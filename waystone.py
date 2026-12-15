@@ -51,6 +51,7 @@ import wardrobe
 from artwork import with_icon
 from design import (
     GOLD,
+    MINT,
     QSS,
     Badge,
     ElidedLabel,
@@ -210,7 +211,11 @@ class Window(QMainWindow):
         self.head, h = frame("bar", (22, pad, 22, pad), gap=14, horiz=True)
         identity, names = frame(gap=0)
         names.addWidget(ElidedLabel(j.short_build(s.stage), "brand"))
-        if by:
+        if s.stage and not s.awaiting_hero:
+            mode = txt("Вещи · " + s.gear_mode, "caption", color=MINT)
+            mode.setToolTip(s.gear_summary + "\nВещи → Приоритеты вещей")
+            names.addWidget(row(mode, (ElidedLabel(by, "caption"), 1), gap=10))
+        elif by:
             author = ElidedLabel(by, "caption")
             author.setMaximumWidth(180)
             names.addWidget(author, 0, Qt.AlignmentFlag.AlignLeft)
@@ -295,10 +300,13 @@ class Window(QMainWindow):
             if who:
                 controls.append(btn("Это я", self.confirm, "mini"))
             controls.append(btn("Указать героя", self.confirm_dialog, "mini"))
-        elif s.stage_notice:
-            controls.append((txt(s.stage_notice, "caption", True, GOLD), 1))
-            if s.fixed:
+        elif s.stage_notice or s.gear_change:
+            message = " ".join(filter(None, (s.stage_notice, s.gear_change)))
+            controls.append((txt(message, "caption", True, GOLD), 1))
+            if s.fixed and s.stage_notice:
                 controls.append(btn("Вернуть авто", lambda: self.change_stage(""), "go"))
+            if s.gear_change:
+                controls.append(btn("Приоритеты вещей", self.edit_priorities, "go"))
         if controls:
             self.banner = row(*controls)
             self.banner.setContentsMargins(22, 9, 22, 0)

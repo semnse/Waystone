@@ -487,6 +487,15 @@ class Overlay(QWidget):
             gap=0,
         )
         col.addWidget(tabs)
+        if s.gear_change and self.kind == "comparison":
+            col.addWidget(txt(s.gear_change + " Вещи → Приоритеты вещей", "small", True, GOLD))
+        elif (
+            self.kind == "comparison"
+            and s.stage
+            and s.stage.get("updated_export")
+            and s.gear_profile == "cyclone"
+        ):
+            col.addWidget(txt("Камни из файла · Вещи — " + s.gear_mode, "small", True))
 
     def _choose_character(self):
         self.main.restore_window()

@@ -49,6 +49,23 @@ def clean(keys) -> list[str]:
     return list(dict.fromkeys(key for key in keys if isinstance(key, str) and key in OPTIONS))
 
 
+def mode(profile, keys, inherited=False):
+    if keys:
+        return "Прежние настройки" if inherited else "Личные приоритеты"
+    return "Cyclone" if profile == "cyclone" else "Общие правила"
+
+
+def describe(profile, keys, inherited=False):
+    """Describe the comparison rules without claiming they override risks or PoB2."""
+    if keys:
+        stats = " → ".join(OPTIONS[k] for k in keys[:3])
+        more = f" и ещё {len(keys) - 3}" if len(keys) > 3 else ""
+        return f"{mode(profile, keys, inherited)} · {stats}{more}"
+    if profile == "cyclone":
+        return "Встроенные правила Cyclone · для оружия важнее физический урон/с"
+    return "Общие правила · для оружия учитывается суммарный урон/с"
+
+
 # Полные названия свойств. Совпадения по отдельным словам дают ложные
 # подсказки для «не нужно здоровье», Life Flask, Life on Kill и т. п.
 _NAMES = {

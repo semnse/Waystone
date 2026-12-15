@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import tempfile
+from collections import Counter
 from pathlib import Path
 
 from PySide6.QtWidgets import (
@@ -15,9 +16,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+import guide_diff
 import guide_update_view
 import guides
 import journey as j
+import local_choice
 import preferences
 from design import GOLD, MINT, ElidedLabel, btn, check, frame, line, row, txt
 from session import import_pack
@@ -153,6 +156,7 @@ class PrioritiesDialog(QDialog):
         s = owner.s
         self.context = s.context
         self.guide = s.group
+        self.gear_profile = s.gear_profile
         self.suggestion = preferences.suggest(s.planned)
         self.chosen = list(s.priorities)
         self.boxes = {}
@@ -165,16 +169,16 @@ class PrioritiesDialog(QDialog):
         scope.setStyleSheet(f"color:{MINT};")
         scope.setMaximumWidth(290)
         outer.addWidget(row(scope, txt("·", "caption"), (ElidedLabel(j.short_build(s.stage), "strong"), 1)))
+        outer.addWidget(txt("Сейчас · " + s.gear_summary, "caption", True, MINT))
         if not hero:
             hint = "Выбор получит первый подтверждённый герой без своего гайда."
         elif self.chosen and self.guide not in s.player.get("priorities", {}):
             hint = "Загружены прежние общие настройки. Изменения сохранятся только для этого героя."
         else:
-            hint = "Выбор сохранится для этого героя и гайда."
+            hint = "Выбор сохранится для этого героя и этой копии гайда."
         outer.addWidget(
             txt(
-                hint
-                + " Сначала отметь самое важное. Требования вещей и потери защиты проверю по доступным данным.",
+                hint + " Сначала отметь самое важное. Проверка требований и защиты останется.",
                 "",
                 True,
             )
@@ -194,13 +198,23 @@ class PrioritiesDialog(QDialog):
         self.summary.setMinimumHeight(35)
         self.suggest_button = btn(
             "Из свойств гайда",
-            lambda: self.replace(self.suggestion),
+            lambda: self.replace([*self.chosen, *self.suggestion]),
             "mini",
-            "Взять распознанные свойства активных вещей из файла. Проверь выбор перед сохранением.",
+            "Добавить распознанные свойства в конец списка. Порядок выбранных свойств сохранится.",
         )
         self.suggest_button.setEnabled(bool(self.suggestion))
-        if not self.suggestion:
-            self.suggest_button.setToolTip("В текущем этапе нет распознанных приоритетов. Выбери их вручную.")
+        if self.suggestion == ["life"]:
+            suggestion = "На этом этапе распознано только здоровье. Урон оружия можно отметить вручную."
+        elif self.suggestion:
+            suggestion = (
+                "Из свойств гайда можно добавить "
+                + concise(", ".join(preferences.OPTIONS[key] for key in self.suggestion), 90)
+                + "."
+            )
+        else:
+            suggestion = "В этом этапе нет распознанных свойств. Выбери их вручную."
+            self.suggest_button.setToolTip(suggestion)
+        outer.addWidget(txt(suggestion, "caption", True))
         outer.addStretch()
         outer.addWidget(
             row(
@@ -216,12 +230,13 @@ class PrioritiesDialog(QDialog):
     def describe(self):
         if self.chosen:
             values = "   →   ".join(preferences.OPTIONS[k] for k in self.chosen)
-            self.summary.setText(concise(values, 135))
+            summary = "После сохранения · Личные приоритеты · " + concise(values, 105)
+            if self.chosen == ["life"] and self.gear_profile == "cyclone":
+                summary += ". Приоритет физического урона Cyclone отключится."
+            self.summary.setText(summary)
             self.summary.setToolTip(values)
         else:
-            self.summary.setText(
-                "Без личных приоритетов действуют правила выбранного гайда и сравнение по свойствам."
-            )
+            self.summary.setText("После сохранения · " + preferences.describe(self.gear_profile, []))
             self.summary.setToolTip("")
 
     def toggle(self, key, value):
@@ -335,6 +350,24 @@ def _library_header(s, lay):
     return search
 
 
+def _history_line(history):
+    counts = local_choice.history_counts(history)
+    total = counts["total"]
+    if not total:
+        return "У героя пока нет решений в этой копии"
+    manual = counts["manual"]
+    parts = [f"Вручную {manual}", f"Из замен {total - manual}"]
+    if counts["limited"]:
+        parts.append(f"Неполных пар {counts['limited']}")
+    parts.append(f"Для прогноза по всем слотам {counts['usable']} из {total}")
+    return "   ·   ".join(parts)
+
+
+def _source(builds):
+    first = builds[0]
+    return first["group"], first["author"].casefold()
+
+
 def guide_library(w, lay):
     s = w.s
     lay.addWidget(
@@ -348,9 +381,12 @@ def guide_library(w, lay):
     )
     if w.import_notice:
         lay.addWidget(txt(w.import_notice, "strong", True, GOLD))
+    sources = Counter(_source(builds) for builds in s.groups.values())
     lay.addWidget(
         txt(
-            "Перетащи файлы сюда или добавь их кнопкой. Если скачал несколько этапов одного гайда, выбери их вместе.",
+            "У копий одного гайда разные настройки и история решений. Выбери нужную копию."
+            if any(count > 1 for count in sources.values())
+            else "Перетащи файлы сюда или добавь их кнопкой. Этапы одного гайда выбери вместе.",
             "body",
             True,
         )
@@ -398,14 +434,26 @@ def guide_library(w, lay):
             else:
                 controls.append(w.player_control(btn("Выбрать", lambda g=key: w.change_guide(g), "go")))
             col.addWidget(row((label, 1), *controls))
-            origin = f"Импорт {i}" if re.match(r"^[a-f0-9]{32}/", key) else "Папка игры"
-            info = [origin, concise(b["author"], 45) or "Автор не указан", f"Этапов   {len(builds)}"]
+            imported = re.match(r"^[a-f0-9]{32}/", key)
+            origin = f"Импорт {i}" if imported else "Папка игры"
+            if imported and sources[_source(builds)] > 1:
+                origin += " · копия " + key[26:32].upper()
+            info = [
+                origin,
+                "Версия " + guide_diff.revision(builds),
+                concise(b["author"], 45) or "Автор не указан",
+                f"Этапов   {len(builds)}",
+            ]
             if b.get("ascendancy"):
                 info.append(concise(b["ascendancy"], 32))
-            col.addWidget(txt("   ·   ".join(info), "caption", True))
+            source = txt("   ·   ".join(info), "caption", True)
+            source.setToolTip(b["link"] or b["path"])
+            col.addWidget(source)
+            if not s.awaiting_hero:
+                history = s.player.get("decisions", {}).get(key, [])
+                col.addWidget(txt(_history_line(history), "caption", True, MINT if history else None))
             names = "   /   ".join(j.readable_stage(t) for t in builds)
             col.addWidget(txt(concise(names, 116), "", True))
-            priority_hint = "Подстрой сравнение под свойства своего билда."
             if not s.awaiting_hero:
                 details = []
                 if pinned:
@@ -413,20 +461,20 @@ def guide_library(w, lay):
                 if goal in j.NODES and goal not in s.known:
                     details.append("Цель — " + j.title(goal))
                 selected = s.priorities_for(key)
-                if selected:
+                if selected and not active:
                     stats = ", ".join(preferences.OPTIONS[k] for k in selected[:3])
                     extra = f" и ещё {len(selected) - 3}" if len(selected) > 3 else ""
-                    if active and s.profile == "generic":
-                        priority_hint = "Приоритеты — " + stats + extra
-                    else:
-                        details.append("Приоритеты — " + stats + extra)
+                    details.append("Приоритеты — " + stats + extra)
                 if details:
                     col.addWidget(txt("   ·   ".join(details), "caption", True, MINT))
             state = s.updates.states.get(key)
             if state:
+                status = guide_update_view.description(state)
+                if b.get("updated_export") and (pinned or guides.covers(b, s.level)):
+                    status += "   ·   Камни и подсказки из файла"
                 col.addWidget(
                     txt(
-                        guide_update_view.description(state),
+                        status,
                         "caption",
                         True,
                         GOLD if state.get("candidate") else MINT,
@@ -458,10 +506,10 @@ def guide_library(w, lay):
                 )
             elif b.get("description_text"):
                 col.addWidget(txt(concise(b["description_text"], 135), "caption", True))
-            if active and s.profile == "generic":
+            if active and not s.awaiting_hero:
                 col.addWidget(
                     row(
-                        (txt(priority_hint, "caption", True), 1),
+                        (txt(s.gear_summary, "caption", True), 1),
                         w.player_control(btn("Приоритеты вещей", w.edit_priorities, "ghost")),
                     )
                 )

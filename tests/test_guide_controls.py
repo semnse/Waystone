@@ -12,12 +12,17 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
+from test_guide_rules import FIND
 from test_journey_session import LOGIN, level
+from test_recommendation import sword
 
 import guide_fetch
+from guide_diff import revision
 from guide_update_view import UpdateDialog
+from library import PrioritiesDialog
 from rehearsal import fixture, ring
+from session import import_pack
 from visual_check import hidden, settle
 
 ADDRESS = "https://raw.githubusercontent.com/Example/guide/main/export.build"
@@ -122,6 +127,87 @@ class UpdateControls(unittest.TestCase):
         self.dialog.forget.click()
         self.assertNotIn("source", self.s.updates.states[self.key])
         self.assertFalse(self.dialog.now.isVisible())
+
+    def test_only_life_is_visible_before_saving_and_never_replaces_manual_order(self):
+        self.source[1]["inventory_slots"][1]["additional_text"] += "\n1. Life\n2. Life on Kill"
+        self.select_file()
+        self.assertEqual(self.s.gear_profile, "cyclone")
+        self.assertEqual(self.s.priorities, [])
+        dialog = PrioritiesDialog(self.w)
+        self.addCleanup(dialog.deleteLater)
+        self.assertEqual(dialog.suggestion, ["life"])
+        self.assertTrue(any("только здоровье" in q.text() for q in dialog.findChildren(QLabel)))
+        self.assertIn("Cyclone", dialog.summary.text())
+        dialog.suggest_button.click()
+        self.assertEqual(dialog.chosen, ["life"])
+        self.assertIn("Здоровье", dialog.summary.text())
+        self.assertEqual(self.s.priorities, [])
+        dialog.replace(["dps", "crit"])
+        dialog.suggest_button.click()
+        dialog.suggest_button.click()
+        self.assertEqual(dialog.chosen, ["dps", "crit", "life"])
+        dialog.reject()
+        self.assertEqual(self.s.priorities, [])
+        self.s.set_priorities(["pdps"])
+
+        def add_life(form):
+            form.suggest_button.click()
+            return True
+
+        with patch.object(PrioritiesDialog, "exec", add_life):
+            self.w.edit_priorities()
+        self.assertEqual(self.s.priorities, ["pdps", "life"])
+        self.dialog.rollback.click()
+        self.assertEqual(self.s.priorities, ["pdps", "life"])
+
+    def test_preview_and_applied_rules_match_open_comparison_and_rollback(self):
+        self.w.inspect(sword(), True)
+        self.w.inspect(FIND)
+        self.assertEqual(self.s.comparison()["decision"]["action"], "keep")
+        version = revision(self.s.builds)
+        self.source[1]["name"] = "Lvl 23-45 - Trinity Cyclone"
+        self.dialog.auto.setChecked(False)
+        self.select_file()
+        self.assertIn(version, self.dialog.changes.toPlainText())
+        self.assertIn("23–45", self.dialog.changes.toPlainText())
+        self.assertFalse(self.s.gear_change)
+        self.assertEqual(self.s.comparison()["decision"]["action"], "keep")
+        self.dialog.install.click()
+        settle()
+        self.assertIn("23–45", self.s.gear_change)
+        self.assertIn(revision(self.s.builds), self.dialog.changes.toPlainText())
+        self.assertIn(version, self.dialog.changes.toPlainText())
+        self.assertEqual(self.s.comparison()["decision"]["action"], "take")
+        for widget in (self.w, self.w.overlay):
+            self.assertTrue(
+                any(self.s.gear_change in q.text() and q.isVisible() for q in widget.findChildren(QLabel))
+            )
+        self.dialog.rollback.click()
+        self.assertEqual(revision(self.s.builds), version)
+        self.assertEqual(self.s.comparison()["decision"]["action"], "keep")
+
+    def test_library_counts_each_copy_independently_including_limited_votes(self):
+        self.s.examine(sword(), saving=True)
+        self.s.equip()
+        for damage in (40, 41, 42):
+            self.s.examine(sword(damage, 80) + "\n10% increased Attack Speed while on Full Life")
+            self.assertTrue(self.s.vote(True))
+        version = revision(self.s.builds)
+        imported = import_pack([self.save("same.zip")], self.home / "guides")
+        self.s.scan()
+        self.s.select(group=imported)
+        self.w.go(6)
+        settle()
+        labels = [q.text() for q in self.w.view.findChildren(QLabel) if q.isVisible()]
+        self.assertTrue(any("Импорт" in text and version in text for text in labels))
+        self.assertTrue(any("Папка игры" in text and version in text for text in labels))
+        self.assertTrue(any("нет решений" in text for text in labels))
+        self.assertTrue(
+            any("Вручную 3" in text and "Неполных пар 3" in text and "0 из 3" in text for text in labels)
+        )
+        self.assertFalse(self.s.history)
+        self.s.select(group=self.key)
+        self.assertEqual(len(self.s.history), 3)
 
     def test_remote_once_then_checks_on_schedule(self):
         self.fetch.side_effect = None

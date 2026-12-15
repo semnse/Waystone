@@ -274,12 +274,7 @@ def dashboard(self: "Window", lay):
         if active := choice.get("active_supports", choice["supports"]):
             k.addWidget(txt("   ·   ".join(active), "caption", True, GOLD))
     if not s.skills and s.profile == "generic":
-        from preferences import OPTIONS
-
-        priorities = "   ·   ".join(OPTIONS[key] for key in s.priorities)
-        k.addWidget(
-            txt(priorities or "Выбери, какие свойства искать на вещах для этого гайда.", "body", True)
-        )
+        k.addWidget(txt(s.gear_summary, "body", True))
         k.addWidget(self.player_control(btn("Приоритеты вещей", self.edit_priorities, "go")))
     else:
         k.addWidget(txt(s.tip, "body", True))

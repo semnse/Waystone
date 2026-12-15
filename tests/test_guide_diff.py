@@ -10,7 +10,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import guides
-from guide_diff import diff
+from guide_diff import diff, revision
 
 
 def stage(name="Lvl 1-23 - Лёд", path="old.build", **data):
@@ -52,6 +52,7 @@ class GuideDiffTests(unittest.TestCase):
         snapshot = copy.deepcopy((old, new))
         result = diff([old], [new])
         self.assertFalse(result["changed"])
+        self.assertEqual(revision([old]), revision([new]))
         self.assertTrue(result["complete"])
         self.assertEqual(result["summary"], [])
         self.assertEqual(result["mapping"], {old["path"]: new["path"]})
@@ -63,6 +64,7 @@ class GuideDiffTests(unittest.TestCase):
         c = stage("Endgame - Лёд", "three.build")
         new = [stage(b["name"], "one.build"), stage(c["name"], "two.build"), stage(a["name"], "three.build")]
         result = diff([a, b, c], new)
+        self.assertEqual(revision([a, b, c]), revision(new))
         self.assertFalse(result["changed"])
         self.assertTrue(result["complete"])
         self.assertEqual(
@@ -87,6 +89,7 @@ class GuideDiffTests(unittest.TestCase):
         )
         result = diff([old], [new])
         self.assertTrue(result["changed"])
+        self.assertNotEqual(revision([old]), revision([new]))
         self.assertTrue(result["complete"])
         text = " ".join(result["summary"])
         for term in (

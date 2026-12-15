@@ -10,7 +10,6 @@ import gear
 import impact_view
 import journey as j
 import pob_sync
-import preferences
 import tier_view
 from design import (
     BG,
@@ -460,7 +459,7 @@ def _examples(s, lay):
         stack.addWidget(txt(_wrap(item["name"]) + bound, "strong", True, TEXT if item["active"] else MUTED))
         if item["stats"]:
             stack.addWidget(txt(_wrap("   ·   ".join(item["stats"])), "", True))
-        if hint := j.priorities(s.profile, slot):
+        if not s.priorities and (hint := j.priorities(s.gear_profile, slot, authored=s.profile == "cyclone")):
             stack.addWidget(txt(hint, "caption", True))
         col.addWidget(row((txt(label, "gold", True), 2), (details, 10)))
     lay.addWidget(card)
@@ -578,23 +577,9 @@ def equipment(self, lay):
         _fit_controls(self, lay)
         lay.addWidget(impact_view.status(self))
     if s.stage and not s.awaiting_hero:
-        selected = "   ·   ".join(preferences.OPTIONS[k] for k in s.priorities)
         lay.addWidget(
             row(
-                (
-                    txt(
-                        impact_view.short(selected)
-                        or (
-                            "Приоритеты Trinity Cyclone из гайда"
-                            if s.profile == "cyclone"
-                            else "Приоритеты для этого гайда ещё не выбраны."
-                        ),
-                        "caption",
-                        True,
-                        MINT if selected else MUTED,
-                    ),
-                    1,
-                ),
+                (txt(s.gear_summary, "caption", True, MINT if s.priorities else MUTED), 1),
                 btn("Приоритеты вещей", self.edit_priorities, "go"),
             )
         )

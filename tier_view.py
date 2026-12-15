@@ -587,7 +587,7 @@ def report_card(dialog, key):
     header.setToolTip(item["name"])
     slot = item.get("slot", "") if key == NOW else key
     priorities = s.priorities or (
-        list(gear._PRIORITY.get(gear._family(slot), ())) if s.profile == "cyclone" else []
+        list(gear._PRIORITY.get(gear._family(slot), ())) if s.gear_profile == "cyclone" else []
     )
     col.addWidget(
         row(
