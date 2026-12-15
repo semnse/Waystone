@@ -665,6 +665,10 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
         for header in headers:
             if quality := re.fullmatch(r"(?:quality|качество):\s*\+?(\d{1,2})%", _HEADER_TAG.sub("", header)):
                 extra["quality"] = int(quality[1])
+            if sockets := re.fullmatch(r"(?:sockets|гнезда):\s*([a-zа-я0-9 -]+)", header):
+                extra["sockets"] = len(re.findall(r"[a-zа-я0-9]", sockets[1]))
+        if any(line in {"mirrored", "отражено", "отраженный"} for line in body):
+            extra["mirrored"] = True
         # The affix dictionary intentionally omits unfamiliar lines. Never send a
         # silently shortened item to the character calculator.
         meaningful = [

@@ -33,6 +33,14 @@ TRANSPARENCY = (0, 15, 28, 35, 45)
 SCALE = (("Мелкий", "small"), ("Обычный", "normal"), ("Крупный", "large"))
 
 
+COMPARE_KEYS = ("F3", "F2", "F4", "F5")
+
+
+def compare_key(data):
+    value = data.get("compare_key")
+    return value if value in COMPARE_KEYS else COMPARE_KEYS[0]
+
+
 class Hotkeys(QAbstractNativeEventFilter):
     ALT: ClassVar = {
         4101: ("Q", False, "inspect"),
@@ -44,18 +52,28 @@ class Hotkeys(QAbstractNativeEventFilter):
         4107: ("W", True, "dock"),
     }
     FN: ClassVar = {
-        4101: ("F5", False, "inspect"),
+        4101: (COMPARE_KEYS[0], False, "inspect"),
         4102: ("F6", False, "save"),
         4103: ("F9", False, "toggle"),
         4104: ("F7", False, "cycle"),
-        4105: ("F5", True, "inspect"),
+        4105: (COMPARE_KEYS[0], True, "inspect"),
         4106: ("F6", True, "save"),
         4107: ("F9", True, "dock"),
     }
 
+    @classmethod
+    def bindings(cls, data):
+        if data.get("alt"):
+            return cls.ALT
+        primary = compare_key(data)
+        return {
+            number: (primary if action == "inspect" else key, shift, action)
+            for number, (key, shift, action) in cls.FN.items()
+        }
+
     @property
     def BINDINGS(self):
-        return self.ALT if self.main.s.data.get("alt") else self.FN
+        return self.bindings(self.main.s.data)
 
     def __init__(self, main):
         super().__init__()
@@ -547,6 +565,7 @@ class Overlay(QWidget):
         dense = len(urgent) + len(dangers) > 1
         decision = result.get("decision") if result else None
         votes = impact_view.choice_line(self.main, result, compact=True) if decision else None
+        plan = None
         weapon = bool(result and s.slot.startswith("Weapon") and s.items.get(s.slot))
         if decision:
             waiting = self.main.calculator.pending and not (
@@ -556,16 +575,19 @@ class Overlay(QWidget):
                 or result.get("model")
                 or s.slot.startswith(("Flask", "Charm"))
             )
-            verdict = txt(
-                "Считаю замену…" if waiting else decision["title"],
-                "title",
-                True,
-                GOLD if waiting else COLOR[decision["tone"]],
-            )
-            if weapon:
+            plan = None if waiting else impact_view.loot_header(self.main, result)
+            verdict = impact_view.loot_title(plan, decision, "title", waiting)
+            search = impact_view.trade_button(self.main, result, plan)
+            if search:
+                col.addWidget(row((verdict, 1), search))
+            elif weapon:
                 col.addWidget(row((verdict, 1), txt(j.SLOTS[s.slot], "caption", color=GOLD)))
             else:
                 col.addWidget(verdict)
+            if not dense and (info := impact_view.loot_line(self.main, result, plan, compact=True)):
+                col.addWidget(info)
+            if check := impact_view.gear_verdict(plan, decision):
+                col.addWidget(check)
             if votes and s.auto_learn and decision.get("personalized") and not waiting:
                 col.addWidget(votes)
                 votes = None
@@ -728,7 +750,7 @@ class Overlay(QWidget):
         for note in notes:
             col.addWidget(txt(note, "caption" if result else "", True))
         if result:
-            if votes:
+            if votes and (not plan or result.get("previous_choice") or result.get("personal")):
                 col.addWidget(votes)
             label = "Подробнее"
             actions = [btn(label, lambda: self.main.restore_window(3), "hudAction"), None]
@@ -1064,7 +1086,7 @@ class Overlay(QWidget):
             second = (result and s.slot == "Ring2") or (
                 self.kind == "saved" and s.undo and s.undo[0] == "Ring2"
             )
-            hints = [txt("F5", "hudKey"), txt("Сравнить в игре", "small"), None]
+            hints = [txt(inspect, "hudKey"), txt("Сравнить в игре", "small"), None]
             if not (result and result.get("equip_error")):
                 hints.extend(
                     [
@@ -1117,9 +1139,9 @@ class Overlay(QWidget):
         height = (QApplication.screenAt(self.anchor) or self.main.screen()).availableGeometry().height()
         limit = max(190, min(304, int(height * 0.40) - 104))
         if result and result.get("decision", {}).get("action") == "block":
-            # On a short display, leave room for both the gains and the risks.
-            # Never expand past the regular desktop limit or the available height.
-            limit = max(limit, min(304, height - 220))
+            # Include the disposition and gear verdict without pushing the last
+            # risk or item gain below the fold on the large font setting.
+            limit = max(limit, min(344, height - 220))
         width = self.width() - 26
         needed = (
             content.totalHeightForWidth(width) if content.hasHeightForWidth() else content.sizeHint().height()

@@ -35,6 +35,8 @@ import impact_view
 import journey as j
 import library
 import local_choice
+import loot_market
+import loot_prices
 import pob_client
 import pob_connect
 import pob_start
@@ -58,7 +60,7 @@ from design import (
     row,
     txt,
 )
-from overlay import Hotkeys, Overlay
+from overlay import Hotkeys, Overlay, compare_key
 from session import Session, import_pack
 from tracking import Tracker, discover_log
 from tray_control import TrayControl
@@ -162,6 +164,7 @@ class Window(QMainWindow):
         self.kit = wardrobe.ManualCopy(self)
         self.overlay = Overlay(self)
         self.calculator = pob_client.Calculator(self)
+        self.prices = loot_prices.Prices(self)
         if not testing and sys.platform == "win32":
             self.tray = TrayControl(self, self.toggle_panel)
         self.refresh_screen(False)
@@ -311,7 +314,9 @@ class Window(QMainWindow):
 
     @property
     def hot(self):
-        return ("Alt+Q", "Alt+E", "Alt+W", "Alt+T") if self.s.data.get("alt") else ("F5", "F6", "F9", "F7")
+        if self.s.data.get("alt"):
+            return ("Alt+Q", "Alt+E", "Alt+W", "Alt+T")
+        return (compare_key(self.s.data), "F6", "F9", "F7")
 
     @property
     def quick_f5(self):
@@ -332,6 +337,7 @@ class Window(QMainWindow):
 
     def refresh_screen(self, keep=True):
         self.calculator.sync()
+        self.prices.sync()
         context = (self.s.context, self.s.awaiting_hero, self.s.group, self.page)
         keep = keep and context == self._view_context
         self._view_context = context
@@ -532,9 +538,9 @@ class Window(QMainWindow):
                 self.notice_text, self.notice_tone = self.s.warning, "warn"
             self.refresh_screen()
             return
-        if key in ("keys", "alt", "quick_f5"):
+        if key in ("keys", "alt", "quick_f5", "compare_key"):
             self.point.cancel()
-        if key == "alt" and self.keys:
+        if key in ("alt", "compare_key") and self.keys:
             self.keys.enable(False)
         previous = self.s.data.get(key)
         self.s.data[key] = value
@@ -1028,6 +1034,13 @@ class Window(QMainWindow):
         if dialog.exec():
             self.inspect(field.toPlainText())
 
+    def open_trade(self, shown, *, wide=False):
+        if not self.s.candidate or shown is not self.s.comparison() or self.s.awaiting_hero:
+            return
+        url = loot_market.trade_url(self.s.candidate, self.prices.league, wide=wide)
+        if url and not QDesktopServices.openUrl(QUrl.fromEncoded(url.encode("ascii"))):
+            self.overlay.notice("Не удалось открыть торговую площадку.", "warn")
+
     def change_slot(self, slot):
         if not self.s.candidate or slot not in j.slots_for(self.s.candidate):
             return
@@ -1199,7 +1212,7 @@ class Window(QMainWindow):
                 hotkey = ("Shift+" if self.s.slot == "Ring2" else "") + self.hot[0]
                 hint = (
                     (
-                        "Наведи на находку и нажми F5."
+                        f"Наведи на находку и нажми {self.hot[0]}."
                         if self.quick_f5
                         else f"Для сравнения скопируй находку и нажми {hotkey}."
                     )
@@ -1255,6 +1268,7 @@ class Window(QMainWindow):
         if self.tray and self.tray.handle_close(event):
             return
         self.calculator.close()
+        self.prices.timer.stop()
         self.build_watcher.close()
         self.pob_connection.close()
         self.point.cancel()

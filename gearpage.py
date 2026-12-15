@@ -112,7 +112,7 @@ def _first_steps(window):
         body.addWidget(txt(action, "", True))
         body.addStretch()
         if ready and n == 2 and window.quick_f5:
-            body.addWidget(row(_key("F5"), (txt("Сравнить в игре", "strong", True, MINT), 1)))
+            body.addWidget(row(_key(inspect), (txt("Сравнить в игре", "strong", True, MINT), 1)))
         elif ready:
             body.addWidget(row(_key("Ctrl+C"), txt("→", "strong", color=MUTED), _key(shortcut), None))
         else:
@@ -138,7 +138,7 @@ def _first_steps(window):
         col.addWidget(
             txt(
                 (
-                    "F5 сам отправит Ctrl+C в игре. Для двух разных колец повтори Ctrl+C и F6 на каждом."
+                    f"{inspect} отправит Ctrl+C в игре. Для двух разных колец повтори Ctrl+C и F6 на каждом."
                     if window.quick_f5
                     else f"Для одной вещи нажимай сочетания по очереди. Для второго кольца добавь Shift к {save} или {inspect}."
                 ),
@@ -260,11 +260,11 @@ def _comparison(window):
         or decision
         and decision["action"] == "block"
     )
-    title = txt(
-        "Считаю замену…" if pending else decision["title"] if decision else verdict,
-        "display",
-        True,
-        GOLD if pending else COLOR[decision["tone"] if decision else result["tone"]],
+    plan = None if pending else impact_view.loot_header(window, result)
+    title = (
+        impact_view.loot_title(plan, decision, "display", pending)
+        if decision
+        else txt(verdict, "display", True, COLOR[result["tone"]])
     )
     choose = combo(choices, slot, window.change_slot, 158)
     choose.setAccessibleName("Слот сравнения")
@@ -277,6 +277,11 @@ def _comparison(window):
         )
     col.addWidget(row((title, 1), choose, *actions))
     if decision:
+        if info := impact_view.loot_line(window, result, plan):
+            search = impact_view.trade_button(window, result, plan)
+            col.addWidget(row((info, 1), search) if search else info)
+        if check := impact_view.gear_verdict(plan, decision):
+            col.addWidget(check)
         why = decision["why"]
         if not old and not result.get("equip_error"):
             why = window.baseline_hint("Запомнить как надетую")

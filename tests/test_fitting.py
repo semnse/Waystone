@@ -96,6 +96,20 @@ class FitInputs(unittest.TestCase):
 
 
 class CombatAdvice(unittest.TestCase):
+    def test_existing_estimated_deficit_is_separate_from_a_new_spirit_loss(self):
+        for spirit, expected in ((-9, "take"), (-12, "block"), (-5, "wait")):
+            base = {"CombinedDPS": 100, "SpiritUnreserved": -9}
+            slots = {
+                "Ring1": {"after": dict(base, CombinedDPS=112, SpiritUnreserved=spirit), "partial": False}
+            }
+            result = {}
+            fitting.apply_model(
+                result, {}, "Ring1", {"base": base, "slots": slots, "skill": "Cyclone", "average": False}
+            )
+            self.assertEqual(result["decision"]["action"], expected)
+            if spirit == -9:
+                self.assertIn("−9", result["model"]["spirit_note"])
+
     def test_verified_pob_calculation_does_not_turn_partial_cards_into_training_pairs(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         s = Session(home, *fixture(home))

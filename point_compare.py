@@ -1,4 +1,4 @@
-"""One manual F5 requests one Ctrl+C in PoE 2 and consumes one fresh card.
+"""One manual comparison requests one Ctrl+C in PoE 2 and consumes one fresh card.
 
 The timer can only observe completion or cancel. It never sends input. See
 https://www.pathofexile.com/developer/docs#policy and the Win32 SendInput docs.
@@ -25,7 +25,7 @@ _KEYBOARD = 1
 _KEYUP = 2
 _CTRL = 0x11
 _C = 0x43
-NO_CARD = "Игра не передала новую карточку. Наведи на опознанный предмет в инвентаре и нажми F5 ещё раз."
+NO_CARD = "Игра не передала новую карточку. Наведи на опознанный предмет в инвентаре и повтори сравнение."
 NO_FOCUS = "Наведи курсор на предмет в активном окне Path of Exile 2."
 MANUAL = "Скопируй вещь через Ctrl+C и нажми «Сравнить из буфера» во вкладке «Вещи»."
 
@@ -140,7 +140,7 @@ class GameCopy:
             raise ValueError(NO_FOCUS)
         # Never change keys the user is already holding.
         if any(u.GetAsyncKeyState(k) & 0x8000 for k in (_CTRL, 0x10, 0x12, 0x5B, 0x5C, _C)):
-            raise ValueError("Отпусти остальные клавиши и нажми только F5.")
+            raise ValueError("Отпусти остальные клавиши и нажми только клавишу сравнения.")
         keys = _copy_keys()
         serial = u.GetClipboardSequenceNumber()
         if not serial or not self.active((hwnd, pid)):
@@ -164,7 +164,7 @@ class GameCopy:
                 raise ValueError(NO_CARD)
             owner = u.GetClipboardOwner()
             if owner and self._pid(owner) != target[1]:
-                raise ValueError("Буфер обновило другое приложение. Повтори F5 в игре.")
+                raise ValueError("Буфер обновило другое приложение. Повтори сравнение в игре.")
             handle = u.GetClipboardData(_UNICODE)
             if not handle:
                 raise ValueError(NO_CARD)

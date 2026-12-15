@@ -34,6 +34,11 @@ Waystone оставляет совпадения с каталогом и нор
 Файл лицензии ExiledExchange2/LICENSE.txt.
 https://github.com/Kvan7/Exiled-Exchange-2/tree/ea5ef6ea9db83d4248b4e77a8c8f4f6b91f505b5/renderer/public/data
 
+Категории, сводные свойства и формат ссылки для ручного поиска аналогов
+сверены с Exiled Exchange 2 v1.0.101. Лицензия MIT указана выше.
+https://github.com/Kvan7/Exiled-Exchange-2/tree/v1.0.101/renderer/src/web/price-check
+Ориентиры цен уникальных предметов — poe.ninja, https://poe.ninja/docs/api
+
 Источник рекомендаций для Trinity Cyclone — руководство Ronarray
 https://mobalytics.gg/poe-2/builds/cyclone-duelist-build-leveling-starter
 

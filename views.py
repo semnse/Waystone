@@ -26,7 +26,7 @@ from design import (
     txt,
 )
 from gearpage import equipment as build_equipment
-from overlay import SCALE, TRANSPARENCY
+from overlay import COMPARE_KEYS, SCALE, TRANSPARENCY, compare_key
 
 if TYPE_CHECKING:
     from waystone import Window
@@ -291,8 +291,8 @@ def dashboard(self: "Window", lay):
     if s.data.get("keys", True):
 
         def step(hot, description):
-            if self.quick_f5 and hot == "F5":
-                return row(txt("F5", "keycap"), (txt("Сравнить под курсором в игре", "", True), 1), gap=8)
+            if self.quick_f5 and hot == self.hot[0]:
+                return row(txt(hot, "keycap"), (txt("Сравнить под курсором в игре", "", True), 1), gap=8)
             return row(
                 txt("Ctrl+C", "keycap"),
                 txt("→", "caption"),
@@ -920,8 +920,24 @@ def settings(self: "Window", lay):
             lambda v: self.setting("keys", v),
         )
     )
+    selected = compare_key(s.data)
+    key_box = combo(
+        [(k, k) for k in COMPARE_KEYS], selected, lambda key: self.setting("compare_key", key), 104
+    )
+    key_box.setAccessibleName("Клавиша сравнения")
+    key_box.setEnabled(not s.data.get("alt", False))
+    b.addWidget(row(txt("Клавиша сравнения", "strong"), key_box, None))
+    if not s.data.get("alt") and s.data.get("keys", True):
+        b.addWidget(
+            txt(
+                "В Exiled Exchange 2 по умолчанию F5 отправляет /hideout, а F9 — /exit. Для переключения панели без F9 используй кнопку «Поверх игры».",
+                "caption",
+                True,
+                GOLD,
+            )
+        )
     fast = check(
-        "F5 копирует предмет под курсором в PoE 2 и сразу сравнивает",
+        f"{selected} копирует предмет под курсором в PoE 2 и сразу сравнивает",
         s.data.get("quick_f5", True),
         lambda v: self.setting("quick_f5", v),
     )
@@ -930,14 +946,14 @@ def settings(self: "Window", lay):
     if self.quick_f5 and s.data.get("keys", True):
         b.addWidget(
             txt(
-                "Одно нажатие F5 отправляет Ctrl+C в активную игру и заменяет содержимое буфера. Если карточки нет, прежняя вещь не используется.",
+                f"Одно нажатие {selected} отправляет Ctrl+C в активную игру и заменяет содержимое буфера. Если карточки нет, прежняя вещь не используется.",
                 "caption",
                 True,
             )
         )
     b.addWidget(
         check(
-            "Использовать Alt+Q, Alt+E, Alt+W и Alt+T вместо F5, F6, F9 и F7",
+            f"Использовать Alt+Q, Alt+E, Alt+W и Alt+T вместо {selected}, F6, F9 и F7",
             s.data.get("alt", False),
             lambda v: self.setting("alt", v),
         )
@@ -973,7 +989,7 @@ def settings(self: "Window", lay):
     b.addWidget(
         txt(
             (
-                "Сравнение — F5 в игре. На каждой надетой вещи нажми Ctrl+C, отпусти и нажми F6. Два разных кольца займут свободные слоты. Shift+F6 указывает второй слот."
+                f"Сравнение — {inspect} в игре. На каждой надетой вещи нажми Ctrl+C, отпусти и нажми F6. Два разных кольца займут свободные слоты. Shift+F6 указывает второй слот."
                 if self.quick_f5
                 else f"Нажми Ctrl+C на вещи и отпусти клавиши перед {inspect} или {save}. Для второго кольца добавь Shift."
             ),
@@ -983,6 +999,22 @@ def settings(self: "Window", lay):
     )
     if self.keys and self.keys.busy:
         b.addWidget(txt("Не удалось назначить " + ", ".join(self.keys.busy), "strong", True, GOLD))
+    lay.addWidget(box)
+    box, b = panel("ЦЕНЫ НАХОДОК")
+    b.addWidget(
+        check(
+            "Получать ориентиры цен уникальных вещей с poe.ninja",
+            s.data.get("loot_prices", True),
+            lambda v: self.setting("loot_prices", v),
+        )
+    )
+    b.addWidget(
+        txt(
+            "При сравнении передаются только лига и категория. Нужен связанный снимок PoB2. Если цены нет, «Аналоги» откроют поиск в браузере. На торговую площадку уйдут выбранные свойства.",
+            "caption",
+            True,
+        )
+    )
     lay.addWidget(box)
     box, b = panel("ЛИЧНАЯ МОДЕЛЬ")
     b.addWidget(

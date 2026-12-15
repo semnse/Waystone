@@ -8,6 +8,8 @@ import fitting
 import gear
 import journey as j
 import local_choice
+import loot
+import loot_market
 import swap
 from design import COLOR, GOLD, MINT, MUTED, TEXT, btn, combo, frame, line, row, txt
 
@@ -193,6 +195,94 @@ def status(window):
     )
 
 
+def loot_header(window, result):
+    """The HUD and the full view always consult the same item and price snapshot."""
+    s = window.s
+    item = s.candidate
+    if not result.get("decision") or s.awaiting_hero:
+        return None
+    if s.slot not in s.items and item["rarity"] != "unique" and not window.prices.league:
+        return None
+    alternative = False
+    if s.slot in fitting.RINGS and fitting.other_ring(s.slot) in s.items:
+        other = s.comparison(fitting.other_ring(s.slot))
+        alternative = bool(other and other["decision"]["action"] == "take")
+    offer = loot.plan(
+        item,
+        result,
+        quote=window.prices.lookup(item),
+        worn=loot.matches_worn(item, s.items),
+        alternative=alternative,
+    )
+    if (
+        offer.kind == "market"
+        and window.prices.pending == (window.prices.league, loot_market.category(item))
+        and s.data.get("loot_prices", True)
+    ):
+        return loot.Plan("loading", "Ищу цену…", "Проверяю свежие объявления")
+    return offer
+
+
+def loot_title(plan, decision, role, waiting):
+    if waiting:
+        return txt("Считаю замену…", role, True, GOLD)
+    label = plan.title if plan else decision["title"]
+    colors = {"market": GOLD, "sell": MINT, "loading": GOLD}
+    color = colors.get(plan.kind if plan else "", COLOR[decision["tone"]])
+    return txt(label, role, True, color)
+
+
+def gear_verdict(plan, decision):
+    if not plan or plan.title == decision["title"] or plan.kind in ("worn", "identify"):
+        return None
+    return row(
+        txt("Примерка", "small", color=MUTED),
+        (txt(decision["title"], "caption", True, COLOR[decision["tone"]]), 1),
+        gap=8,
+    )
+
+
+def loot_line(window, result, plan, compact=False):
+    if not plan or plan.kind in ("equip", "identify"):
+        return None
+    reason = plan.reason
+    if plan.kind in ("market", "sell"):
+        prices = window.prices
+        league = prices.league
+        if not league:
+            reason = "Для поиска нужна торговая лига из снимка PoB2"
+        elif plan.kind == "sell":
+            reason += " · " + league
+            if not compact:
+                reason += (
+                    ". Ориентир по объявлениям этого предмета. Значения отдельных свойств могут отличаться."
+                )
+        elif not compact:
+            reason += " · Нет подтверждённой цены · " + league
+    # Keep the gear conclusion visible even when the next action is to sell.
+    return txt(reason, "small" if compact else "caption", True, MUTED)
+
+
+def trade_button(window, result, plan):
+    if not plan or plan.kind not in ("market", "sell", "loading") or not window.prices.league:
+        return None
+    search = btn(
+        "Аналоги",
+        lambda: window.open_trade(result),
+        "mini",
+        "Близкие свойства за сутки · " + window.prices.league,
+    )
+    if window.s.candidate["rarity"] == "unique":
+        return search
+    wider = btn(
+        "Шире",
+        lambda: window.open_trade(result, wide=True),
+        "mini",
+        "Если аналогов мало · от 75% значений и меньше обязательных свойств",
+    )
+    return row(search, wider, gap=5)
+
+
 def choice_line(window, result, compact=False):
     """Один набор действий. На панели по умолчанию достаточно подтверждения замены."""
     info = result.get("personal") or {}
@@ -335,6 +425,8 @@ def model_grid(s, col, result):
                     color = MINT if after > before else COLOR["bad"]
             grid.addWidget(txt(text, "strong", True, color), n, i)
     col.addLayout(grid)
+    if model.get("spirit_note"):
+        col.addWidget(txt(model["spirit_note"], "caption", True, GOLD))
     col.addWidget(
         txt(
             "Максимальный удар — сколько урона одного типа выдержит герой по модели PoB2. Условия боя взяты из экспорта.",

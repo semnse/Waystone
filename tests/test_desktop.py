@@ -454,7 +454,7 @@ class WindowsTests(unittest.TestCase):
         self.assertEqual(upcoming_task[0], "Ziggurat Encampment")
 
     def test_switch_all_key_hints_and_modes(self):
-        self.assertEqual(self.w.hot, ("F5", "F6", "F9", "F7"))
+        self.assertEqual(self.w.hot, ("F3", "F6", "F9", "F7"))
         self.w.setting("alt", True)
         self.assertEqual(self.w.hot, ("Alt+Q", "Alt+E", "Alt+W", "Alt+T"))
         self.assertIn("Alt+Q", self.w.help.text())
@@ -462,7 +462,24 @@ class WindowsTests(unittest.TestCase):
             self.w.shortcut("cycle")
         self.assertEqual(self.w.overlay.mode, 0)
         self.w.setting("alt", False)
-        self.assertIn("F5", self.w.help.text())
+        self.assertIn("F3", self.w.help.text())
+
+    def test_rebind_compare_and_second_slot_and_restore_key(self):
+        w = self.w
+        w.go(5)
+        box = next(q for q in w.view.findChildren(QComboBox) if q.accessibleName() == "Клавиша сравнения")
+        self.assertEqual(box.currentData(), "F3")
+        self.assertEqual(Hotkeys.bindings(w.s.data)[4101], ("F3", False, "inspect"))
+        self.assertEqual(Hotkeys.bindings(w.s.data)[4105], ("F3", True, "inspect"))
+        self.assertNotIn("F5", {key for key, _, _ in Hotkeys.bindings(w.s.data).values()})
+        box.activated.emit(box.findData("F2"))
+        self.app.processEvents()
+        self.assertEqual(w.hot[0], "F2")
+        self.assertIn("F2", w.help.text())
+        restored = Session(self.dir, self.dir, self.log)
+        self.assertEqual(Hotkeys.bindings(restored.data)[4105], ("F2", True, "inspect"))
+        self.assertEqual(Hotkeys.bindings({"compare_key": "F6"})[4101], ("F3", False, "inspect"))
+        self.assertEqual(Hotkeys.bindings({"compare_key": "F4", "alt": True}), Hotkeys.ALT)
 
     def test_compact_navigation_preserves_destinations_and_full_hero(self):
         name = "СтранствующийПутешественник"

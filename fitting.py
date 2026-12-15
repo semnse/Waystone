@@ -261,6 +261,7 @@ def apply_model(result, item, slot, reply, goal="damage"):
         "damage": damage,
         "defence": defence,
         "hits": hits,
+        "complete_pair": data.get("partial") is False and not item.get("partial"),
         "summary": " · ".join(changes),
     }
     result.pop("model_risk", None)
@@ -272,9 +273,25 @@ def apply_model(result, item, slot, reply, goal="damage"):
             warning = warning or f"Без старой вещи {available:g} {label}, нужно {need}."
         if after.get(attr, 0) < after.get("Req" + attr, 0):
             warning = warning or f"Останется {after.get(attr, 0):g} {label}, нужно {after['Req' + attr]:g}."
-    uncertain_spirit = base.get("SpiritUnreserved", 0) < 0 and after.get("SpiritUnreserved", 0) < 0
-    if after.get("SpiritUnreserved", 0) < 0 and not uncertain_spirit:
+    # Some older snapshots have an estimated campaign reward. An existing
+    # shortfall that stays exactly the same is not a new cost of the swap.
+    old_spirit = base.get("SpiritUnreserved")
+    new_spirit = after.get("SpiritUnreserved")
+    uncertain_spirit = (
+        old_spirit is not None
+        and old_spirit < 0
+        and (
+            new_spirit is None
+            or old_spirit < new_spirit < 0
+            or (old_spirit == new_spirit and data.get("partial") is None)
+        )
+    )
+    if new_spirit is not None and new_spirit < 0 and (old_spirit is None or new_spirit < old_spirit):
         warning = warning or "Не хватит духа для поддержания умений."
+    if old_spirit is not None and old_spirit < 0 and new_spirit == old_spirit:
+        result["model"]["spirit_note"] = (
+            f"Свободный дух по PoB2 {signed(old_spirit)} до и после. Исходный дефицит от замены не меняется."
+        )
     for kind, label in ELEMENTS.items():
         stat = kind + "Resist"
         if stat in after and stat in base and after[stat] < base[stat]:
@@ -293,8 +310,8 @@ def apply_model(result, item, slot, reply, goal="damage"):
     elif uncertain_spirit:
         action, title, why = (
             "wait",
-            "Проверь дух",
-            "В исходном билде уже не хватает духа по расчёту PoB2. Сверь резервы в игре.",
+            "Пока не меняй",
+            "PoB2 не подтверждает достаточный запас духа после замены.",
         )
     elif (
         data.get("partial")
@@ -316,7 +333,7 @@ def apply_model(result, item, slot, reply, goal="damage"):
         action, title, why = (
             "wait",
             "Не могу сравнить",
-            result.get("guide_guard") or "Часть эффектов требует проверки в игре.",
+            result.get("guide_guard") or "PoB2 не учитывает часть эффектов этой пары.",
         )
     elif damage < 0 and defence > 0 and worst >= 0 and speed >= 0:
         prefer_defence = goal == "defence"
