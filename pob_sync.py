@@ -11,6 +11,7 @@ from pathlib import Path
 
 import character_file
 import equipment_link
+import gear
 import journey
 import pob_runtime
 import pob_setup
@@ -152,6 +153,47 @@ def _fingerprints(items):
     return {k: digest(v) for k, v in items.items()}
 
 
+def _source_cards(link, slots, exported, *, stamp=None):
+    """Prefer the actual character rolls over PoB's editor ranges only with matching evidence."""
+    if not link.get("path") or not slots:
+        return {}
+    try:
+        path = Path(link["path"])
+        current = equipment_link._snapshot(path)
+        if stamp is not None and current != stamp:
+            return {}
+        _, identity, hero, hashes, _ = _read(path, current)
+        if identity != link["identity"] or hashes != slots:
+            return {}
+    except (OSError, KeyError, TypeError, ValueError, AttributeError, RecursionError):
+        return {}
+    verified = {}
+    for source in hero["equipment"]:
+        slot = character_file._slot(source)
+        xml = exported.get(slot)
+        if not slot or not xml or slot.startswith(("Flask", "Charm")):
+            continue
+        try:
+            card = character_file._card(source, slot, include_mod_lines=True)
+        except (TypeError, ValueError):
+            continue
+        if (
+            card["unmet"]
+            or not card["item_level"]
+            or card["item_level"] != xml["item_level"]
+            or not gear.same_roll(xml, card)
+            or not card["mod_lines"]
+            or sorted(card["mod_lines"]) != sorted(xml["mod_lines"])
+            or any(line not in card["mod_lines"] for line in xml.get("unknown_lines", ()))
+            or set(xml.get("gaps", ()))
+            - {"pob_range", "pob_local", "effect", "no_stats", "kind"}
+            - set(card.get("gaps", ()))
+        ):
+            continue
+        verified[slot] = card
+    return verified
+
+
 def _relevel(model, level):
     if model["level"] == level:
         return model
@@ -284,6 +326,21 @@ def restore(s):
         m["items"] = {
             k: s.items.get(k) if digest(s.items.get(k)) == sig else None for k, sig in link["items"].items()
         }
+        # Pre-diagnostic profiles have only the XML interpretation. Refine a copy,
+        # never rewrite the inventory on startup or revive a superseded F6 edit.
+        legacy = {
+            k: v
+            for k, v in m["items"].items()
+            if v and v.get("partial") and "gaps" not in v and k not in link["edits"]
+        }
+        if legacy and link.get("version") and link.get("path"):
+            exported = wardrobe_import.preview(raw, include_mod_lines=True)["items"]
+            resolved = _source_cards(link, link.get("remote"), exported)
+            m["verified_cards"] = {
+                k: s.catalog.store(card)
+                for k, card in resolved.items()
+                if k in legacy and gear.same_roll(legacy[k], card)
+            }
         for k, v in s.items.items():
             edit = link["edits"].get(k, {})
             if edit.get("item") == digest(v) and isinstance(edit.get("card"), str):
@@ -427,7 +484,9 @@ def apply(s, reply, slots, version, stamp, first=None):
             version = digest([version, s.act])
     else:
         link = s.player[KEY]
-    reported = {k: s.catalog.store(v) for k, v in data["items"].items()}
+    cards = data["items"]
+    cards.update(_source_cards(link, slots, cards, stamp=stamp))
+    reported = {k: s.catalog.store(v) for k, v in cards.items()}
     merged = dict(reported)
     edits = {}
     # Preserve a newer local F6/undo while PoB2 still reports the previous item.

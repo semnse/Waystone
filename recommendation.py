@@ -158,16 +158,17 @@ def decide(r, new, old, slot, profile, priorities, stale):
         )
     if partial:
         unknown = r.get("unknown", [])
-        side = (
-            "обеих вещей"
-            if old.get("partial") and new.get("partial")
-            else ("надетой вещи" if old.get("partial") or "unknown_count" not in old else "находки")
-        )
-        missing = (
-            "Не удалось сравнить " + _names(unknown) + "."
-            if unknown
-            else (f"Не все свойства {side} распознаны.")
-        )
+        gaps = r.get("gaps", {})
+        if gaps.get("find") and gaps.get("worn") == gaps["find"]:
+            missing = "На обеих вещах — " + gear.GAP_TEXT[gaps["find"][0]] + "."
+        else:
+            missing = " ".join(
+                f"{label} — {gear.GAP_TEXT[gaps[key][0]]}."
+                for key, label in (("worn", "На надетой вещи"), ("find", "У находки"))
+                if key in gaps
+            )
+        if not missing:
+            missing = "Не удалось сравнить " + _names(unknown) + "." if unknown else "Проверь свойства."
         gain = _stat(numeric, positives[0], end=True) + " " if positives else ""
         return action(
             "wait",

@@ -206,8 +206,8 @@ def _keep_special(base, candidate, current, slot):
 
 def review(candidate, items, slot, level, profile, priorities, sheet, stale, history):
     old = items.get(slot)
-    if old and "unknown_count" not in old:
-        # Older parsers discarded the lines they could not interpret.
+    if old and gear.card_gaps(old):
+        # Older or inconsistent records cannot prove the absence of a bonus.
         old = {**old, "partial": True}
         items = {**items, slot: old}
     item = {**candidate, "target_slot": slot}
@@ -217,6 +217,13 @@ def review(candidate, items, slot, level, profile, priorities, sheet, stale, his
         if _keep_special(default, item, old, slot):
             base = default
     special = slot.startswith(("Flask", "Charm"))
+    if not special:
+        gaps = {}
+        for side, card in (("worn", old), ("find", item)):
+            if card and (codes := gear.card_gaps(card)):
+                gaps[side] = codes
+        base["gaps"] = gaps
+        base["incomplete"] = bool(gaps)
     if not old or special or not base["rows"] or not item["identified"] or not old.get("identified", True):
         return base
     current = sheet if not stale else {}
@@ -256,6 +263,11 @@ def review(candidate, items, slot, level, profile, priorities, sheet, stale, his
         delta = numeric[k][2]
         if delta is None:
             unknown.append(k)
+            # An absent measurement can only be noticed when the other card has it.
+            # This gap belongs to this comparison and must not change the saved item.
+            if k in gear._CHANCE_HEADERS:
+                side = "worn" if numeric[k][0] is None else "find"
+                base["gaps"].setdefault(side, []).append(f"missing_{k}")
             continue
         if not delta:
             continue
@@ -270,7 +282,7 @@ def review(candidate, items, slot, level, profile, priorities, sheet, stale, his
             continue
         (positives if delta > 0 else negatives).append(k)
     # Treat missing/old metadata as uncertainty. A newer tooltip may expose new effects.
-    incomplete = bool(item.get("partial") or old.get("partial") or unknown or "unknown_count" not in old)
+    incomplete = bool(base["gaps"] or unknown)
     gated = bool(item.get("unmet") or (level and item["level"] > level))
     damage = state["damage_pct"]
     dangers = [k for k, v in damage.items() if v > 0]

@@ -29,6 +29,7 @@ _TRANSIENT = {
     "mod_hints",
     "affix_refs",
     "incomplete_mods",
+    "omitted_mods",
     "sockets",
     "mirrored",
 }
@@ -356,11 +357,13 @@ class Catalog:
 
     def store(self, item):
         saved = {k: v for k, v in item.items() if k not in _TRANSIENT}
-        if not item.get("mod_lines"):
+        # A line rejected before matching cannot be recovered from the tier index.
+        omitted = item.get("omitted_mods", 0)
+        if not item.get("mod_lines") and not omitted:
             if item.get("affix_refs"):
                 saved["affix_refs"] = item["affix_refs"]
             return saved
-        report = self.report(item)
+        report = self.report(item) if item.get("mod_lines") else None
         if report and report.get("base"):
             refs = []
             for row in report["rows"]:
@@ -372,10 +375,16 @@ class Catalog:
                 "rev": mod_source.COMMIT,
                 "base": report["base"],
                 "rows": refs,
-                "missing": sum(row.get("status") not in ("matched", "named") for row in report["rows"]),
+                "missing": omitted
+                + sum(row.get("status") not in ("matched", "named") for row in report["rows"]),
             }
         else:
-            saved["affix_refs"] = {"rev": "", "base": "", "rows": [], "missing": len(item["mod_lines"])}
+            saved["affix_refs"] = {
+                "rev": "",
+                "base": "",
+                "rows": [],
+                "missing": omitted + len(item["mod_lines"]),
+            }
         return saved
 
 

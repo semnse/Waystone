@@ -661,7 +661,18 @@ class Session:
             and all(k in self.items for k in fitting.RINGS)
         ):
             results = {k: self._one_slot(k) for k in fitting.RINGS}
-            self.slot = fitting.best_ring(results, self.candidate, self.items, self.fit_goal) or "Ring1"
+            self.slot = (
+                fitting.best_ring(results, self.candidate, self.comparison_items(), self.fit_goal) or "Ring1"
+            )
+
+    def comparison_items(self):
+        model = self.build_model
+        if not model or not model.get("verified_cards"):
+            return self.items
+        return {
+            key: model["verified_cards"].get(key, item) if model["items"].get(key) is item else item
+            for key, item in self.items.items()
+        }
 
     @property
     def focus_skill(self):
@@ -768,7 +779,8 @@ class Session:
         if slot not in j.slots_for(self.candidate):
             return None
         if slot not in self._comparison_cache:
-            items = self.items
+            items = self.comparison_items()
+            verified = items.get(slot) is not self.items.get(slot)
             if slot.startswith(("Weapon", "Offhand")) and slot in items:
                 items = {**items, slot: gear.restore_weapon(items[slot], self.catalog)}
             result = swap.review(
@@ -806,6 +818,7 @@ class Session:
                 sword=slot.startswith("Weapon") and self.candidate["kind"] in ("sword", "sword1", "sword2"),
             )
             result["recovered_effects"] = bool(items.get(slot, {}).get("recovered_effects"))
+            result["verified_source"] = verified
             report = self.catalog.report(self.candidate)
             if report:
                 result["affixes"] = report
@@ -888,11 +901,16 @@ class Session:
         assert item is not None
         if self._repeat(item, self.slot, self._slot_explicit):
             return None
+        learned = self._write_one(item, self.catalog.store(item), confirmed=True)
+        self.candidate = None
+        self.refresh()
+        return learned
+
+    def _write_one(self, item, stored, *, confirmed):
         previous = self.items.get(self.slot)
-        stored = self.catalog.store(item)
         prior = pob_sync.pending_edit(self, item, stored)
         try:
-            learned = self._replace({self.slot: stored}, True)
+            learned = self._replace({self.slot: stored}, confirmed)
         except ValueError:
             if prior is not None:
                 self.player[pob_sync.KEY] = prior
@@ -904,9 +922,38 @@ class Session:
         # Only show skipped lines from items still in memory. Never store them on disk.
         self._unknown[id(stored)] = item.get("unknown_lines", [])
         self._trim_lines()
-        self.candidate = None
-        self.refresh()
         return learned
+
+    def refine(self, text, side):
+        """Read the selected card again. Never infer an equip or switch the target slot."""
+        self.require_hero()
+        result = self.comparison()
+        if self.candidate is None or not result or side not in result.get("gaps", {}):
+            raise ValueError("Сравнение изменилось. Проверь предмет и слот.")
+        worn = side == "worn"
+        previous = self.comparison_items()[self.slot] if worn else self.candidate
+        item = gear.parse_item(text, include_mod_lines=True)
+        if (
+            self.slot not in j.slots_for(item)
+            or not item["identified"]
+            or not item["stats"]
+            or not gear.same_roll(previous, item)
+        ):
+            raise ValueError(f"Скопируй ту же вещь «{previous['name']}» целиком через Ctrl+C.")
+        if worn:
+            if item["unmet"] or (self.level and item["level"] > self.level):
+                raise ValueError("Проверь уровень и требования надетой вещи.")
+            stored = self.catalog.store(item)
+            if stored != self.items[self.slot]:
+                self._write_one(item, stored, confirmed=False)
+                self.refresh()
+            else:
+                self._unknown[id(previous)] = item["unknown_lines"]
+        else:
+            self.candidate = item
+        self._slot_explicit = True
+        self.reset_fit()
+        return self._review()
 
     def remove(self, slot):
         self.require_hero()

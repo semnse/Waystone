@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from time import monotonic
 
+import gear
 import local_choice
 
 MAX_AGE = 600
@@ -30,8 +31,8 @@ def complete(item):
     return bool(
         item
         and item.get("identified")
-        and not item.get("partial")
-        and item.get("unknown_count") == 0
+        and not gear.card_gaps(item)
+        and item.get("rarity") != "unique"
         and not item.get("unmet")
     )
 
@@ -83,7 +84,12 @@ class Viewed:
     def capture(cls, scope, slot, item, result, *, expires=None):
         # A different ring may still be eligible when the first slot was unsafe.
         pair = result.get("sample") or {}
-        if result.get("limited") or result.get("incomplete") or result.get("equip_error"):
+        if (
+            not complete(item)
+            or result.get("limited")
+            or result.get("incomplete")
+            or result.get("equip_error")
+        ):
             pair = {}
         roll = identity(item)
         assert roll is not None

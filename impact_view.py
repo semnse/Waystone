@@ -491,7 +491,7 @@ def partial_label(result, compact=True):
         if compact:
             return f"{text} · {label}{more}" if len(unknown) > 1 else f"{text}   ·   {label} — ?"
         text += f". Не удалось сравнить «{label}»{more}"
-    return text if compact else text + ". Список ниже."
+    return text if compact else text + "."
 
 
 def _damage_table(col, effect, keys):
@@ -580,6 +580,8 @@ def summary(col, result):
     if result.get("is_flask"):
         return
     for direction, key, color in (("Плюсы", "gains", MINT), ("Потери", "losses", COLOR["bad"])):
+        if key == "gains" and decision.get("source") == "Неполные данные" and result.get("gaps"):
+            continue
         if result[key]:
             text = result[key].replace(" -", " −")
             affected = len(result["plus_keys" if key == "gains" else "minus_keys"])
@@ -605,8 +607,14 @@ def summary(col, result):
         col.addWidget(
             txt("При стандартных бонусах характеристик, до множителей и особых эффектов.", "small", True)
         )
-    if result["incomplete"] and not result.get("model"):
+    if (
+        result["incomplete"]
+        and not result.get("model")
+        and (result.get("unknown") or decision.get("source") != "Неполные данные")
+    ):
         col.addWidget(txt(partial_label(result, compact=False), "caption", True, GOLD))
+    if result.get("verified_source"):
+        col.addWidget(txt("Показатели надетой вещи сверены с исходным снимком героя.", "caption", True, MINT))
     if result.get("recovered_effects"):
         col.addWidget(
             txt(
@@ -678,22 +686,13 @@ def details(window, result, lay):
         col.addWidget(
             txt("Приоритеты   ·   " + "   /   ".join(result["priority_names"]), "caption", True, GOLD)
         )
-    if result["incomplete"]:
+    if result["incomplete"] and any(result["unparsed"].values()):
         col.addWidget(txt("Что осталось проверить", "strong", True, GOLD))
-        for source, entry in (("Надето", s.items.get(s.slot, {})), ("Находка", s.candidate)):
+        for source in ("Надето", "Находка"):
             raw = result["unparsed"][source]
             if raw:
                 for skipped in raw:
                     col.addWidget(txt(f"{source}   ·   " + skipped, "caption", True))
-            elif entry.get("partial") or entry.get("unknown_count"):
-                col.addWidget(
-                    txt(
-                        source
-                        + "   ·   Остались непрочитанные свойства. Скопируй предмет повторно и сверь текст в игре.",
-                        "caption",
-                        True,
-                    )
-                )
     lay.addWidget(block)
     personal = result.get("personal")
     if personal:

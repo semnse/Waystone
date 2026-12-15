@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from test_character_file import piece, prop
 from test_fitting import EN, demo
 
 import equipment_link
@@ -240,3 +241,73 @@ class AutoBuildTests(unittest.TestCase):
         self.assertEqual(self.s.path.read_bytes(), before)
         self.assertEqual(self.s.items["Ring1"]["name"], "Storm Bond")
         self.assertEqual(self.restart().model_changes(), {})
+
+    def source_ring(self):
+        return piece(
+            "Ring",
+            "Gold Ring",
+            name="Storm Bond",
+            ilvl=59,
+            requirements=[prop("Level", "23")],
+            implicitMods=["+11% to Cold Resistance"],
+            explicitMods=["+62 to maximum Life", "+16 to Dexterity"],
+        )
+
+    def test_verified_source_survives_modrange_and_reopening_without_a_free_vote(self):
+        self.write(equipment=[self.source_ring()])
+        pob_sync.enable(self.s, self.file)
+        xml = demo().replace("</Item>", '<ModRange id="1" range="0.6"/></Item>')
+        self.accept(xml)
+        s = self.restart()
+        self.assertFalse(s.items["Ring1"]["partial"])
+        self.assertEqual(s.model_changes(), {})
+        self.assertFalse(s.history)
+        self.assertNotIn("explicitMods", s.path.read_text(encoding="utf-8"))
+        self.assertNotIn("maximum Life", s.path.read_text(encoding="utf-8"))
+        self.assertFalse(s.examine(EN)["incomplete"])
+        s.select_slot("Ring1")
+        s.equip()
+        self.s = s
+        self.write(equipment=[self.source_ring()], skills=[{"baseType": "Cyclone", "level": 9}])
+        self.accept(xml)
+        self.assertEqual(self.restart().items["Ring1"]["name"], "Ruby Stone")
+
+    def test_old_cache_recovers_only_the_identical_slot_in_memory(self):
+        data = self.source_ring()
+        self.write(equipment=[data])
+        pob_sync.enable(self.s, self.file)
+        xml = demo().replace("</Item>", '<ModRange id="1" range="0.6"/></Item>')
+        self.accept(xml)
+        legacy = wardrobe_import.preview(xml, include_mod_lines=True)["items"]["Ring1"]
+        old = self.s.catalog.store(legacy)
+        old.pop("gaps")
+        self.s.items["Ring1"] = old
+        link = self.s.player[pob_sync.KEY]
+        link["items"]["Ring1"] = pob_sync.digest(old)
+        self.s.save()
+        before = self.s.path.read_bytes()
+        s = self.restart()
+        self.assertTrue(s.items["Ring1"]["partial"])
+        self.assertFalse(s.examine(EN)["incomplete"])
+        self.assertEqual(before, s.path.read_bytes())
+        for change in ({"id": "other"}, {"league": "other"}, {"equipment": [dict(data, ilvl=60)]}):
+            self.write(**({"equipment": [data]} | change))
+            self.assertTrue(self.restart().examine(EN)["incomplete"])
+        self.file.unlink()
+        self.assertTrue(self.restart().examine(EN)["incomplete"])
+        self.assertEqual(before, self.s.path.read_bytes())
+
+    def test_conflicts_and_extra_conditions_do_not_clear_gaps(self):
+        data = self.source_ring()
+        xml = demo().replace("</Item>", '<ModRange id="1" range="0.6"/></Item>')
+        pob_sync.enable(self.s, self.file)
+        for item in (
+            dict(data, ilvl=60),
+            dict(data, explicitMods=["+80 to maximum Life"]),
+            dict(data, explicitMods=data["explicitMods"] + ["+2 to Spirit while moving"]),
+        ):
+            self.write(equipment=[item])
+            self.accept(xml)
+            self.assertTrue(self.s.items["Ring1"]["partial"])
+            self.assertEqual(self.s.items["Ring1"]["stats"]["life"], 62)
+            self.assertFalse(self.s.examine(EN)["sample"])

@@ -197,6 +197,30 @@ class StoredAffixes(Sandbox):
         self.assertTrue(again.restore())
         self.assertEqual(self.saved_items()["Boots1"], saved)
 
+    def test_localized_leech_keeps_source_and_omissions_survive_reopen(self):
+        from rehearsal import BLADE, ring
+
+        leech = "\n6,5% физического урона от атак похищается в виде здоровья"
+        for text, code in ((ring("Example", 44), "LifeLeech2"), (BLADE, "LifeLeechLocal2")):
+            card = gear.parse_item(text + leech, include_mod_lines=True)
+            self.assertFalse(card["partial"])
+            saved = self.catalog.store(card)
+            self.assertIn(["item", code, 0, [6.5]], saved["affix_refs"]["rows"])
+            report = self.report(self.catalog, saved)
+            self.assertTrue(any(row["mod"]["id"] == code for row in report["rows"]))
+            if code == "LifeLeechLocal2":
+                for kind in ("sword1", "axe2"):
+                    self.assertFalse(self.report(self.catalog, card | {"kind": kind})["matched"])
+                    self.assertFalse(self.report(self.catalog, saved | {"kind": kind})["matched"])
+        self.s.examine(ring("Example", 44) + "\nOpaque text " + MARKER, saving=True)
+        self.s.equip()
+        old = self.open_session().items["Ring1"]
+        self.assertEqual(old["unknown_count"], 0)
+        self.assertTrue(old["partial"])
+        self.assertEqual(old["gaps"], ["unread"])
+        self.assertEqual(self.report(self.catalog, old)["missing"], 1)
+        self.assertNotIn(MARKER, str(old))
+
     def test_batch_commit_only_selected_slots_and_roll_back_on_failure(self):
         cards = {
             "Boots1": gear.parse_item(BOOTS, include_mod_lines=True),

@@ -85,6 +85,36 @@ class LearningFlowTests(unittest.TestCase):
         self.assertEqual(self.s.items["Weapon1"]["name"], "Oak Edge")
         self.assertFalse(self.s.history or self.reopen().history)
 
+    def test_refine_button_reads_only_the_chosen_side_and_ignores_stale_clicks(self):
+        def button(label):
+            return next(
+                b for b in self.w.view.findChildren(QPushButton) if b.isVisible() and b.text() == label
+            )
+
+        self.w.resize(925, 635)
+        condition = "\n10% increased Attack Speed while moving"
+        self.shortcut("save", OLD + condition, True)
+        self.shortcut("inspect", FOUND + condition, True)
+        shown = self.s.comparison()
+        self.clip.text.return_value = OLD
+        button("Уточнить надетую вещь").click()
+        settle()
+        self.assertEqual(self.s.comparison()["gaps"], {"find": ["conditional_attack_speed"]})
+        self.assertFalse(self.s.history)
+        self.clip.text.reset_mock()
+        self.w.refine_item(shown, "worn")
+        self.clip.text.assert_not_called()
+        self.clip.text.return_value = FOUND
+        button("Уточнить находку").click()
+        settle()
+        self.assertEqual(self.s.slot, "Ring2")
+        self.assertEqual(self.s.comparison()["decision"]["action"], "take")
+        self.assertEqual(self.s.items["Ring2"]["name"], "Amber Band")
+        self.assertFalse(self.s.history)
+        self.assertFalse(
+            any(b.isVisible() and "Уточнить" in b.text() for b in self.w.view.findChildren(QPushButton))
+        )
+
     def test_default_hud_and_settings_switch_do_not_require_a_vote(self):
         self.w.inspect(OLD, True)
         self.w.inspect(FOUND)

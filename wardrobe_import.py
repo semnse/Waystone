@@ -280,6 +280,7 @@ def _card(node: ET.Element, slot: str, *, include_mod_lines=False) -> dict:
         raise ValueError
     display = [f"{key}: {gear._normal(value)}" for key, value in headers.items() if key in gear._PROP_KEYS]
     stats, bad_header = gear._properties(display, origin)
+    gaps = []
     fixed = []
     skipped = 0
     capture = affix_language.Capture() if include_mod_lines else None
@@ -308,19 +309,23 @@ def _card(node: ET.Element, slot: str, *, include_mod_lines=False) -> dict:
                     **{k: True for k in kinds if k in ("fractured", "crafted", "desecrated")},
                 },
             )
-    incomplete, unknown = gear._modifiers(stats, fixed, origin)
-    partial = (
-        kind == "unknown"
-        or not stats
-        or not int(ilvl)
-        or not int(level)
-        or skipped
-        or incomplete
-        or bad_header
-        or origin in {*gear._LOCAL_DEFENCE, "Weapon1", "Charm1", "Flask1"}
-        or "runic ward" in headers
-        or node.find("ModRange") is not None
-    )
+    _, unknown = gear._modifiers(stats, fixed, origin, gaps=gaps)
+    if kind == "unknown":
+        gaps.append("kind")
+    if not stats:
+        gaps.append("no_stats")
+    if not int(ilvl) or not int(level):
+        gaps.append("level")
+    if skipped:
+        gaps.append("variant")
+    if bad_header:
+        gaps.append("header")
+    if origin in {*gear._LOCAL_DEFENCE, "Weapon1", "Charm1", "Flask1"}:
+        gaps.append("pob_local")
+    if "runic ward" in headers:
+        gaps.append("ward")
+    if node.find("ModRange") is not None:
+        gaps.append("pob_range")
     return {
         "name": names[0],
         "base": names[-1],
@@ -335,7 +340,7 @@ def _card(node: ET.Element, slot: str, *, include_mod_lines=False) -> dict:
         "identified": True,
         "corrupted": any(s in {"Corrupted", "Twice Corrupted"} for s in mods),
         "stats": stats,
-        "partial": bool(partial),
+        **gear.gap_fields(gaps),
         "unknown_count": len(unknown) + skipped,
         "unknown_lines": unknown,
         **(capture.fields() if capture is not None else {}),

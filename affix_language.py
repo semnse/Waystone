@@ -145,6 +145,24 @@ def to_english(line: str) -> str:
     return _translate(line, _tables()[0], english=True)
 
 
+def leech_line(line: str, slot: str) -> str:
+    """Один русский шаблон соответствует разным локальному и общему эффектам."""
+    if slot not in ("Weapon1", "Ring1", "Ring2", "Gloves1"):
+        return line
+    match = re.fullmatch(
+        rf"({_NUM}(?:{_RANGE})?)% физического урона от атак похищается в виде (здоровья|маны)",
+        line,
+        re.IGNORECASE,
+    )
+    if not match:
+        return line
+    value = match[1].replace(",", ".")
+    resource = "Life" if match[2].casefold() == "здоровья" else "Mana"
+    if slot == "Weapon1":
+        return f"Leeches {value}% of Physical Damage as {resource}"
+    return f"Leech {value}% of Physical Attack Damage as {resource}"
+
+
 def display(line: str) -> str:
     """Русская строка для карточки, исходный текст при неоднозначном переводе."""
     return _translate(line, _tables()[1], english=False)
@@ -204,7 +222,7 @@ _BLOCK_KIND = re.compile(
 )
 _TIER = re.compile(r"\((?:tier|уровень):\s*(\d{1,3})\)", re.IGNORECASE)
 _AFFIX = re.compile(r"""["«]([a-zA-Zа-яА-ЯёЁ '\-]{1,64})["»]""")
-_STOP = re.compile(r"^(?:(?:note|примечание|заметка|price|цена)\s*:|[@#$!~]|https?://)", re.IGNORECASE)
+STOP = re.compile(r"^(?:(?:note|примечание|заметка|price|цена)\s*:|[@#$!~]|https?://)", re.IGNORECASE)
 _SAFE = re.compile(r"[a-zA-Zа-яА-ЯёЁ0-9+%.,'’() /:–—−\-]{1,300}")
 _CONDITION = re.compile(
     r" (?:while (?:moving|stationary|on (?:low|full) (?:life|mana))|"
@@ -231,7 +249,7 @@ def _block(line, number):
     return info
 
 
-def _untag(raw, info):
+def untag(raw, info):
     while match := _END_TAG.search(raw):
         kind = _TAGS.get(match[1].lower())
         if not kind:
@@ -261,7 +279,7 @@ class Capture:
         info = dict(hint or {})
         if info.get("desecrated"):
             info["kind"] = "desecrated"
-        text = _untag(original, info)
+        text = untag(original, info)
         form = shape(text)
         ru, en, _, _, other = _tables()
         # При условии оставляем исходную полную строку. Укороченная форма
@@ -287,7 +305,7 @@ def collect(lines: list[str]) -> dict:
     block = {}
     for index, raw in enumerate(lines, 1):
         text = normalized(raw)
-        if _STOP.match(text):
+        if STOP.match(text):
             break
         if text.startswith("{"):
             block = _block(text, index)
@@ -307,6 +325,7 @@ def prepare(item: dict) -> tuple[dict, list[str], list[dict]]:
     raw_hints = item.get("mod_hints", [])
     for index, line in enumerate(item.get("mod_lines", [])):
         info = dict(raw_hints[index]) if index < len(raw_hints) else {}
-        lines.append(to_english(_untag(line, info)))
+        text = to_english(untag(line, info))
+        lines.append(leech_line(text, card.get("slot", "")))
         hints.append(info)
     return card, lines, hints

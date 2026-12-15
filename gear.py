@@ -9,6 +9,7 @@ https://mobalytics.gg/poe-2/builds/cyclone-duelist-build-leveling-starter
 import re
 import unicodedata
 
+import affix_language
 import flasks
 import preferences
 
@@ -102,7 +103,7 @@ _REQ_LABELS = {
 }
 
 
-def _requirements(lines):
+def _requirements(lines, gaps=None):
     """Поддерживает Requires: Level 14, 20 (unmet) Str и старую запись по строкам."""
     required, unmet = {}, []
     for line in lines:
@@ -112,7 +113,9 @@ def _requirements(lines):
             line,
         ):
             continue
-        line = re.sub(r"^(?:requires?|requirements?|требу(?:ет|ют)ся|требования)\s*:?\s*", "", line)
+        line = re.sub(r"^(?:requirements?|requires?|требу(?:ет|ют)ся|требования)\b\s*:?\s*", "", line)
+        if not line:
+            continue
         for part in re.split(r"[,;]", line):
             clean = _TAG.sub("", part).strip()
             for key, names in _REQ_LABELS.items():
@@ -124,6 +127,9 @@ def _requirements(lines):
                     if _UNMET.search(part):
                         unmet.append(key)
                     break
+            else:
+                if gaps is not None:
+                    gaps.append("requirements")
     return required.pop("level", 0), required, unmet
 
 
@@ -151,7 +157,7 @@ _HEADER_TAG = re.compile(
 )
 
 
-def _properties(lines, slot, kind=None, flask_bonuses=None):
+def _properties(lines, slot, kind=None, flask_bonuses=None, gaps=None):
     if slot == "Flask1":
         return flasks.headers((_HEADER_TAG.sub("", line) for line in lines), kind, flask_bonuses)
     stats, damage = {}, {}
@@ -192,7 +198,13 @@ def _properties(lines, slot, kind=None, flask_bonuses=None):
         stats["pdps"] = round(damage.get("phys", 0) * speed, 2)
         stats["edps"] = round(elements * speed, 2)
         stats["dps"] = round((damage.get("phys", 0) + elements + damage.get("chaos", 0)) * speed, 2)
-    return stats, bad_header or bad_damage
+    missing_damage = slot == "Weapon1" and ("aps" in stats and not damage or bool(damage and speed <= 0))
+    if gaps is not None:
+        if bad_header:
+            gaps.append("header")
+        if bad_damage or missing_damage:
+            gaps.append("damage")
+    return stats, bad_header or bad_damage or missing_damage
 
 
 _FLAT = {
@@ -368,11 +380,6 @@ def _resistances(suffix):
     return []
 
 
-# Убираем только известные метки игры. В скобках также встречаются условия.
-_MOD_TAG = re.compile(
-    r" ?\((?:implicit|explicit|rune|enchant|crafted|desecrated|fractured|corrupted|"
-    r"собственное(?: свойство)?|руна|осквернено|очернено|зачарование)\)$"
-)
 _DEFENCE_MODS = {"armour", "evasion", "es"}
 _ATTRIBUTE_PAIRS = {
     "strength and dexterity": ("str", "dex"),
@@ -400,6 +407,10 @@ _LOCAL_LEECH = {
     "leeches #% of physical damage as mana": "physical_mana_leech",
     "#% физического урона от атак похищается в виде здоровья": "physical_life_leech",
     "#% физического урона от атак похищается в виде маны": "physical_mana_leech",
+}
+_ATTACK_LEECH = {
+    "leech #% of physical attack damage as life": "attack_life_leech",
+    "leech #% of physical attack damage as mana": "attack_mana_leech",
 }
 _REQ_REDUCTION = re.compile(
     r"\d{1,3}% (?:reduced attribute requirements|снижение требований к характеристикам)"
@@ -568,25 +579,43 @@ def _modifier(stats, line, slot):
     if slot == "Weapon1" and match and (key := _LOCAL_LEECH.get(match[1] + "#" + match[3])):
         add(key, _number(match[2]))
         return True
+    if slot in ("Ring1", "Gloves1") and match and (key := _ATTACK_LEECH.get(match[1] + "#" + match[3])):
+        add(key, _number(match[2]))
+        return True
     if match and (key := _SPECIAL_KEYS.get(match[1] + "#" + match[3])):
         add(key, _number(match[2]))
         return True
     return False
 
 
-def _modifiers(stats, lines, slot, flask_bonuses=None, requirements=None):
+_STATUS = {
+    "corrupted",
+    "осквернено",
+    "осквернен",
+    "mirrored",
+    "отражено",
+    "отраженный",
+    "unidentified",
+    "неопознано",
+}
+_CONDITIONAL = re.compile(
+    r"\b(?:while|if|when|during|unless|against|per socket|при|если|пока|во время|с полной маной)\b"
+)
+
+
+def _service(raw):
+    return not raw.strip("-") or raw in _STATUS or (raw.startswith("{") and raw.endswith("}"))
+
+
+def _modifiers(stats, lines, slot, flask_bonuses=None, requirements=None, *, gaps=None):
     unknown = []
     partial = False
     for original in lines:
         raw = _normal(original).translate(str.maketrans("–—−", "---"))
-        if (
-            raw.startswith("{")
-            or raw
-            in {"corrupted", "осквернено", "осквернен", "mirrored", "отражено", "unidentified", "неопознано"}
-            or not raw.strip("-")
-        ):
+        if _service(raw):
             continue
-        line = _MOD_TAG.sub("", _ROLL.sub("", raw)).strip()
+        # Strip known game tags only. A parenthesised condition is part of the effect.
+        line = affix_language.untag(_ROLL.sub("", raw), {})
         if slot == "Weapon1" and requirements and _REQ_REDUCTION.fullmatch(line):
             # Строка Requires уже сообщает итог. Не снижаем требования повторно.
             continue
@@ -594,12 +623,33 @@ def _modifiers(stats, lines, slot, flask_bonuses=None, requirements=None):
             # Эффекты во время действия не являются постоянными бонусами героя.
             if slot == "Flask1" and flasks.modifier(line, stats, flask_bonuses):
                 continue
-        elif _modifier(stats, line, slot):
+        elif _modifier(stats, affix_language.leech_line(line, slot).casefold(), slot):
             continue
         partial = True
-        if _effect_text(line) and len(original) <= 240:
+        visible = bool(_effect_text(line) and len(original) <= 240)
+        if visible:
             unknown.append(original)
+        if gaps is not None:
+            if line.startswith("bonded:"):
+                gaps.append("bonded")
+            elif condition := _CONDITIONAL.search(line):
+                # Keep a known label only. Never apply the prefix to the item's stats.
+                hint = {}
+                prefix = line[: condition.start()].rstrip(" (")
+                _modifier(hint, prefix, slot)
+                if slot == "Weapon1" and not hint:
+                    # A conditional local roll is not part of the measured weapon header.
+                    _modifier(hint, prefix, "Ring1")
+                key = next(iter(hint), "")
+                gaps.append(f"conditional_{key}" if len(hint) == 1 and key in _LABEL else "conditional")
+            else:
+                gaps.append("effect" if visible else "unread")
     return partial, unknown
+
+
+def gap_fields(gaps):
+    """Keep only reason codes. The counter of displayable lines is independent."""
+    return {"partial": True, "gaps": list(dict.fromkeys(gaps))} if gaps else {"partial": False}
 
 
 def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
@@ -629,35 +679,35 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
     dashes = str.maketrans("–—−", "---")
     body = [_normal(line).translate(dashes) for line in lines[sep + 1 :]]
     # Не читаем торговые примечания или любой их многострочный хвост.
-    end = next(
-        (
-            i
-            for i, line in enumerate(body)
-            if re.match(r"(?:note|заметка|примечание)\s*:|[@#$]|(?:https?://)", line)
-        ),
-        len(body),
-    )
+    end = next((i for i, line in enumerate(body) if affix_language.STOP.match(line)), len(body))
     body = body[:end]
     levels = [(i, int(m[1])) for i, line in enumerate(body) if (m := _ITEM_LEVEL.fullmatch(line))]
     if len(levels) != 1 or levels[0][1] == 0:
         raise ValueError("В тексте нет одного уровня предмета. Скопируйте карточку целиком через Ctrl+C.")
     index, ilvl = levels[0]
     headers = body[:index]
-    level, requirements, unmet = _requirements(headers)
+    gaps = []
+    level, requirements, unmet = _requirements(headers, gaps)
     identified = not any(
         re.fullmatch(r"unidentified|не ?опознан(?:о|а|ный|ная|ное)?|не ?опознаны", line) for line in body
     )
     flask_bonuses = {}
-    stats, bad_header = _properties(headers, slot, kind, flask_bonuses)
-    partial, unknown = False, []
+    stats, bad_header = _properties(headers, slot, kind, flask_bonuses, gaps)
+    if bad_header and slot == "Flask1":
+        gaps.append("header")
+    if any(h.startswith(("runic ward:", "руническая защита:")) for h in headers):
+        gaps.append("ward")
+    unknown = []
+    if not identified:
+        gaps.append("hidden")
     if identified and slot != "Unknown":
-        partial, unknown = _modifiers(
-            stats, lines[sep + 2 + index : sep + 1 + end], slot, flask_bonuses, requirements
+        _, unknown = _modifiers(
+            stats, lines[sep + 2 + index : sep + 1 + end], slot, flask_bonuses, requirements, gaps=gaps
         )
+        if not stats:
+            gaps.append("no_stats")
     extra = {}
     if include_mod_lines:
-        import affix_language
-
         # Если невидимые символы изменили разбиение строк, используем нормализованные позиции.
         source = original if len(original) == len(lines) else lines
         mods = source[sep + 2 + index : sep + 1 + end] if identified else []
@@ -671,15 +721,10 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
             extra["mirrored"] = True
         # The affix dictionary intentionally omits unfamiliar lines. Never send a
         # silently shortened item to the character calculator.
-        meaningful = [
-            x
-            for x in mods
-            if x.strip("-")
-            and not x.startswith("{")
-            and _normal(x) not in {"corrupted", "осквернено", "осквернен", "mirrored", "отражено"}
-        ]
-        if len(meaningful) != len(extra["mod_lines"]):
+        omitted = sum(not _service(_normal(x)) for x in mods) - len(extra["mod_lines"])
+        if omitted:
             extra["incomplete_mods"] = True
+            extra["omitted_mods"] = omitted
     return {
         "name": names[0],
         "base": names[-1],
@@ -695,7 +740,7 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
         "corrupted": any(line in {"corrupted", "осквернено", "осквернен"} for line in body),
         "stats": stats,
         **({"flask_bonuses": flask_bonuses} if flask_bonuses else {}),
-        "partial": partial or bad_header or not identified,
+        **gap_fields(gaps),
         "unknown_count": len(unknown),
         "unknown_lines": unknown,  # Только для разбора находки. Не включать в сохранённый профиль.
         **extra,
@@ -722,6 +767,8 @@ _WEAPON_LABELS = {
 }
 WEAPON_UTILITY = frozenset(_WEAPON_LABELS)
 _LABEL = {
+    "attack_life_leech": "Похищение здоровья от физ. урона атак",
+    "attack_mana_leech": "Похищение маны от физ. урона атак",
     "pdps": "Физ. урон/с оружия",
     "edps": "Стих. урон/с оружия",
     "dps": "Весь урон/с оружия",
@@ -844,6 +891,7 @@ _PERCENT = {
     *_PCT,
     *_SPECIAL_PCT,
     *_LOCAL_LEECH.values(),
+    *_ATTACK_LEECH.values(),
 }
 _ATTRIBUTES = ("str", "dex", "int")
 _DEFENCE = (
@@ -921,12 +969,72 @@ def _fmt(value, key, delta=False):
     return sign + f"{value:.4f}".rstrip("0").rstrip(".").replace(".", ",") + suffix
 
 
+GAP_TEXT = {
+    "conditional": "условный бонус",
+    **{f"conditional_{key}": f"условный бонус «{label}»" for key, label in _LABEL.items()},
+    **{f"missing_{key}": f"нет строки «{_LABEL[key]}»" for key in _CHANCE_HEADERS},
+    "bonded": "эффект руны с условием Bonded",
+    "effect": "неразобранный эффект",
+    "unread": "неизвестная строка",
+    "hidden": "предмет не опознан",
+    "damage": "не хватает урона или скорости атак",
+    "header": "не разобраны показатели в заголовке",
+    "requirements": "не все требования прочитаны",
+    "level": "неизвестен уровень",
+    "kind": "неизвестен тип предмета",
+    "no_stats": "нет распознанных показателей",
+    "special": "особый эффект",
+    "pob_range": "в PoB2 заданы диапазоны свойств",
+    "pob_local": "в экспорте PoB2 не подтверждены итоговые показатели и требования",
+    "variant": "не определён вариант свойства",
+    "ward": "не учтена руническая защита",
+    "legacy": "причина неполноты не сохранена",
+}
+
+
+def card_gaps(item):
+    """Only an explicit clean parse is evidence for a missing bonus being zero."""
+    raw = item.get("gaps", [])
+    codes = [key for key in raw if isinstance(key, str) and key in GAP_TEXT] if isinstance(raw, list) else []
+    count = item.get("unknown_count")
+    if item.get("identified") is not True:
+        codes.append("hidden")
+    if not item.get("stats"):
+        codes.append("no_stats")
+    elif any(key not in _LABEL for key in item["stats"]):
+        codes.append("effect")
+    if not codes:
+        if type(count) is int and count > 0:
+            codes.append("effect")
+        elif item.get("partial") is not False or type(count) is not int or count != 0 or raw:
+            codes.append("legacy")
+    return list(dict.fromkeys(codes))
+
+
 def _partial(item):
-    return (
-        not item["stats"]
-        or item.get("partial")
-        or item.get("unknown_count", 0)
-        or any(key not in _LABEL for key in item["stats"])
+    return bool(card_gaps(item))
+
+
+def same_roll(previous, card):
+    """A refinement may add measurements but cannot replace known numbers."""
+    if previous.get("rarity") != card["rarity"] or bool(previous.get("corrupted")) != card["corrupted"]:
+        return False
+    if previous.get("item_level") and previous["item_level"] != card.get("item_level"):
+        return False
+    if previous.get("kind") not in ("unknown", card["kind"]):
+        return False
+    if previous.get("level") and previous["level"] != card["level"]:
+        return False
+    if _normal(previous["name"]) != _normal(card["name"]):
+        return False
+    if _normal(previous["base"]) != _normal(card["base"]) and (
+        affix_language.base_name(previous["base"]) != affix_language.base_name(card["base"])
+    ):
+        return False
+    return all(
+        card[field].get(key) == value
+        for field in ("requirements", "stats")
+        for key, value in previous.get(field, {}).items()
     )
 
 
@@ -948,6 +1056,7 @@ def _complete_weapon_rolls(item, report, stats):
         and item.get("partial") is True
         and type(item.get("unknown_count")) is int
         and item["unknown_count"] == 2
+        and not item.get("gaps")
         and not item.get("unknown_lines")
         and type(saved.get("missing")) is int
         and saved["missing"] == 0
@@ -1229,11 +1338,7 @@ def compare(
             "Не хватает данных", "warn", "Для расчёта нужны физический урон оружия и атаки в секунду."
         )
     missing_chance = _CHANCE_HEADERS & (item["stats"].keys() ^ current["stats"].keys())
-    if (
-        item.get("partial")
-        or current.get("partial")
-        or (custom and (_partial(item) or _partial(current) or missing_chance))
-    ):
+    if _partial(item) or _partial(current) or (custom and missing_chance):
         return result(
             "Сверь свойства в игре",
             "warn",

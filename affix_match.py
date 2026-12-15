@@ -222,7 +222,11 @@ class Index:
         return not variants or any((v.get("level") or 0) <= level for v in variants)
 
     def accepts_kind(self, base, item):
-        tag = _KIND_TAG.get(item.get("kind"))
+        kind = item.get("kind")
+        if kind in {"sword1", "sword2", "axe1", "axe2", "mace1", "mace2"}:
+            hand = "one_hand_weapon" if kind.endswith("1") else "two_hand_weapon"
+            return bool(base) and all({kind[:-1], hand} <= tags for tags in self._tags(base))
+        tag = _KIND_TAG.get(kind)
         return bool(base) and (
             not tag or all(tag in tags or item["kind"] in tags for tags in self._tags(base))
         )

@@ -6,6 +6,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGridLayout, QSizePolicy, QWidget
 
+import gear
 import impact_view
 import journey as j
 import pob_sync
@@ -283,9 +284,25 @@ def _comparison(window):
         if check := impact_view.gear_verdict(plan, decision):
             col.addWidget(check)
         why = decision["why"]
+        if decision["source"] == "Неполные данные" and result.get("gaps"):
+            why = result.get("gains") or "Часть свойств не учтена"
         if not old and not result.get("equip_error"):
             why = window.baseline_hint("Запомнить как надетую")
         col.addWidget(row((txt(why, "strong", True), 1), txt(decision["source"], "gold")))
+        if gaps := result.get("gaps"):
+            for side, codes in gaps.items():
+                worn = side == "worn"
+                label = "Надето · " + slot_label(slot) if worn else "Находка"
+                reasons = ", ".join(gear.GAP_TEXT[k] for k in codes)
+                action = "Уточнить надетую вещь" if worn else "Уточнить находку"
+                target = old if worn else item
+                tip = f"Скопируй «{target['name']}» через Ctrl+C и нажми здесь. Слот останется прежним."
+                message = label + " · " + _wrap(target["name"]) + " — " + reasons
+                control = btn(action, lambda side=side: window.refine_item(result, side), "mini", tip)
+                col.addWidget(row((txt(message, "caption", True, GOLD), 1), control))
+            col.addWidget(
+                txt("Скопируй нужную вещь в игре через Ctrl+C, затем нажми «Уточнить».", "small", True)
+            )
         if result.get("alternative_risk"):
             col.addWidget(txt(result["alternative_risk"], "caption", True, GOLD))
         if result.get("model"):

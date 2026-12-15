@@ -109,7 +109,7 @@ def _property(prop):
     return name, values
 
 
-def _headers(props, family):
+def _headers(props, family, gaps):
     lines = []
     missed = 0
     for prop in props:
@@ -122,8 +122,11 @@ def _headers(props, family):
             substitutions = {f"{{{i}}}": value for i, value in enumerate(values)}
             lines.append(re.sub(r"\{\d{1,2}\}", lambda m, subs=substitutions: subs.get(m[0], m[0]), name))
         elif name not in {"quality", "качество", "weapon range", "дальность оружия"} and values:
+            gaps.append("ward" if name in ("runic ward", "руническая защита") else "header")
             missed += 1
-    stats, bad = gear._properties(lines, family)
+    stats, bad = gear._properties(lines, family, gaps=gaps)
+    if bad and family == "Flask1":
+        gaps.append("header")
     return stats, missed + int(bad)
 
 
@@ -163,14 +166,25 @@ def _card(item, slot, *, include_mod_lines=False):
         raise ValueError
     kind = _kind(item, slot, base, props)
     family, classes = gear._CLASSES.get(kind, (gear._family(slot), ""))
-    stats, missed = _headers(props, family)
+    gaps = []
+    stats, missed = _headers(props, family, gaps)
     level, requirements, unmet, unknown_reqs = _requirements(item)
     missed += unknown_reqs + int(kind in {"unknown", "sword"})
+    if unknown_reqs:
+        gaps.append("requirements")
+    if kind in {"unknown", "sword"}:
+        gaps.append("kind")
     # Бонусы вставленных рун представлены в runeMods. Не добавляем содержимое
     # socketedItems второй раз. Условные эффекты не считаем постоянными.
-    missed += sum(
-        bool(item.get(k)) for k in ("bondedMods", "grantedSkills", "weaponRequirements", "utilityMods")
-    )
+    for field, code in (
+        ("bondedMods", "bonded"),
+        ("grantedSkills", "special"),
+        ("weaponRequirements", "requirements"),
+        ("utilityMods", "special"),
+    ):
+        if item.get(field):
+            gaps.append(code)
+            missed += 1
     capture = affix_language.Capture() if include_mod_lines else None
     block = 0
     for field in _MODS:
@@ -181,7 +195,9 @@ def _card(item, slot, *, include_mod_lines=False):
             if not lines or len(lines) > 12:
                 raise ValueError
             for line in lines:
-                partial, _ = gear._modifiers(stats, [line.strip()], family)
+                partial, _ = gear._modifiers(
+                    stats, [line.strip()], family, requirements=requirements, gaps=gaps
+                )
                 missed += int(partial)
                 if capture is not None:
                     hint = {"kind": field.removesuffix("Mods"), "block": block}
@@ -193,6 +209,8 @@ def _card(item, slot, *, include_mod_lines=False):
                     capture.add(line.strip(), hint)
     if any(abs(v) >= 1e10 for v in stats.values()):
         raise ValueError
+    if not stats:
+        gaps.append("no_stats")
     return {
         "name": name,
         "base": base,
@@ -207,7 +225,7 @@ def _card(item, slot, *, include_mod_lines=False):
         "identified": True,
         "corrupted": item.get("corrupted") is True or item.get("doubleCorrupted") is True,
         "stats": stats,
-        "partial": bool(missed or not stats),
+        **gear.gap_fields(gaps),
         "unknown_count": missed,
         **(capture.fields() if capture is not None else {}),
     }

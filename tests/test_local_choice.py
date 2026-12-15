@@ -54,8 +54,12 @@ class Features(unittest.TestCase):
         stats = {"armour": 8, "regen": 0.0055}
         self.assertTrue(gear._modifier(stats, "15% increased armour", "Boots1"))
         self.assertTrue(gear._modifier(stats, "4% increased global armour", "Boots1"))
-        changes = gear.changes({"stats": stats}, {"stats": {"armour": 3}})
+        complete = {"identified": True, "partial": False, "unknown_count": 0}
+        changes = gear.changes(complete | {"stats": stats}, complete | {"stats": {"armour": 3}})
         self.assertEqual(sample("Boots1", changes)["x"], {"armour": 5, "armour_pct": 4, "regen": 0.0055})
+        legacy = gear.changes({"stats": stats}, {"stats": {"armour": 3}})
+        self.assertEqual(legacy["armour_pct"], (None, 4, None))
+        self.assertEqual(legacy["regen"], (None, 0.0055, None))
 
     def test_capped_resistance_has_a_single_effect(self):
         changes = {"fire": (10, 20, 10), "max_fire": (0, 2, 2)}

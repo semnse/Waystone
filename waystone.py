@@ -1291,6 +1291,25 @@ class Window(QMainWindow):
         )
         return btn(label, lambda: self.equip(shown), role, tip)
 
+    def refine_item(self, shown, side):
+        self.point.cancel()
+        self.poll()
+        if shown is not self.s.comparison():
+            return
+        try:
+            result = self.s.refine(QApplication.clipboard().text(), side)
+        except ValueError as error:
+            self.notice_text, self.notice_tone = str(error), "warn"
+            self.overlay.notice(str(error), "warn", 6500)
+        else:
+            label = j.SLOTS[self.s.slot] if side == "worn" else "Находка"
+            if side in result.get("gaps", {}):
+                self.notice_text, self.notice_tone = label + " · часть свойств всё ещё не учтена", "warn"
+            else:
+                self.notice_text, self.notice_tone = label + " · сравнение обновлено", "good"
+            self.overlay.compare()
+        self.go(3)
+
     def equip(self, shown=None):
         try:
             previous = self.s.context
