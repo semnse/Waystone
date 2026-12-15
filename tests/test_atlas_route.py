@@ -52,7 +52,7 @@ class AtlasRoute(unittest.TestCase):
             p = itinerary.plan(snap, {})
             self.assertTrue(p.atlas)
             self.assertEqual(p.key, "atlas.beacon")
-            self.assertIn("Проверь маяк", p.short)
+            self.assertIn("Precursor Beacon", p.short)
             self.assertIn("Ancient Gateway", p.go)
             self.assertEqual(itinerary.plan(snap, {"atlas.beacon": True}).key, "atlas.gateway")
             with log.open("ab") as out:
@@ -76,9 +76,9 @@ class AtlasRoute(unittest.TestCase):
                     self.assertEqual(stage.key, key)
                     self.assertTrue(stage.short and stage.go and stage.progress)
                     if name == second:
-                        self.assertIn("монолит", stage.go)
+                        self.assertIn("Burning Monolith", stage.go)
                     if name == b:
-                        self.assertIn("реактор", stage.go)
+                        self.assertIn("Precursor Reactor", stage.go)
                     checks[key] = True
                 end = itinerary.plan(snap, checks)
                 self.assertTrue(end.atlas and end.go)

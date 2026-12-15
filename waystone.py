@@ -103,6 +103,7 @@ class Window(QMainWindow):
         self.page = 0
         self._view_context = None
         self.treefilter = self.act_choice = 0
+        self.atlas_page = -1
         self.quest_filter = "all"
         self.pinned = False
         self.panel_override = None
@@ -421,6 +422,7 @@ class Window(QMainWindow):
             self.notice_text = ""
             self.import_notice = ""
             self.treefilter = self.act_choice = 0
+            self.atlas_page = -1
             self.quest_filter = "all"
             self.overlay.dismiss()
         elif not before["character_confirmed"] and self.s.snap["character_confirmed"]:
@@ -673,6 +675,16 @@ class Window(QMainWindow):
 
     def open_route(self):
         self.act_choice = 0
+        self.restore_window(4)
+
+    def atlas_tree_page(self, page=-1):
+        self.act_choice = -2
+        self.atlas_page = page
+        self.refresh_screen(False)
+
+    def open_atlas_tree(self):
+        self.act_choice = -2
+        self.atlas_page = -1
         self.restore_window(4)
 
     def set_act(self, n):

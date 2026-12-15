@@ -18,84 +18,84 @@ STAGES = (
     (
         Step(
             "atlas.map",
-            "Первая карта",
-            "В Убежище в зиккурате возьми у Дориани путевой камень. Открой карту T1 в Машине картоходца и победи босса.",
-            "После зачёта карты поговори с Дориани → башня Предтеч",
+            "Map Device",
+            "В The Ziggurat Refuge возьми Waystone у Doryani. Открой карту T1 через Map Device и победи босса.",
+            "После зачёта карты поговори с Doryani → Precursor Tower",
         ),
     ),
     (
         Step(
             "atlas.beacon",
-            "Маяк башни Предтеч",
-            "Дойди по связанным картам до Precursor Tower. После босса поговори с Дориани и зажги маяк.",
-            "После активации → Древние ворота (Ancient Gateway)",
+            "Precursor Tower",
+            "Дойди по связанным картам до Precursor Tower. После босса поговори с Doryani и активируй Precursor Beacon.",
+            "После активации → Ancient Gateway",
             ("Precursor Tower", "Башня Предтеч"),
         ),
     ),
     (
         Step(
             "atlas.gateway",
-            "Древние ворота",
-            "В Ancient Gateway включи четыре рычага. На центральной платформе позови Дориани и активируй маяк.",
-            "К Горящему монолиту (Burning Monolith)",
+            "Ancient Gateway",
+            "В Ancient Gateway включи четыре рычага. На центральной платформе позови Doryani и активируй Precursor Beacon.",
+            "К Burning Monolith",
             ("Ancient Gateway", "Древние ворота"),
         ),
     ),
     (
         Step(
             "atlas.monolith",
-            "Горящий монолит",
-            "Исследуй Burning Monolith и поговори с Дориани. К двум залам можно идти в любом порядке.",
-            "Выбери ближайшие боковые ворота",
+            "Burning Monolith",
+            "Исследуй Burning Monolith и поговори с Doryani. Оба зала можно пройти в любом порядке.",
+            "Выбери ближайшие ворота — Western Gateway или Eastern Gateway",
             ("Burning Monolith", "Горящий монолит"),
         ),
     ),
     (
         Step(
             "atlas.west",
-            "Запад · Древний фрагмент",
-            "В Western Gateway включи рычаги. После босса поднимись к маяку и зажги его. В Западном зале загадок после Жеонора забери Древний переломный фрагмент.",
-            "С фрагментом → Восточные ворота",
+            "Western Enigma Chamber",
+            "В Western Gateway включи рычаги. После босса поднимись к Precursor Beacon и зажги его. В Western Enigma Chamber победи Count Geonor и забери Ancient Crisis Fragment.",
+            "С фрагментом → Eastern Gateway",
             ("Western Gateway", "Западные ворота", "Western Enigma Chamber", "Западный зал загадок"),
         ),
         Step(
             "atlas.east",
-            "Восток · Выцветший фрагмент",
-            "В Eastern Gateway включи рычаги. После босса поднимись к маяку и зажги его. В Восточном зале загадок после Дориани забери Выцветший переломный фрагмент.",
-            "С фрагментом → Западные ворота",
+            "Eastern Enigma Chamber",
+            "В Eastern Gateway включи рычаги. После босса поднимись к Precursor Beacon и зажги его. В Eastern Enigma Chamber победи Doryani и забери Weathered Crisis Fragment.",
+            "С фрагментом → Western Gateway",
             ("Eastern Gateway", "Восточные ворота", "Eastern Enigma Chamber", "Восточный зал загадок"),
         ),
     ),
     (
         Step(
             "atlas.ash",
-            "Арбитр пепла",
-            "С обоими фрагментами вернись к Горящему монолиту. Открой запечатанный коридор, победи Арбитра пепла и осмотри Четвёртый эдикт.",
-            "Подъёмник → Дориани → Башня Истока (Origin Tower)",
+            "Arbiter of Ash",
+            "С обоими фрагментами вернись к Burning Monolith. Открой Sealed Passageway, победи Arbiter of Ash и осмотри Fourth Edict.",
+            "Подъёмник → Doryani → Origin Tower",
         ),
     ),
     (
         Step(
             "atlas.spark",
-            "Залы патриарха · Искра Истока",
-            "Из Башни Истока иди в Patriarch Halls. Победи Фикса, активируй древнюю диковинку и подбери Искру Истока.",
-            "С Искрой → Залы матриарха",
+            "Patriarch Halls",
+            "Из Origin Tower иди в Patriarch Halls. Победи Phyx, активируй Ancient Curiosity и подбери Origin Spark.",
+            "С Origin Spark → Matriarch Halls",
             ("Patriarch Halls", "Залы патриарха"),
         ),
         Step(
             "atlas.cradle",
-            "Залы матриарха · Колыбель Истока",
-            "Из Башни Истока иди в Matriarch Halls. Победи Файю, активируй древнюю диковинку и забери Колыбель Истока.",
-            "С Колыбелью → Залы патриарха",
+            "Matriarch Halls",
+            "Из Origin Tower иди в Matriarch Halls. Победи Phya, активируй Ancient Curiosity и забери Origin Cradle.",
+            "С Origin Cradle → Patriarch Halls",
             ("Matriarch Halls", "Залы матриарха"),
         ),
     ),
     (
         Step(
             "atlas.divinity",
-            "Божественный Арбитр",
-            "В Башне Истока помести Искру и Колыбель в реактор. Забери ядро и установи на вершине. Победи Божественного Арбитра.",
-            "Вернись к Дориани и заверши «Наследие Предтеч»",
+            "Arbiter of Divinity",
+            "В Origin Tower помести Origin Spark и Origin Cradle в Precursor Reactor. Установи Origin Core на вершине. Победи Arbiter of Divinity.",
+            "Вернись к Doryani и заверши Legacy of the Precursors",
         ),
     ),
 )
@@ -103,15 +103,15 @@ STEPS = {step.key: step for stage in STAGES for step in stage}
 TIPS = (
     (
         "Очки Атласа",
-        "На пути к цели выбирай карты крепости со значками. Они и задания дают очки основного дерева. Для всех узлов нужно 75 очков. Зачищать каждую карту не нужно.",
+        "По пути выбирай карты со значками внутри Precursor Fortress. Они и задания дают очки Atlas Passive Tree. На основное дерево нужно 75 очков.",
     ),
     (
         "Мало камней",
-        "Если уверенно бьёшь боссов, ищи значок «Могучий босс карты». Есть шанс получить камень на уровень выше. Доступный узел «Века господства» увеличивает количество камней с боссов на 10%.",
+        "Если уверенно побеждаешь боссов, ищи Powerful Map Boss. Есть шанс получить Waystone на уровень выше. Eons of Domination даёт +10% к количеству Waystones с боссов.",
     ),
     (
         "Новый уровень",
-        "Когда стабильно проходишь карты без смертей, попробуй камень на один уровень выше с простыми свойствами. Для первого прохода оставь запасной камень.",
+        "Когда стабильно проходишь карты без смертей, попробуй Waystone на один уровень выше с простыми свойствами. Для первого прохода оставь запасной Waystone.",
     ),
     (
         "Часто погибаешь",
@@ -168,20 +168,20 @@ def suggest(snap, checks):
     pending = [t for t in stage if not checks.get(t.key)]
     if not pending:
         if index + 1 == len(STAGES):
-            return None, "Выбери карту крепости со значком, если ещё нужны очки Атласа", "Финал отмечен"
+            return None, "За очками выбери карту со значком в Precursor Fortress", "Финал отмечен"
         pending = list(STAGES[index + 1])
     # In a fork, honour the actual branch even when it is second in the guide.
     step = next((t for t in pending if t.key == _BY_AREA.get(current)), None)
     step = step or next((t for t in pending if t.key in seen), pending[0])
     go = step.go
     if step.key in {"atlas.east", "atlas.west"} and len(pending) == 1:
-        go = "С обоими фрагментами → Горящий монолит"
+        go = "С обоими фрагментами → Burning Monolith"
     if step.key in {"atlas.spark", "atlas.cradle"} and len(pending) == 1:
-        go = "С Искрой и Колыбелью → реактор в Башне Истока"
+        go = "С Origin Spark и Origin Cradle → Precursor Reactor в Origin Tower"
     if step.key == "atlas.beacon" and step.key in seen:
         step = replace(
             step,
-            action="Проверь маяк в Precursor Tower. Если он не горит, после победы над боссом поговори с Дориани и включи маяк.",
+            action="Проверь Precursor Beacon в Precursor Tower. Если маяк не горит, после победы над боссом поговори с Doryani и включи его.",
         )
         basis = "В журнале есть башня. Отметь шаг, когда маяк горит."
     elif step.key in seen:
@@ -189,11 +189,11 @@ def suggest(snap, checks):
     elif step.key == "atlas.map" and _map_visit(snap):
         step = replace(
             step,
-            action="Сверь «Наследие Предтеч». Если первая карта ещё не зачтена, победи босса на карте T1.",
+            action="Сверь Legacy of the Precursors. Если первая карта ещё не зачтена, победи босса на карте T1.",
         )
         basis = "В журнале есть вход на карту. Отметь шаг после зачёта."
     elif any(checks.get(k) for k in STEPS):
-        basis = "По твоим отметкам в «Наследии Предтеч»"
+        basis = "По твоим отметкам в Legacy of the Precursors"
     else:
-        basis = "Сверь «Наследие Предтеч». Можно сразу отметить свой этап."
+        basis = "Сверь Legacy of the Precursors. Можно сразу отметить свой этап."
     return step, go, basis

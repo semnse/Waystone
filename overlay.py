@@ -10,6 +10,7 @@ from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QScrollArea, QVBoxLayout, QWidget
 
 import atlas_guide
+import atlas_passives
 import hud_placement
 import impact_view
 import journey as j
@@ -856,11 +857,11 @@ class Overlay(QWidget):
                 )
             )
         elif actions or nav.atlas:
-            bar.append(btn("Атлас" if nav.atlas else "Кампания", lambda: self.main.open_route(), "mini"))
+            bar.append(btn("Atlas" if nav.atlas else "Кампания", lambda: self.main.open_route(), "mini"))
         col.addWidget(row(*bar, gap=5))
         if nav.atlas:
-            title = atlas_guide.STEPS[s.qkey].title if s.qkey else "Наследие Предтеч"
-            col.addWidget(txt("Атлас  ·  " + title, "gold", True))
+            title = atlas_guide.STEPS[s.qkey].title if s.qkey else "Legacy of the Precursors"
+            col.addWidget(txt("Atlas  ·  " + title, "gold", True))
         elif actions and s.snap.get("area_level"):
             col.addWidget(txt(f"Акт {s.act}   ·   Ур. зоны {s.snap['area_level']}", "small"))
         if nav.travel:
@@ -877,6 +878,17 @@ class Overlay(QWidget):
             return
         if nav.progress:
             col.addWidget(txt(nav.progress, "small", True))
+        if nav.atlas:
+            advice = atlas_passives.for_session(s)
+            col.addWidget(line())
+            col.addWidget(
+                row(
+                    (txt(advice.summary, "caption", True, MINT), 1),
+                    btn("Atlas Passive Tree", self.main.open_atlas_tree, "mini"),
+                )
+            )
+            if advice.next_node:
+                col.addWidget(txt(advice.next_node.path_hint, "small", True))
         nearby = nav.nearby
         if (
             not actions
@@ -1065,7 +1077,7 @@ class Overlay(QWidget):
         else:
             if self.mode in (0, 2):
                 self._zone(content, s, self.mode == 2)
-            if self.mode in (0, 4):
+            if self.mode == 4 or (self.mode == 0 and (not s.nav.atlas or len(s.path_nodes) >= 2)):
                 if self.mode == 0:
                     content.addWidget(line())
                 self._tree(content, s, self.mode == 4)

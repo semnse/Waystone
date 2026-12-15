@@ -783,9 +783,14 @@ def navigation_check(w, capture):
             )
     w.poll()
     w.overlay.select(0)
-    assert s.qkey == "atlas.beacon" and "Проверь маяк" in s.nav.short
+    assert s.qkey == "atlas.beacon" and "Precursor Beacon" in s.nav.short
     capture(w, "atlas-guide")
     capture(w.overlay, "atlas-beacon")
+    w.atlas_tree_page()
+    capture(w, "atlas-priorities")
+    w.atlas_tree_page(5)
+    capture(w, "atlas-access")
+    w.set_act(0)
     w.mark_here(s.qkey, s.snap["zone"], s.context)
     assert s.qkey == "atlas.gateway"
     capture(w.overlay, "atlas-gateway")

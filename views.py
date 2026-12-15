@@ -8,6 +8,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QSizePolicy
 
 import atlas_guide
+import atlas_passives
 import journey as j
 import pob_start
 from artwork import Landscape, with_icon
@@ -211,10 +212,10 @@ def dashboard(self: "Window", lay):
         a.addStretch()
     right, side = frame(gap=14)
     here = s.snap["zone"] or s.snap["area_id"] or "Неизвестная зона"
-    route_label = "АТЛАС" if s.nav.atlas else f"АКТ {s.act}" if s.act else "МАРШРУТ"
+    route_label = "ATLAS" if s.nav.atlas else f"АКТ {s.act}" if s.act else "МАРШРУТ"
     zone_label = route_label + (f"   /   ЗОНА УР. {s.snap['area_level']}" if s.snap["area_level"] else "")
     place, q = panel(
-        zone_label, badge_link("Атлас" if s.nav.atlas else "Кампания", self.open_route, "map"), gap=7
+        zone_label, badge_link("Atlas" if s.nav.atlas else "Кампания", self.open_route, "map"), gap=7
     )
     q.addWidget(txt(here, "section", True))
     if s.nav.go:
@@ -683,8 +684,8 @@ def _atlas_route(self: "Window", lay, acts):
     checks = {} if s.awaiting_hero else s.checks
     snap = {} if s.awaiting_hero else s.snap
     step, go, basis = atlas_guide.suggest(snap, checks)
-    lay.addWidget(section("Атлас", acts))
-    focus, body = panel("НАСЛЕДИЕ ПРЕДТЕЧ   /   LEGACY OF THE PRECURSORS", role="hero", gap=8)
+    lay.addWidget(section("Atlas", btn("Atlas Passive Tree", self.atlas_tree_page, "go"), acts))
+    focus, body = panel("LEGACY OF THE PRECURSORS", role="hero", gap=8)
     if step:
         body.addWidget(txt(step.title, "section", True))
         body.addWidget(txt(step.action, "body", True))
@@ -694,6 +695,15 @@ def _atlas_route(self: "Window", lay, acts):
         action = self.player_control(btn("Отметить шаг", lambda: self.mark(step.key, True), "primary"))
         body.addWidget(row(action, None, btn("К наградам акта 6", lambda: self.set_act(6), "ghost")))
     lay.addWidget(focus)
+
+    advice = atlas_passives.for_session(s)
+    lay.addWidget(
+        row(
+            txt(advice.title, "gold"),
+            (txt(advice.summary, "strong", True), 1),
+            btn("Порядок прокачки", self.atlas_tree_page, "go"),
+        )
+    )
 
     tips, body = panel("КАК ВЫБИРАТЬ КАРТЫ   /   1.0", gap=8)
     for heading, advice in atlas_guide.TIPS:
@@ -730,7 +740,7 @@ def _atlas_route(self: "Window", lay, acts):
             ),
             btn(
                 "Путевые камни  ↗",
-                lambda: QDesktopServices.openUrl(QUrl("https://poe2db.tw/ru/Waystones")),
+                lambda: QDesktopServices.openUrl(QUrl("https://poe2db.tw/us/Waystones")),
                 "ghost",
             ),
             None,
@@ -738,11 +748,159 @@ def _atlas_route(self: "Window", lay, acts):
     )
 
 
+def _atlas_access(self: "Window", lay, advice):
+    box, body = panel("ДОСТУП К УЗЛАМ")
+    body.addWidget(
+        txt(
+            "Отметь то, что уже завершил в игре. Учтены и твои отметки в Legacy of the Precursors. "
+            "Для бонусов важен уровень области, а не уровень героя.",
+            "body",
+            True,
+        )
+    )
+    for code in atlas_passives.MILESTONES:
+        key = "atlas_gate." + code
+        marked = bool(self.s.checks.get(key)) and not self.s.awaiting_hero
+        flag = self.player_control(check("", marked, lambda value, k=key: self.mark(k, value)))
+        title = atlas_passives.GATES[code]
+        flag.setAccessibleName(title)
+        flag.setObjectName(key)
+        if code == "gateway":
+            title += "  ·  достаточно одних ворот"
+        state = "Отмечено" if marked else "Учтено по этапу" if code in advice.gates else "Нет отметки"
+        body.addWidget(line())
+        body.addWidget(
+            row(
+                flag,
+                (txt(title, "strong", True), 1),
+                txt(state, "caption", color=MINT if code in advice.gates else MUTED),
+            )
+        )
+    body.addWidget(
+        txt(
+            "Ancient Gateway не открывает вторую часть дерева. Для Burning Monolith нужна победа над Arbiter of Ash.",
+            "caption",
+            True,
+            GOLD,
+        )
+    )
+    lay.addWidget(box)
+
+
+def _atlas_tree(self: "Window", lay):
+    advice = atlas_passives.for_session(self.s)
+    current = advice.next_node
+    pages = [
+        ("Следующий узел", -1),
+        *((f"Приоритет {i * 15 + 1}–{i * 15 + 15}", i) for i in range(5)),
+        ("Доступ к узлам", 5),
+    ]
+    select = combo(pages, self.atlas_page, self.atlas_tree_page, 186)
+    select.setAccessibleName("Раздел Atlas Passive Tree")
+    lay.addWidget(section("Atlas Passive Tree", btn("К маршруту", lambda: self.set_act(-1), "ghost"), select))
+    count = len(advice.marked)
+    box, body = panel(
+        "СЛЕДУЮЩИЙ УЗЕЛ", txt(f"Отмечено   {count} / {len(advice.order)}", "gold"), role="hero", gap=6
+    )
+    title = f"{advice.order.index(current) + 1}.  {current.name}" if current else advice.summary
+    body.addWidget(txt(title, "section", True))
+    if current:
+        body.addWidget(txt(current.path_hint, "strong", True, GOLD))
+        body.addWidget(txt(current.why, "body", True))
+        if current.gate:
+            body.addWidget(txt(current.requirement, "caption", True, MINT))
+    if advice.waiting:
+        body.addWidget(
+            txt(
+                f"{advice.waiting.name} ждёт отметки в «Доступ»   ·   {atlas_passives.GATES[advice.waiting.gate]}",
+                "caption",
+                True,
+                GOLD,
+            )
+        )
+    action = (
+        self.player_control(btn("Уже взял", lambda: self.mark(current.key, True), "primary"))
+        if current
+        else None
+    )
+    body.addWidget(
+        row(
+            action,
+            btn("К списку", self.atlas_tree_page, "go")
+            if self.atlas_page == 5
+            else btn("Доступ", lambda: self.atlas_tree_page(5), "go"),
+            (txt(advice.source, "caption", True), 1),
+        )
+    )
+    lay.addWidget(box)
+    if self.atlas_page == 5:
+        _atlas_access(self, lay, advice)
+        return
+
+    page = self.atlas_page
+    if page < 0:
+        page = advice.order.index(current or advice.waiting or advice.order[0]) // 15
+    start = page * 15
+    heading = (
+        "Cyclone  ·  сначала Shrines и Waystones"
+        if advice.title == "Cyclone"
+        else "Общий маршрут  ·  Strongboxes и Waystones"
+    )
+    lay.addWidget(txt(heading, "display", True))
+    lay.addWidget(txt(advice.strategy, "body", True))
+    lay.addWidget(
+        txt(
+            "Номера задают приоритет. Закрытые ветки пропускаются. Отметь уже взятые узлы вручную.",
+            "caption",
+            True,
+        )
+    )
+    listing, body = panel("", gap=8)
+    for i, item in enumerate(advice.order[start : start + 15], start + 1):
+        marked = item.skill in advice.marked
+        flag = self.player_control(check("", marked, lambda value, k=item.key: self.mark(k, value)))
+        flag.setAccessibleName(item.name)
+        flag.setObjectName(item.key)
+        if i != start + 1:
+            body.addWidget(line())
+        block, details = frame(gap=4)
+        tone = MINT if item == current else MUTED if marked else TEXT
+        details.addWidget(txt(f"{i}.  {item.name}", "strong", True, tone))
+        details.addWidget(txt(item.path_hint, "caption", True, GOLD if not marked else MUTED))
+        details.addWidget(txt(item.why, "caption", True))
+        if item.gate:
+            ready = item.gate in advice.gates
+            details.addWidget(
+                txt(
+                    ("Условие отмечено" if ready else "Нужно пройти") + "  ·  " + item.requirement,
+                    "small",
+                    True,
+                    MINT if ready else GOLD,
+                )
+            )
+        body.addWidget(row(flag, (block, 1)))
+    lay.addWidget(listing)
+    lay.addWidget(
+        row(
+            btn(
+                "Дерево в PoE2DB  ↗",
+                lambda: QDesktopServices.openUrl(QUrl("https://poe2db.tw/us/atlas-skill-tree/")),
+                "ghost",
+            ),
+            None,
+            btn("Следующие 15", lambda: self.atlas_tree_page(page + 1), "go") if page < 4 else None,
+        )
+    )
+
+
 def campaign(self: "Window", lay):
     s = self.s
     act = self.act_choice or (-1 if s.nav.atlas else s.act or 1)
-    auto = "Авто   ·   Атлас" if s.nav.atlas else f"Авто   ·   Акт {s.act}" if s.act else "Авто"
-    values = [(auto, 0), *((f"Акт {i}", i) for i in range(1, 7)), ("Атлас", -1)]
+    if act == -2:
+        _atlas_tree(self, lay)
+        return
+    auto = "Авто   ·   Atlas" if s.nav.atlas else f"Авто   ·   Акт {s.act}" if s.act else "Авто"
+    values = [(auto, 0), *((f"Акт {i}", i) for i in range(1, 7)), ("Atlas", -1)]
     acts = combo(values, self.act_choice, self.set_act, 155)
     acts.setAccessibleName("Акт кампании")
     if act == -1:
@@ -763,7 +921,7 @@ def campaign(self: "Window", lay):
     selection = self.quest_filter if any(key == self.quest_filter for _, key in options) else "all"
     kinds = combo(options, selection, self.filter_tasks, 189)
     kinds.setAccessibleName("Задачи кампании")
-    lay.addWidget(section("Кампания", btn("Атлас", lambda: self.set_act(-1), "go"), acts, kinds))
+    lay.addWidget(section("Кампания", btn("Atlas", lambda: self.set_act(-1), "go"), acts, kinds))
     checks = {} if s.awaiting_hero else s.checks
     rows = j.tasks(act, s.profile)
     turn_ins = {
