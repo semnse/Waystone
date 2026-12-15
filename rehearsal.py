@@ -221,7 +221,7 @@ def impact_check(w, capture):
     assert trained["verdict"] == "Есть плюсы и потери"
     capture(w.overlay, "personal-hud")
     QApplication.processEvents()
-    section = next(q for q in w.view.findChildren(QLabel) if q.isVisible() and q.text() == "Твой выбор")
+    section = next(q for q in w.view.findChildren(QLabel) if q.isVisible() and q.text() == "Личный прогноз")
     w.view.ensureWidgetVisible(section, 10, 150)
     capture(w, "personal")
     w.inspect(ring("Conditional", 75) + "\n+20 to maximum Mana while moving")
@@ -628,7 +628,7 @@ def advice_check(w, capture):
     cases = [
         ("upgrade", better, "take"),
         ("weaker", better.replace("66-106", "20-50"), "keep"),
-        ("partial", better + "\n10% increased Attack Speed while moving", "try"),
+        ("partial", better + "\n10% increased Attack Speed while moving", "wait"),
         ("requires", better.replace("Str: 24", "Str: 110"), "wait"),
     ]
     for name, card, action in cases:

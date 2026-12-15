@@ -45,12 +45,6 @@ def guide_check(result, item, old, slot, planned, skill):
         result["guide_keys"] = goals
     if decision["action"] == "wait" and result.get("thresholds") and not result.get("check_requirements"):
         decision["title"] = "Проверь запас"
-    elif (
-        decision["action"] == "wait"
-        and result.get("incomplete")
-        and decision.get("source") == "Неполные данные"
-    ):
-        decision["title"] = "Сверь свойства"
     goal_names = {gear._normal(p["name"]) for p in planned if p["active"] and p["slot"] == slot}
     if not old or decision["action"] == "block":
         if (
@@ -135,8 +129,12 @@ def best_ring(results, item, items, goal="damage"):
         allowed = [k for k in RINGS if not risk(results[k])]
         if len(allowed) == 1:
             return allowed[0]
+    # Voting on a pair must not redirect the next F5 to the other ring.
     viable = [
-        slot for slot in RINGS if not risk(results[slot]) and results[slot]["decision"]["action"] == "take"
+        slot
+        for slot in RINGS
+        if not risk(results[slot])
+        and results[slot].get("rule", results[slot]["decision"])["action"] == "take"
     ]
     if len(viable) == 1:
         return viable[0]
@@ -190,9 +188,10 @@ def describe_ring(slot, results):
         if results[other].get("losses"):
             result["alternative_risk"] = f"{j.SLOTS[other]} · " + results[other]["losses"].replace(" -", " −")
         return
-    if decision["action"] != "take":
+    if result.get("rule", decision)["action"] != "take":
         return
-    decision["title"] = "Надень вместо кольца " + ("II" if slot == "Ring2" else "I")
+    if not decision.get("recorded"):
+        decision["title"] = "Надень вместо кольца " + ("II" if slot == "Ring2" else "I")
     other = other_ring(slot)
     warning = risk(results[other])
     if warning:
@@ -300,6 +299,9 @@ def apply_model(result, item, slot, reply, goal="damage"):
     elif (
         data.get("partial")
         or item.get("partial")
+        # An imported card may be incomplete locally even when PoB2 verified
+        # every line on the original. This never unlocks local learning.
+        or (result.get("incomplete") and data.get("partial") is not False)
         or item.get("rarity") == "unique"
         or result.get("verdict")
         in (
@@ -313,7 +315,7 @@ def apply_model(result, item, slot, reply, goal="damage"):
     ):
         action, title, why = (
             "wait",
-            "Проверь эффект",
+            "Не могу сравнить",
             result.get("guide_guard") or "Часть эффектов требует проверки в игре.",
         )
     elif damage < 0 and defence > 0 and worst >= 0 and speed >= 0:
@@ -323,12 +325,12 @@ def apply_model(result, item, slot, reply, goal="damage"):
         why = f"{headline} · эфф. здоровье {signed(defence)}%"
         result["model"]["summary"] = why
     elif (worst < 0 or damage < 0 or speed < 0 or defence < 0) and (damage > 0 or defence > 0 or speed > 0):
-        action, title, why = "wait", "Есть обмен", "Прирост требует уступки. Сверь изменения ниже."
+        action, title, why = "trade", "Есть обмен", "Прирост требует уступки. Сверь изменения ниже."
     elif damage > 0 or defence > 0 or speed > 0 or life > 0 and worst >= 0 and damage >= 0:
         action, title, why = "take", "Надень находку", changes[0]
     else:
         action, title, why = "keep", "Оставь надетое", changes[0]
-    if action in ("wait", "block"):
+    if action in ("wait", "block", "trade"):
         result["sample"] = {}
         result["personal"] = {}
     result["decision"] = {
@@ -338,5 +340,5 @@ def apply_model(result, item, slot, reply, goal="damage"):
         "source": "PoB2 · " + skill,
         "detail": "",
         "damage": "",
-        "tone": {"block": "bad", "take": "good", "wait": "warn"}.get(action, "neutral"),
+        "tone": {"block": "bad", "take": "good", "wait": "warn", "trade": "warn"}.get(action, "neutral"),
     }

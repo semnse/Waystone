@@ -34,6 +34,7 @@ import guide_update_view
 import impact_view
 import journey as j
 import library
+import local_choice
 import pob_client
 import pob_connect
 import pob_start
@@ -804,8 +805,8 @@ class Window(QMainWindow):
                     self.overlay.compare()
             self.refresh_screen(False)
 
-    def rate(self, take):
-        if not self.player_ready():
+    def rate(self, take, shown=None):
+        if not self.player_ready() or (shown is not None and shown is not self.s.comparison()):
             return
         if self.s.vote(take):
             self.notice_text = ""
@@ -1208,7 +1209,11 @@ class Window(QMainWindow):
                 if self.s.slot == "Ring1" and "Ring2" not in self.s.items and self.s.data.get("keys", True):
                     hint = f"Скопируй другое кольцо и нажми {self.hot[1]}. Запишу его в «Кольцо II»."
                 if learned:
-                    hint = "Учёл замену в обучении. Отмена уберёт и этот пример."
+                    hint = (
+                        "Учёл замену в обучении. Отмена уберёт и этот пример."
+                        if local_choice.transferable(self.s.history[-1])
+                        else "Запомнил только эту пару. Для прогноза нужны и выигрыш, и потеря."
+                    )
                 self.overlay.notice(self.notice_text + "\n" + hint, self.notice_tone, 5500, kind="saved")
         except ValueError as e:
             self.notice_text, self.notice_tone = str(e), "warn"

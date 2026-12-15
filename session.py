@@ -401,6 +401,19 @@ class Session:
             self.stale,
         )
 
+    def learning_pause(self, result):
+        if not self.auto_learn:
+            return "Автообучение выключено"
+        if not self._viewed:
+            return "Для автообучения сравни заново"
+        if self._viewed.expired():
+            return "Прошло 10 минут. Сравни заново"
+        if any(auto_learning.identity(old) == self._viewed.item for old in self.items.values()):
+            return "Вещь уже записана. Перестановки не учитываются"
+        if not self._viewed.pair or self._viewed.pair != result.get("sample"):
+            return "Для автообучения сравни заново"
+        return ""
+
     def select_slot(self, slot):
         if not self.candidate or slot not in j.slots_for(self.candidate):
             return
@@ -758,9 +771,21 @@ class Session:
             result["decision"] = recommendation.decide(
                 result, self.candidate, items.get(slot), slot, self.profile, self.priorities, self.stale
             )
+            info = result.get("personal") or {}
+            if info.get("vote") is not None:
+                result["previous_choice"] = info["reason"]
+            if info and not result.get("limited"):
+                result["usable"] = info["usable"]
+            else:
+                context = f"{self.candidate['kind']}:{slot[-1]}" if slot.startswith("Weapon") else ""
+                result["usable"] = local_choice.usable_count(self.history, gear._family(slot), context)
             fitting.guide_check(result, self.candidate, items.get(slot), slot, self.planned, self.focus_skill)
             if self._fit_reply and self._fit_reply[0] == self.fit_token():
                 fitting.apply_model(result, self.candidate, slot, self._fit_reply[1], self.fit_goal)
+            recommendation.resolve(
+                result,
+                sword=slot.startswith("Weapon") and self.candidate["kind"] in ("sword", "sword1", "sword2"),
+            )
             result["recovered_effects"] = bool(items.get(slot, {}).get("recovered_effects"))
             report = self.catalog.report(self.candidate)
             if report:

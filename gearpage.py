@@ -295,14 +295,6 @@ def _comparison(window):
             col.addWidget(txt(decision["damage"], "caption", True))
         if votes := impact_view.choice_line(window, result):
             col.addWidget(votes)
-        elif not result.get("model") and decision["action"] in ("block", "wait"):
-            col.addWidget(
-                txt(
-                    "Личный прогноз отключён для этой проверки. Сначала устрани ограничение или уточни свойства.",
-                    "small",
-                    True,
-                )
-            )
     rows = result["rows"]
     impact_view.summary(col, result)
     affixes = tier_view.compare_row(window, result)

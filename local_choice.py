@@ -219,6 +219,22 @@ def _tradeoff(x):
     return min(x.values()) < 0 < max(x.values())
 
 
+def transferable(row):
+    """Чистую автозамену помним для самой пары, но не учим на ней предпочтения."""
+    return not row.get("weapon_context", "").endswith(":limited") and (
+        not row.get("auto") or _tradeoff(row["x"])
+    )
+
+
+def _examples(rows, family, context):
+    return [r for r in rows if r["family"] == family and r.get("weapon_context", "") == context]
+
+
+def usable_count(history, family, context=""):
+    """Сколько примеров доступно для полного сравнения, даже если текущая пара заблокирована."""
+    return sum(transferable(r) for r in _examples(_history(history).values(), family, context))
+
+
 def _agreement(votes):
     """Порог согласия — три четверти похожих решений в одну сторону."""
     balance = sum(votes)
@@ -254,16 +270,22 @@ def predict(history: list, sample: dict) -> dict:
     rows = _history(history)
     family = sample.get("family") if isinstance(sample, dict) else None
     context = sample.get("weapon_context", "") if isinstance(sample, dict) else ""
-    examples = [r for r in rows.values() if r["family"] == family and r.get("weapon_context", "") == context]
-    count = len(examples)
-    auto_count = sum(1 for r in examples if r.get("auto"))
+    saved = _examples(rows.values(), family, context)
+    count = len(saved)
+    auto_count = sum(1 for r in saved if r.get("auto"))
+    examples = [r for r in saved if transferable(r)]
+    usable = len(examples)
+    usable_auto = sum(1 for r in examples if r.get("auto"))
 
     def result(reason, direction=0, vote=None, factors=None, *, automatic=False):
         return {
-            "status": f"{reason} Сравнений для этого слота — {count}.",
+            "status": f"{reason} Подходящих пар для прогноза — {usable} из {count}.",
+            "reason": reason,
             "direction": direction,
             "count": count,
             "auto_count": auto_count,
+            "usable": usable,
+            "usable_auto": usable_auto,
             "automatic": automatic,
             "vote": vote,
             "factors": factors or [],
@@ -288,15 +310,14 @@ def predict(history: list, sample: dict) -> dict:
         )
     if context.endswith(":limited"):
         return result("Выбор по неполным данным не переносится на другие пары.")
-    if count < MIN_PAIRS:
-        return result(f"Для подсказки нужно хотя бы {MIN_PAIRS} разных пар.")
+    if usable < MIN_PAIRS:
+        return result(f"Для прогноза нужно хотя бы {MIN_PAIRS} разных пар.")
     # Когда игрок только подтверждает замены, каждая из них уже указывает
     # победителя в паре. Одни улучшения без потерь не выявляют предпочтения.
     manual = {r["take"] for r in examples if not r.get("auto")}
     need_swaps = len(manual) < 2
-    if need_swaps and (not _tradeoff(x) or auto_count < _MIN_SIMILAR):
+    if need_swaps and (not _tradeoff(x) or usable_auto < _MIN_SIMILAR):
         return result("Нужны похожие замены с плюсами и потерями или оба варианта ручного выбора.")
-    examples = [r for r in examples if not r.get("auto") or _tradeoff(r["x"])]
 
     # Масштаб каждого свойства определяет только история слота. Ограниченное
     # преобразование сохраняет знак и не даёт одному выбросу задать весь прогноз.
@@ -322,6 +343,7 @@ def predict(history: list, sample: dict) -> dict:
     distinct = set()
     swaps = set()
     swap_votes = []
+    bounds = {1: {}, -1: {}}
     for example, row in zip(examples, winners):
         similarity = 2 * _dot(target, row) / (size + _dot(row, row))
         if abs(similarity) >= _MIN_SIMILARITY:
@@ -336,6 +358,12 @@ def predict(history: list, sample: dict) -> dict:
                 if aligned and _tradeoff(aligned):
                     swaps.add(shape)
                     swap_votes.append(sign)
+                    # По принятым заменам известны только наблюдавшиеся уступки.
+                    # Знак относится к порядку показа пары, значения — к победителю.
+                    floor = bounds[sign]
+                    for k in aligned:
+                        value = example["x"][k]
+                        floor[k] = min(floor.get(k, value), value)
     if need_swaps and len(swaps) < _MIN_SIMILAR:
         return result("Пока мало похожих замен с такими плюсами и потерями.")
     if len(distinct) < _MIN_SIMILAR:
@@ -344,6 +372,15 @@ def predict(history: list, sample: dict) -> dict:
     # Однотипные ручные клики не должны скрыть противоречие между заменами.
     if not balance or (need_swaps and _agreement(swap_votes) * balance <= 0):
         return result("В похожих случаях ты выбирал по-разному.")
+    if need_swaps:
+        sign = 1 if balance > 0 else -1
+        floor = bounds[sign]
+        for k, value in x.items():
+            if k not in floor:
+                return result("Нет похожих замен со всеми такими свойствами.")
+            if value * sign < floor[k]:
+                reason = "Выигрыш меньше" if value * sign > 0 else "Потеря больше"
+                return result(f"{reason}, чем в похожих заменах. Проверь «{gear._LABEL[k]}».")
     weights = _fit(winners)
     contributions = {k: v * weights[k] for k, v in target.items()}
     score = fsum(contributions.values())

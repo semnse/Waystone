@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from local_choice import MAX_HISTORY, MIN_PAIRS, learn, learn_auto, predict, sample
 
 
-def pair(gain, cost=3, *, start=50, context="sword2:1", reverse=False):
+def pair(gain, cost: float = 3, *, start=50, context="sword2:1", reverse=False):
     def row(delta):
         if reverse:
             return start + delta, start, -delta
@@ -145,5 +145,20 @@ class AutomaticPrediction(unittest.TestCase):
     def test_automatic_support_requires_three_different_similar_trades(self):
         upgrades = [learn_auto([], pair(8 + i, cost=0))[0] for i in range(8)]
         candidate = pair(11.25)
-        self.assertEqual(predict(upgrades + confirmed(2), candidate)["direction"], 0)
-        self.assertEqual(predict(upgrades + confirmed(3), candidate)["direction"], 1)
+        short = predict(upgrades + confirmed(3), candidate)
+        self.assertEqual((short["count"], short["usable"], short["direction"]), (11, 3, 0))
+        self.assertIs(predict(upgrades, pair(8, cost=0))["vote"], True)
+        others = [learn_auto([], pair(8, start=90 + i, cost=2))[0] for i in range(8)]
+        self.assertEqual(predict(others + confirmed(2), candidate)["direction"], 0)
+        self.assertEqual(predict(others + confirmed(3), candidate)["direction"], 1)
+
+    def test_confirmations_do_not_imply_acceptance_of_larger_losses_or_smaller_gains(self):
+        history = confirmed(12)
+        for reverse in (False, True):
+            at_limit = predict(history, pair(8, 4, start=100, reverse=reverse))
+            self.assertEqual(at_limit["direction"], -1 if reverse else 1)
+            for gain, cost in ((7.99, 3), (12, 4.01)):
+                result = predict(history, pair(gain, cost, reverse=reverse))
+                self.assertIsNone(result["vote"])
+                self.assertIn("похожих заменах", result["reason"])
+                self.assertEqual(result["direction"], 0)

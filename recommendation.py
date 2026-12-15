@@ -6,10 +6,10 @@ import gear
 TRADEOFF_MARGIN = 10
 _TITLE = {
     "take": ("Надень находку", "Надень новый меч", "good"),
-    "keep": ("Лучше оставить текущую", "Оставь свой меч", "neutral"),
-    "wait": ("Пока оставь надетое", "Пока оставь свой меч", "warn"),
-    "try": ("Надень для проверки", "Примерь новый меч", "warn"),
-    "block": ("Не надевай", "Не меняй меч", "bad"),
+    "keep": ("Оставь надетое", "Оставь свой меч", "neutral"),
+    "wait": ("Не могу сравнить", "Не могу сравнить", "warn"),
+    "trade": ("Есть обмен", "Есть обмен", "warn"),
+    "block": ("Не подходит", "Не подходит", "bad"),
 }
 _CHECKS = {
     "Другой набор оружия",
@@ -80,6 +80,7 @@ def _benefit(numeric, key, effect):
 
 
 def decide(r, new, old, slot, profile, priorities, stale):
+    """Оценка по правилам без истории. Окончательный ответ даём после проверок гайда и PoB2."""
     verdict = r["verdict"]
     effect = r.get("effect", {})
     risks = effect.get("risks", [])
@@ -87,7 +88,6 @@ def decide(r, new, old, slot, profile, priorities, stale):
     weapon = slot.startswith("Weapon")
     sword = weapon and old and old.get("kind") in ("sword", "sword1", "sword2")
     partial = bool(r.get("incomplete"))
-    model = r.get("personal", {})
     positives = r.get("plus_keys", [])
     losses = r.get("minus_keys", [])
     numeric = gear.changes(new, old) if old else {}
@@ -98,7 +98,7 @@ def decide(r, new, old, slot, profile, priorities, stale):
     primary = selected_dps or "dps"
     damage = _damage(numeric, primary) if weapon and old and old.get("kind") == new.get("kind") else ""
 
-    def action(key, reason, *, source="По свойствам", title=None, detail=""):
+    def action(key, reason, *, source="По свойствам", title=None, detail="", predict=False, protect=False):
         simple, blade, tone = _TITLE[key]
         return {
             "action": key,
@@ -108,16 +108,18 @@ def decide(r, new, old, slot, profile, priorities, stale):
             "tone": tone,
             "detail": detail,
             "damage": damage,
+            "allow_prediction": predict,
+            "protected": protect,
         }
 
     if r.get("equip_error"):
-        return action("block", lead, source="Требования", title="Пока не надевай" if not sword else None)
+        return action("block", lead, source="Требования")
     if not old:
         return action("wait", lead, title="Сначала запомни надетую вещь", source="Нет сравнения")
     if risks:
-        return action("block", risks[0], source="Требования")
+        return action("block", risks[0], source="Требования", title="Не надевай")
     if any(v > 0 for v in effect.get("damage_pct", {}).values()):
-        return action("block", lead, source="Потеря защиты")
+        return action("block", lead, source="Потеря защиты", title="Не надевай")
     if stale and not slot.startswith(("Flask", "Charm")):
         return action("wait", "Обнови показатели героя, чтобы проверить замену.", source="Данные устарели")
     if verdict in _CHECKS:
@@ -125,7 +127,7 @@ def decide(r, new, old, slot, profile, priorities, stale):
     if r.get("is_flask"):
         if verdict in ("Лучше взять находку", "Находка лучше по цифрам"):
             return action(
-                "try" if partial else "take",
+                "wait" if partial else "take",
                 lead,
                 title="Проверь новый флакон" if partial else "Замени флакон",
             )
@@ -149,15 +151,27 @@ def decide(r, new, old, slot, profile, priorities, stale):
     vital = [k for k in losses if k in _DEFENCE or k == "skills" or k == "melee" or k.endswith("_skills")]
     if vital:
         return action(
-            "wait" if positives else "keep",
+            "wait" if partial else "trade" if positives else "keep",
             "Потеряешь важное свойство. " + _stat(numeric, vital[0], end=True),
             source="Защита и умения",
+            protect=True,
         )
-    uncertain = [k for k in r.get("unknown", []) if k in keys or k in _DEFENCE or k.endswith("_skills")]
-    if uncertain:
+    if partial:
+        unknown = r.get("unknown", [])
+        side = (
+            "обеих вещей"
+            if old.get("partial") and new.get("partial")
+            else ("надетой вещи" if old.get("partial") or "unknown_count" not in old else "находки")
+        )
+        missing = (
+            "Не удалось сравнить " + _names(unknown) + "."
+            if unknown
+            else (f"Не все свойства {side} распознаны.")
+        )
+        gain = _stat(numeric, positives[0], end=True) + " " if positives else ""
         return action(
             "wait",
-            "Не могу проверить " + _names(uncertain) + ". Сверь обе карточки.",
+            gain + missing,
             source="Неполные данные",
         )
 
@@ -188,32 +202,24 @@ def decide(r, new, old, slot, profile, priorities, stale):
         weak = [k for k in losses if k in ("crit", "aps")]
         growth = _percent(basis) or 0
         if not priorities or selected_dps:
-            if positives and (partial or lost or weak):
-                reason = ("Потери — " + _names(lost + weak) + ". ") if lost or weak else ""
+            if positives and (lost or weak):
+                reason = "Потери — " + _names(lost + weak) + ". "
                 if any(k not in _MINOR for k in lost):
-                    return action("wait", damage, detail=reason, source=rule)
-                if basis[2] > 0 and not partial and model.get("direction") and not r.get("limited"):
-                    take = model["direction"] > 0
-                    return action(
-                        "take" if take else "keep",
-                        damage,
-                        source="Личная модель",
-                        detail=reason
-                        + "В похожих случаях ты выбирал "
-                        + ("новую вещь." if take else "свою вещь."),
-                    )
+                    return action("trade", damage, detail=reason, source=rule)
                 if growth < TRADEOFF_MARGIN:
                     return action(
                         "keep",
                         damage,
-                        detail=reason + f"Для такого обмена жду прироста от {TRADEOFF_MARGIN}%.",
+                        detail=f"При потере свойства «{_names(lost + weak)}» нужен прирост от {TRADEOFF_MARGIN}%.",
                         source=rule,
+                        predict=basis[2] > 0,
                     )
                 return action(
-                    "try",
+                    "trade",
                     damage,
                     source=rule,
                     detail=reason + "Сверь урон основного умения до и после замены.",
+                    predict=True,
                 )
             if basis[2] > 0:
                 return action(
@@ -228,19 +234,13 @@ def decide(r, new, old, slot, profile, priorities, stale):
     gain = next((k for k in positives if k in keys), None)
     loss = next((k for k in losses if k in keys), None)
     if not positives:
-        if r.get("reserve") and not losses and not partial:
+        if r.get("reserve") and not losses:
             return action("keep", "Действующее сопротивление не изменится.", source="Защита")
         return action(
             "keep",
             ("Станет ниже. " + _stat(numeric, losses[0], end=True))
             if losses
             else "По известным свойствам выигрыша нет.",
-            source=rule,
-        )
-    if partial:
-        return action(
-            "wait",
-            "Есть прирост, но часть эффектов неизвестна. " + _stat(numeric, gain or positives[0], end=True),
             source=rule,
         )
     if not losses:
@@ -257,24 +257,51 @@ def decide(r, new, old, slot, profile, priorities, stale):
         )
     if gain and not loss and all(k in _MINOR for k in losses):
         return action(
-            "try", _stat(numeric, gain, end=True) + " Снизится " + _names(losses) + ".", source=rule
+            "trade", _stat(numeric, gain, end=True) + " Снизится " + _names(losses) + ".", source=rule
         )
     if loss and not gain:
         return action("keep", "Снизится " + _names([loss]) + " по твоему выбору.", source=rule)
-    # Only a genuine trade-off without a blocking risk goes to personal choice.
-    direction = model.get("direction", 0)
-    if direction and not r.get("limited"):
-        return action(
-            "take" if direction > 0 else "keep",
-            "В похожих случаях ты предпочитал такие свойства.",
-            source="Личная модель",
-            detail=_stat(numeric, gain or positives[0]) + " · " + _stat(numeric, loss or losses[0]),
-        )
     return action(
-        "keep",
-        "Обмен без явной выгоды. "
-        + _stat(numeric, gain or positives[0])
-        + " · "
-        + _stat(numeric, loss or losses[0], end=True),
+        "trade",
+        _stat(numeric, gain or positives[0]) + " · " + _stat(numeric, loss or losses[0], end=True),
         source=rule,
+        predict=True,
     )
+
+
+def resolve(result, *, sword=False):
+    """Keep the rule available for comparison. A recorded choice is never a prediction."""
+    rule = result["rule"] = result["decision"].copy()
+    info = result.get("personal")
+    if not info or result.get("limited") or rule["action"] in ("block", "wait"):
+        return
+    if rule.get("protected"):
+        return
+    vote = info["vote"]
+    if vote is not None:
+        take = vote
+        source = "Прошлая замена" if info["automatic"] else "Твой выбор"
+        title = "Ты выбрал новую вещь" if take else "Ты выбрал надетую вещь"
+        tone = "neutral"
+    elif info["direction"] and rule.get("allow_prediction"):
+        take = info["direction"] > 0
+        source = "Личная модель"
+        simple, blade, tone = _TITLE["take" if take else "keep"]
+        title = blade if sword else simple
+    else:
+        return
+    assessment = {"take": "лучше находка", "keep": "лучше надетая вещь", "trade": "есть обмен"}
+    basis = rule["source"] + " ·" if result.get("model") else "По правилам"
+    detail = f"{basis} {assessment[rule['action']]}."
+    if rule["detail"]:
+        detail += " " + rule["detail"]
+    result["decision"] = {
+        **rule,
+        "action": "take" if take else "keep",
+        "source": source,
+        "title": title,
+        "tone": tone,
+        "detail": detail,
+        "recorded": vote is not None,
+        "personalized": True,
+    }

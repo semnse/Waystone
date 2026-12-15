@@ -3,6 +3,7 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QGridLayout, QLineEdit, QVBoxLayout
 
+import auto_learning
 import fitting
 import gear
 import journey as j
@@ -193,60 +194,49 @@ def status(window):
 
 
 def choice_line(window, result, compact=False):
-    """The default in-game panel never asks for a second action."""
-    info = result.get("personal")
-    if not info:
+    """Один набор действий. На панели по умолчанию достаточно подтверждения замены."""
+    info = result.get("personal") or {}
+    decision = result.get("decision")
+    if not decision or window.s.slot not in window.s.items or window.s.slot.startswith(("Flask", "Charm")):
         return None
-    n = info["count"]
-    vote = info["vote"]
-    auto = window.s.auto_learn
-    by_model = info["direction"] and result.get("decision", {}).get("source") == "Личная модель"
-    if compact and auto:
-        if result.get("limited"):
-            return txt("Эта пара не участвует в автообучении", "small", True, MUTED)
-        if by_model:
-            status = f"Совет по твоим решениям   ·   Примеров {n}"
-        elif info.get("automatic"):
-            status = "Знакомая пара   ·   учтена по замене"
-        elif vote is not None:
-            status = "Ты уже оценил эту пару"
-        else:
-            progress = f"{n}/{local_choice.MIN_PAIRS}" if n < local_choice.MIN_PAIRS else str(n)
-            status = f"Учусь на заменах   ·   {progress}"
-        hint = txt(status, "small", True, MINT if by_model else MUTED)
-        hint.setToolTip(info["status"])
+    vote = info.get("vote")
+    usable = result["usable"]
+    progress = f"{usable}/{local_choice.MIN_PAIRS}" if usable < local_choice.MIN_PAIRS else str(usable)
+    reason = auto_learning.exclusion(result)
+    parts = [decision["source"]] if compact and (not reason or result.get("model")) else []
+    parts.append(
+        f"Пар для прогноза — {progress}" if compact else f"Подходящих пар для этого слота — {progress}"
+    )
+    notes = []
+    if result.get("previous_choice") and not decision.get("recorded"):
+        notes.append(result["previous_choice"])
+    if reason:
+        notes.append("Без прогноза и автообучения — " + reason + ".")
+    elif vote is None:
+        if not info["direction"] and usable >= local_choice.MIN_PAIRS:
+            notes.append(info["reason"])
+        if pause := window.s.learning_pause(result):
+            notes.append(pause)
+        elif not info["direction"] and usable < local_choice.MIN_PAIRS:
+            notes.append("Учусь на заменах с плюсами и потерями")
+    elif not window.s.auto_learn:
+        notes.append("Автообучение выключено")
+    status = "\n".join(["   ·   ".join(parts), *notes])
+    hint = txt(status, "small" if compact else "caption", True, MINT if decision.get("recorded") else MUTED)
+    hint.setToolTip(info.get("status", status))
+    if not info or compact and window.s.auto_learn:
         return hint
-    if result.get("limited"):
-        status = "Только эта пара" if vote is None else "Голос учтён"
-    elif by_model:
-        status = "ИИ за новое" if info["direction"] > 0 else "ИИ за своё"
-    elif info.get("automatic"):
-        status = "Учтено по замене"
-    elif vote is not None:
-        status = f"Учтено · {n}" if n >= local_choice.MIN_PAIRS else f"Учтено · {n}/{local_choice.MIN_PAIRS}"
-    elif auto:
-        status = (
-            f"Учусь на заменах   ·   {n}/{local_choice.MIN_PAIRS}"
-            if n < local_choice.MIN_PAIRS
-            else f"Учусь на заменах   ·   {n}"
-        )
-    else:
-        status = (
-            f"Обучение · {n}/{local_choice.MIN_PAIRS}" if n < local_choice.MIN_PAIRS else f"Примеров · {n}"
-        )
-    if not compact and not result.get("limited"):
-        status = "Личная модель   ·   " + status
-    hint = txt(status, "small" if compact else "caption", True, GOLD if info["direction"] else MINT)
-    hint.setToolTip(info["status"])
     controls = []
     for value, label in ((True, "Взял бы"), (False, "Оставил бы")):
         picked = vote is value
         b = btn(
-            ("✓ " if picked else "") + label,
-            lambda pick=None if picked else value: window.rate(pick),
-            "hudAction" if picked and compact else "go" if picked else "mini",
-            "Убрать пример" if picked else "По желанию. Ручной выбор важнее автоматического.",
+            label,
+            lambda pick=None if picked else value: window.rate(pick, result),
+            "hudAction" if picked and compact else "gamePanel" if picked else "mini",
+            "Нажми ещё раз, чтобы убрать пример." if picked else "Сохранить выбор без смены экипировки.",
         )
+        b.setCheckable(True)
+        b.setChecked(picked)
         b.setAccessibleName(label)
         controls.append(b)
     return row((hint, 1), *controls, gap=5 if compact else 9)
@@ -616,12 +606,21 @@ def details(window, result, lay):
     personal = result.get("personal")
     if personal:
         box, b = frame("panel", (17, 14, 17, 14), 8)
-        b.addWidget(row(txt("Твой выбор", "display"), None, txt("ЛОКАЛЬНАЯ МОДЕЛЬ", "eyebrow")))
-        b.addWidget(txt(personal["status"], "", True, GOLD if personal["direction"] else TEXT))
+        if personal["vote"] is not None:
+            title = "Прошлая замена" if personal["automatic"] else "Твой выбор"
+        else:
+            title = "Личный прогноз" if personal["direction"] else "История для слота"
+        b.addWidget(row(txt(title, "display"), None, txt("ЛОКАЛЬНАЯ МОДЕЛЬ", "eyebrow")))
+        if not result.get("limited"):
+            b.addWidget(txt(personal["status"], "", True, GOLD if personal["direction"] else TEXT))
+        if personal["direction"] and not result["decision"].get("personalized"):
+            b.addWidget(
+                txt(f"Итог определяет другая проверка — {result['decision']['source']}.", "caption", True)
+            )
         if result.get("limited"):
             b.addWidget(
                 txt(
-                    "Для этой пары данных недостаточно. Помню твой выбор, но не переношу его на другие вещи.",
+                    "Неполные данные. Голос действует только для этой пары и не увеличивает число примеров для прогноза.",
                     "caption",
                     True,
                     GOLD,
@@ -635,7 +634,7 @@ def details(window, result, lay):
                     True,
                 )
             )
-        if personal["factors"] and personal.get("auto_count"):
+        if personal["factors"] and personal["usable_auto"]:
             names = [gear._LABEL[key] for key, _ in personal["factors"]]
             b.addWidget(
                 txt(
@@ -654,14 +653,15 @@ def details(window, result, lay):
                 True,
             )
         )
-        vote = personal["vote"]
-        actions: list = [
-            btn(("✓  " if vote is True else "") + "Взял бы", lambda: window.rate(True), "go"),
-            btn(("✓  " if vote is False else "") + "Оставил бы", lambda: window.rate(False), "go"),
-        ]
-        if vote is not None:
-            actions.append(btn("Убрать пример", lambda: window.rate(None), "mini"))
+        if not result.get("limited") and personal["auto_count"] > personal["usable_auto"]:
+            excluded = personal["auto_count"] - personal["usable_auto"]
+            b.addWidget(
+                txt(
+                    f"Автозамен без одновременного выигрыша и потери — {excluded}. Учитываются только для этих пар.",
+                    "caption",
+                    True,
+                )
+            )
         if s.history:
-            actions.extend([None, btn("Очистить историю", window.clear_feedback, "ghost")])
-        b.addWidget(row(*actions))
+            b.addWidget(row(None, btn("Очистить историю", window.clear_feedback, "ghost")))
         lay.addWidget(box)

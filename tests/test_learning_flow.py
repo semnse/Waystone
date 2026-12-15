@@ -140,6 +140,50 @@ class LearningFlowTests(unittest.TestCase):
         self.assertEqual(answer["personal"]["auto_count"], 12)
         self.assertEqual(answer["decision"]["source"], "Личная модель")
         self.assertEqual(answer["decision"]["action"], "take")
+        self.assertEqual(answer["rule"]["action"], "keep")
+        self.assertEqual(answer["usable"], 12)
+        worn = dict(s.items)
+        self.shortcut("inspect", candidate)
+        self.assertIn("Личный прогноз", [q.text() for q in self.w.view.findChildren(QLabel) if q.isVisible()])
+
+        def press(label):
+            settle()
+            buttons = [
+                b for b in self.w.view.findChildren(QPushButton) if b.isVisible() and b.text() == label
+            ]
+            self.assertEqual(len(buttons), 1)
+            buttons[0].click()
+            settle()
+
+        def check_vote(take):
+            result = s.comparison()
+            assert result is not None
+            self.assertIs(result["personal"]["vote"], take)
+            self.assertEqual(result["personal"]["direction"], 0)
+            self.assertEqual(result["rows"], answer["rows"])
+            self.assertEqual(result["rule"], answer["rule"])
+            decision = result["decision"]
+            self.assertEqual(decision["source"], "Твой выбор")
+            self.assertEqual(decision["action"], "take" if take else "keep")
+            self.assertEqual(self.reopen().examine(candidate)["decision"], decision)
+            self.assertEqual(self.reopen().items, worn)
+            self.assertEqual(len(s.history), 13)
+            for root in (self.w.view, self.w.overlay):
+                labels = [q.text() for q in root.findChildren(QLabel) if q.isVisible()]
+                self.assertIn(decision["title"], labels)
+                self.assertIn("10%", "\n".join(labels))
+                self.assertNotIn("Оставь свой меч", labels)
+
+        press("Взял бы")
+        check_vote(True)
+        self.shortcut("inspect", candidate)
+        check_vote(True)
+        press("Оставил бы")
+        check_vote(False)
+        press("Оставил бы")
+        self.assertEqual((s.comparison() or {})["decision"], answer["decision"])
+        self.assertEqual(len(self.reopen().history), 12)
+        self.assertEqual(s.items, worn)
         risky = again.examine(candidate.replace("Level: 1", "Level: 99"))
         self.assertEqual(risky["decision"]["action"], "block")
         self.assertFalse(risky["personal"])
@@ -147,6 +191,97 @@ class LearningFlowTests(unittest.TestCase):
         ordinary = again.examine(candidate)
         self.assertEqual(ordinary["rows"], answer["rows"])
         self.assertEqual(ordinary["decision"]["action"], "keep")
+
+    def test_reverse_known_pair_and_fit_never_hide_a_risk_or_switch_rings(self):
+        self.w.inspect(OLD, True)
+        self.w.inspect(ring("Right", 25), True, True)
+        self.w.inspect(FOUND)
+        self.w.rate(False)
+        result = self.s.examine(FOUND)
+        self.assertEqual(self.s.slot, "Ring1")
+        self.assertEqual(result["decision"]["source"], "Твой выбор")
+        self.assertEqual(result["decision"]["action"], "keep")
+        self.assertEqual(result["rule"]["action"], "take")
+        base = {"CombinedDPS": 100, "FireResist": 75}
+        reply = {
+            "average": False,
+            "skill": "Cyclone",
+            "base": base,
+            "slots": {"Ring1": {"after": {**base, "CombinedDPS": 112}}},
+        }
+        self.assertTrue(self.s.accept_fit(self.s.fit_token(), reply))
+        safe = self.s.comparison("Ring1")
+        assert safe
+        self.assertEqual(safe["decision"]["source"], "Твой выбор")
+        self.assertIn("PoB2", safe["decision"]["detail"])
+        self.s.select_slot("Ring1")
+        self.w.rate(True)
+        reply["slots"]["Ring1"]["after"]["FireResist"] = 60
+        self.assertTrue(self.s.accept_fit(self.s.fit_token(), reply))
+        risky = self.s.comparison()
+        assert risky
+        self.assertEqual(risky["decision"]["action"], "block")
+        self.assertIn("60%", risky["decision"]["why"])
+        self.assertFalse(risky["personal"] or self.s.vote(False))
+        self.assertFalse(self.s.equip())
+        reverse = self.s.examine(OLD)
+        self.assertEqual(reverse["decision"]["source"], "Защита и умения")
+        self.assertIn("−50", reverse["decision"]["why"])
+        self.assertIs(reverse["personal"]["vote"], False)
+        self.assertEqual(reverse["decision"]["action"], "keep")
+
+    def test_reverse_weapon_remembers_the_winner_even_when_the_rule_disagrees(self):
+        self.w.inspect(BLADE, True)
+        self.w.inspect(SWORD)
+        self.assertTrue(self.s.vote(False))
+        self.assertFalse(self.s.equip())
+        self.w.inspect(BLADE)
+        reverse = self.s.comparison()
+        assert reverse
+        self.assertIs(reverse["personal"]["vote"], True)
+        self.assertEqual(reverse["decision"]["source"], "Твой выбор")
+        self.assertEqual(reverse["decision"]["action"], "take")
+        self.assertEqual(reverse["rule"]["action"], "keep")
+        self.assertEqual(self.reopen().items["Weapon1"]["name"], "Sun Crest")
+        self.w.rate(None)
+        self.assertFalse(self.s.history)
+        self.w.inspect(BLADE)
+        self.assertTrue(self.s.equip())
+        saved = self.reopen().examine(SWORD)
+        self.assertIs(saved["personal"]["vote"], False)
+        self.assertEqual(saved["decision"]["source"], "Прошлая замена")
+        self.assertEqual(saved["rule"]["action"], "take")
+        self.assertEqual(saved["decision"]["action"], "keep")
+        self.assertEqual(saved["usable"], 0)
+
+    def test_late_click_does_not_label_another_comparison(self):
+        self.w.inspect(OLD, True)
+        self.w.inspect(FOUND)
+        shown = self.s.comparison()
+        self.w.inspect(ring("Later", 79))
+        self.w.rate(True, shown)
+        self.assertFalse(self.reopen().history)
+
+    def test_partial_weapon_explains_why_it_does_not_teach(self):
+        self.w.inspect(BLADE, True)
+        self.w.inspect(SWORD + "\n10% increased Attack Speed while on Full Life")
+        self.w.rate(True)
+        result = self.s.comparison()
+        assert result
+        self.assertEqual(result["decision"]["title"], "Не могу сравнить")
+        self.assertTrue(result["personal"]["vote"])
+        self.assertEqual(result["personal"]["usable"], 0)
+        settle()
+        for root in (self.w.view, self.w.overlay):
+            labels = "\n".join(q.text() for q in root.findChildren(QLabel) if q.isVisible())
+            self.assertIn("Твой выбор", labels)
+            self.assertIn("неполные", labels.lower())
+            self.assertIn("0/10", labels)
+        self.w.inspect(SWORD)
+        full = self.s.comparison()
+        assert full
+        self.assertEqual(full["personal"]["usable"], 0)
+        self.assertIsNone(full["personal"]["vote"])
 
     def test_changed_sheet_and_manual_correction_are_not_overwritten(self):
         self.w.inspect(OLD, True)

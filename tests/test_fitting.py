@@ -96,6 +96,30 @@ class FitInputs(unittest.TestCase):
 
 
 class CombatAdvice(unittest.TestCase):
+    def test_verified_pob_calculation_does_not_turn_partial_cards_into_training_pairs(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        s = Session(home, *fixture(home))
+        s.examine(ring("Old", 30) + "\n10% increased Attack Speed while on Full Life", saving=True)
+        s.equip()
+        local = s.examine(ring("New", 50))
+        self.assertTrue(local["incomplete"])
+        self.assertEqual(local["decision"]["action"], "wait")
+        for partial, expected in ((False, "take"), (True, "wait")):
+            reply = {
+                "average": False,
+                "skill": "Cyclone",
+                "base": {"CombinedDPS": 100},
+                "slots": {"Ring1": {"after": {"CombinedDPS": 112}, "partial": partial}},
+            }
+            self.assertTrue(s.accept_fit(s.fit_token(), reply))
+            result = s.comparison()
+            assert result
+            self.assertEqual(result["decision"]["action"], expected)
+            self.assertFalse(result["personal"] or result["sample"])
+            self.assertFalse(s.vote(True))
+        self.assertFalse(s.equip())
+        self.assertFalse(s.history)
+
     def test_survival_goal_can_accept_an_accuracy_trade_but_never_a_lost_requirement(self):
         base = {"CombinedDPS": 100, "Life": 900, "PhysicalMaximumHitTaken": 1000, "TotalEHP": 1000}
         after = {"CombinedDPS": 96, "Life": 950, "PhysicalMaximumHitTaken": 1050, "TotalEHP": 1050}

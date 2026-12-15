@@ -158,6 +158,18 @@ class Ballots(unittest.TestCase):
 
 
 class Ranking(unittest.TestCase):
+    def test_third_distinct_neighbour_must_reach_similarity_075_in_both_orders(self):
+        history = []
+        for i, size in enumerate([10] * 8 + [11, 12]):
+            change = size if i % 2 else -size
+            history = learn(history, pair(start=60 + i, life=change), change > 0)
+        # With median 10, similarity to the third shape (+12) is 0.74924 and 0.75039.
+        for sign in (1, -1):
+            below = predict(history, pair(life=sign * 3.26))
+            self.assertEqual(below["direction"], 0)
+            self.assertIn("мало похожих", below["reason"])
+            self.assertEqual(predict(history, pair(life=sign * 3.27))["direction"], sign)
+
     def test_cold_start_and_one_sided_votes(self):
         candidate = pair(life=13, mana=-7)
         for history in ([], trained()[: MIN_PAIRS - 1], [r | {"take": True} for r in trained()]):

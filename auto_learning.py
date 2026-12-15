@@ -36,6 +36,41 @@ def complete(item):
     )
 
 
+def exclusion(result):
+    """Общее для панели и окна объяснение, почему пара не идёт в обучение."""
+    if result.get("equip_error"):
+        return "не выполнены требования"
+    if result.get("effect", {}).get("risks") or result.get("model_risk"):
+        return "риск для героя"
+    if any(v > 0 for v in result.get("effect", {}).get("damage_pct", {}).values()):
+        return "снижается защита"
+    if result.get("effect", {}).get("set_mismatch"):
+        return "другой набор оружия"
+    if result.get("model") and result.get("incomplete"):
+        return "неполные карточки"
+    if result.get("check_requirements"):
+        return "не проверены требования"
+    if result.get("thresholds"):
+        return "не проверен запас"
+    if result.get("incomplete") or result.get("limited"):
+        return "неполные данные"
+    if result.get("guide_guard"):
+        return "нужно проверить связку"
+    if result.get("sample"):
+        return ""
+    if result.get("model"):
+        return (
+            "проверь условия примерки" if result["decision"]["action"] == "wait" else "нет однозначной замены"
+        )
+    if result.get("is_flask") or not result.get("effect"):
+        return "нет сопоставимой пары"
+    if result.get("unchecked"):
+        return "не проверены требования"
+    if result["decision"]["action"] == "wait":
+        return result["decision"]["source"].lower()
+    return "нет сопоставимых изменений"
+
+
 @dataclass(frozen=True)
 class Viewed:
     scope: tuple
@@ -56,12 +91,15 @@ class Viewed:
 
     def matches(self, scope, slot, item):
         return (
-            self.expires >= monotonic()
+            not self.expired()
             and self.scope == scope
             and self.slot == slot
             and complete(item)
             and self.item == identity(item)
         )
+
+    def expired(self):
+        return self.expires < monotonic()
 
     def change(self, scope, items, selected, key, history):
         if not self.pair or self.slot not in selected or self.slot not in items:

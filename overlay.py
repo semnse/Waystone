@@ -546,6 +546,7 @@ class Overlay(QWidget):
         dangers = [key for key, pct in effect.get("damage_pct", {}).items() if pct > 0]
         dense = len(urgent) + len(dangers) > 1
         decision = result.get("decision") if result else None
+        votes = impact_view.choice_line(self.main, result, compact=True) if decision else None
         weapon = bool(result and s.slot.startswith("Weapon") and s.items.get(s.slot))
         if decision:
             waiting = self.main.calculator.pending and not (
@@ -565,6 +566,9 @@ class Overlay(QWidget):
                 col.addWidget(row((verdict, 1), txt(j.SLOTS[s.slot], "caption", color=GOLD)))
             else:
                 col.addWidget(verdict)
+            if votes and s.auto_learn and decision.get("personalized") and not waiting:
+                col.addWidget(votes)
+                votes = None
         else:
             col.addWidget(txt(title, "title", True, COLOR.get(self.tone)))
         extra = 0
@@ -603,13 +607,17 @@ class Overlay(QWidget):
                 and decision["why"] not in thresholds
             ):
                 why = decision["why"] if s.slot in s.items else self.main.baseline_hint("Уже надето")
-                if result.get("model") and not result.get("model_risk") and decision["action"] != "wait":
+                if (
+                    result.get("model")
+                    and not result.get("model_risk")
+                    and decision["action"] not in ("wait", "trade")
+                ):
                     why = result["model"]["summary"]
                 col.addWidget(txt(why, "caption", True, "#e0edf5"))
             if (
                 decision
                 and result.get("model")
-                and (result.get("model_risk") or decision["action"] == "wait")
+                and (result.get("model_risk") or decision["action"] in ("wait", "trade"))
                 and not (blocked or urgent or dangers)
             ):
                 col.addWidget(txt(result["model"]["summary"], "caption", True))
@@ -638,7 +646,11 @@ class Overlay(QWidget):
             flags = []
             if len(urgent) > 1 and not requirements:
                 flags.append(f"Ещё рисков — {len(urgent) - 1}")
-            if incomplete and not result.get("model"):
+            if (
+                incomplete
+                and not result.get("model")
+                and not (decision and decision.get("source") == "Неполные данные")
+            ):
                 flags.append(impact_view.partial_label(result))
             if flags:
                 col.addWidget(txt("   ·   ".join(flags), "caption", True, GOLD))
@@ -707,7 +719,7 @@ class Overlay(QWidget):
             if (
                 decision
                 and decision["detail"]
-                and decision["action"] in ("try", "keep", "wait")
+                and (decision["action"] != "take" or decision.get("personalized"))
                 and not (urgent or blocked or dangers)
             ):
                 notes.append(
@@ -716,7 +728,7 @@ class Overlay(QWidget):
         for note in notes:
             col.addWidget(txt(note, "caption" if result else "", True))
         if result:
-            if votes := impact_view.choice_line(self.main, result, compact=True):
+            if votes:
                 col.addWidget(votes)
             label = "Подробнее"
             actions = [btn(label, lambda: self.main.restore_window(3), "hudAction"), None]
