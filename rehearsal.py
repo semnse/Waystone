@@ -733,9 +733,23 @@ def navigation_check(w, capture):
     assert s.qkey == "quest4.5"
     capture(w.overlay, "island-caverns")
     arrive("Kingsmarch")
-    assert s.qkey == "quest4.2" and "Kaimana" in s.nav.go
+    assert s.qkey == "quest4.2" and "Shrike Island" in s.nav.go
+    assert "Kaimana" not in s.nav.go and any("Kaimana" in x["short"] for x in s.nav.nearby)
     assert not any(x["key"] == "quest4.23" for x in s.nav.nearby)
     capture(w.overlay, "island-return")
+    for place in ("Shrike Island", "Volcanic Warrens", "Solitary Confinement", "Kingsmarch"):
+        arrive(place)
+    assert s.qkey == "quest4.43" and "4/4" in s.nav.progress and s.checks == initial
+    w.filter_tasks("route")
+    capture(w, "islands-route")
+    capture(w.overlay, "islands-visited")
+    w.mark_here(s.qkey, s.snap["zone"], s.context)
+    assert s.nav.travel and "Arastas" in s.nav.go
+    w.mark_here("quest4.43", s.snap["zone"], s.context, True)
+    for place in ("The Excavation", "Ngakanu", "Kingsmarch"):
+        arrive(place)
+    assert s.qkey == "quest4.45" and "Rhodri" in s.nav.go and s.checks == initial
+    capture(w.overlay, "islands-reforge")
     arrive("Heart of the Tribe")
     arrive("Кингсмарш")
     assert s.qkey == "quest4.46" and "Oriath" in s.nav.go
@@ -756,6 +770,28 @@ def navigation_check(w, capture):
     assert s.checks == initial
     w.filter_tasks("zone")
     capture(w, "island-turn-in")
+    with s.track.path.open("ab") as log:
+        for code, zone in (
+            ("MapUniqueInitialTower", "Precursor Tower"),
+            ("HideoutShoreline", "Shoreline Hideout"),
+        ):
+            log.write(
+                f'2026/12/13 10:15:35 101 3ef23181 [DEBUG Client 7] Generating level 66 area "{code}" with seed 5\n'.encode()
+            )
+            log.write(
+                f"2026/12/13 10:15:36 101 3ef23181 [INFO Client 7] [SCENE] Set Source [{zone}]\n".encode()
+            )
+    w.poll()
+    w.overlay.select(0)
+    assert s.qkey == "atlas.beacon" and "Проверь маяк" in s.nav.short
+    capture(w, "atlas-guide")
+    capture(w.overlay, "atlas-beacon")
+    w.mark_here(s.qkey, s.snap["zone"], s.context)
+    assert s.qkey == "atlas.gateway"
+    capture(w.overlay, "atlas-gateway")
+    w.mark_here("atlas.beacon", s.snap["zone"], s.context, True)
+    assert s.qkey == "atlas.beacon" and s.checks == initial
+    arrive("Kingsmarch")
     stage_check(w, capture)
     # Finishing the story on the farms does not imply that Una received the lute.
     w.go(4)

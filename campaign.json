@@ -1614,6 +1614,7 @@
  "4": [
   {
    "i": 0,
+   "questline": "The Search",
    "zone": "Kingsmarch",
    "ru": "Кингсмарш",
    "action": "Поговори с Doryani и Alva. Возьми у Rog Boat Charter и отдай его Makoru на причале.",
@@ -1624,6 +1625,7 @@
   },
   {
    "i": 1,
+   "questline": "The Runeseeker",
    "zone": "Kingsmarch",
    "ru": "Кингсмарш",
    "action": "Возьми у Farrow задание The Runeseeker. По пути собирай четыре обрывка карты.",
@@ -1634,16 +1636,18 @@
   },
   {
    "i": 2,
+   "questline": "The Search",
    "zone": "Kingsmarch",
    "ru": "Кингсмарш",
-   "action": "Плыви за частями оружия. У метки после босса позови Hooded One. Обрывки карты собирай отдельно.",
+   "action": "Сверь The Search. Если нужны ещё части, выбери у Makoru следующую ветку. У метки после боя позови Hooded One.",
    "go": "Острова в любом порядке. Начать можно с Whakapanu Island.",
    "reward": "",
    "kind": "route",
-   "hud": "У Makoru выбери остров. У метки за боссом позови Hooded One."
+   "hud": "Проверь The Search. Если нужны части, выбери остров у Makoru."
   },
   {
    "i": 4,
+   "questline": "Tribal Medicine",
    "zone": "Whakapanu Island",
    "ru": "Остров Вакапану",
    "action": "В Shark Pit победи акулу Great White One и подбери Shark Fin.",
@@ -1661,6 +1665,7 @@
   },
   {
    "i": 3,
+   "questline": "The Runeseeker",
    "zone": "Whakapanu Island",
    "ru": "Остров Вакапану",
    "action": "На берегу обыщи Petrified Pirate. Забери Frayed Map Piece для Dannig.",
@@ -1680,13 +1685,14 @@
   },
   {
    "i": 5,
+   "questline": "The Search",
    "zone": "Singing Caverns",
    "ru": "Поющие пещеры",
-   "action": "Победи Diamora, Song of Death. У метки позови Hooded One и дождись конца сцены.",
-   "go": "На корабль → с плавником к Kaimana на Ngakanu",
+   "action": "Победи Diamora, Song of Death. Если появилась метка, позови Hooded One и дождись конца сцены.",
+   "go": "На корабль → сверь следующую цель The Search",
    "reward": "",
    "kind": "route",
-   "hud": "Победи Diamora и позови Hooded One у метки."
+   "hud": "Победи Diamora. Если есть метка, позови Hooded One."
   },
   {
    "i": 36,
@@ -1700,6 +1706,7 @@
   },
   {
    "i": 6,
+   "questline": "Tribal Medicine",
    "zone": "Ngakanu",
    "ru": "Нгакану",
    "action": "Отдай плавник Kaimana и используй выбранный урок.",
@@ -1721,16 +1728,18 @@
   },
   {
    "i": 8,
+   "questline": "The Search",
    "zone": "Shrike Island",
    "ru": "Остров сорокопутов",
    "action": "Победи Scourge of the Skies. Если появилась метка, позови Hooded One.",
    "go": "Вернись к Makoru → следующий остров",
    "reward": "",
    "kind": "route",
-   "hud": "Победи Scourge of the Skies и позови Hooded One у метки."
+   "hud": "Победи Scourge of the Skies. Если есть метка, позови Hooded One."
   },
   {
    "i": 37,
+   "questline": "The Runeseeker",
    "zone": "Shrike Island",
    "ru": "Остров сорокопутов",
    "action": "Осмотри Corpse Nest в конце острова. Возьми Ragged Map Piece для Dannig.",
@@ -1741,6 +1750,7 @@
   },
   {
    "i": 38,
+   "questline": "The Search",
    "zone": "Abandoned Prison",
    "ru": "Заброшенная тюрьма",
    "action": "Найди проход вниз в Solitary Confinement. До спуска загляни в часовню за бонусом.",
@@ -1772,15 +1782,17 @@
   },
   {
    "i": 10,
+   "questline": "The Search",
    "zone": "Solitary Confinement",
    "ru": "Одиночные камеры",
-   "action": "За укреплённой дверью победи The Prisoner. Позови Hooded One у метки.",
+   "action": "За укреплённой дверью победи The Prisoner. Если есть метка, позови Hooded One.",
    "go": "Портал на корабль → следующий остров",
    "reward": "",
    "kind": "route"
   },
   {
    "i": 13,
+   "questline": "The Search",
    "zone": "Isle of Kin",
    "ru": "Остров Рода",
    "action": "Отыщи проход в Volcanic Warrens. У Beast Pen можно победить Mimok.",
@@ -1801,6 +1813,7 @@
   },
   {
    "i": 11,
+   "questline": "The Runeseeker",
    "zone": "Isle of Kin",
    "ru": "Остров Рода",
    "action": "На побережье обыщи тело Flayed Sailor. Подбери Torn Map Piece для Dannig.",
@@ -1820,13 +1833,14 @@
   },
   {
    "i": 15,
+   "questline": "The Search",
    "zone": "Volcanic Warrens",
    "ru": "Вулканические лабиринты",
    "action": "В тронном зале победи Krutog, Lord of Kin. Если есть метка, позови Hooded One.",
-   "go": "На корабль → поговори с освобождённым Matiki",
+   "go": "На корабль → сверь The Search",
    "reward": "",
    "kind": "route",
-   "hud": "В тронном зале победи Krutog и позови Hooded One у метки."
+   "hud": "Победи Krutog в тронном зале. Если есть метка, позови Hooded One."
   },
   {
    "i": 14,
@@ -1893,6 +1907,7 @@
   },
   {
    "i": 20,
+   "questline": "The Runeseeker",
    "zone": "Kedge Bay",
    "ru": "Кеджский залив",
    "action": "Обыщи Dead Man's Chest и забери Ripped Map Piece. По берегу найди вход в Journey's End.",
@@ -1952,9 +1967,10 @@
   },
   {
    "i": 24,
+   "questline": "The Runeseeker",
    "zone": "Kingsmarch",
    "ru": "Кингсмарш",
-   "action": "Отдай Dannig четыре обрывка. Поговори с Makoru о рейсе в Plunder’s Point.",
+   "action": "The Runeseeker · отдай четыре обрывка карты Dannig. Узнай на причале о рейсе в Plunder’s Point.",
    "go": "С корабля → Plunder’s Point",
    "reward": "Доступ к экспедиции Farrow",
    "kind": "bonus",
@@ -1962,6 +1978,7 @@
   },
   {
    "i": 25,
+   "questline": "The Runeseeker",
    "zone": "Plunder's Point",
    "ru": "Мыс грабителя",
    "action": "Позови Dannig и заверши экспедицию. Найди Deserted Post и вызови Farrow.",
@@ -1972,6 +1989,7 @@
   },
   {
    "i": 26,
+   "questline": "The Runeseeker",
    "zone": "Kingsmarch",
    "ru": "Кингсмарш",
    "action": "Получи у Farrow веризий. Проверь броню и используй Verisium Anvil для перековки.",
@@ -1982,19 +2000,21 @@
   },
   {
    "i": 43,
+   "questline": "The Search",
    "zone": "Kingsmarch",
    "ru": "Кингсмарш",
-   "action": "Когда собраны сюжетные части, поговори с Hooded One и Makoru о последней части.",
-   "go": "С корабля Makoru → Arastas",
+   "action": "Сверь The Search. Если все части собраны, поговори с Hooded One, затем с Makoru. Отметь после разговора.",
+   "go": "После разговора у Makoru выбери Arastas",
    "reward": "",
    "kind": "route"
   },
   {
    "i": 27,
+   "questline": "The Search",
    "zone": "Arastas",
    "ru": "Арастас",
-   "action": "Следуй за Missionary Lorandis. У церкви разрушь барьер, переживи засаду и победи Torvian.",
-   "go": "За Torvian найди вход в The Excavation",
+   "action": "Если The Search ведёт в Arastas, следуй за проповедником к церкви, разрушь барьер и победи Torvian.",
+   "go": "После победы над Torvian → The Excavation",
    "reward": "",
    "kind": "route"
   },
@@ -2003,12 +2023,13 @@
    "zone": "Arastas",
    "ru": "Арастас",
    "action": "Проверь золотые колокола. Morning Bell стоит на площади, Evening Bell — у обрыва.",
-   "go": "Через Torvian → The Excavation",
+   "go": "Сверь The Search у выхода с острова",
    "reward": "Regal Orbs или Exalted Orbs",
    "kind": "bonus"
   },
   {
    "i": 28,
+   "questline": "The Search",
    "zone": "The Excavation",
    "ru": "Раскопки",
    "action": "У Precursor Forge победи Benedictus. Пройди на место раскопок и дождись перековки у Hooded One.",
@@ -2018,15 +2039,17 @@
   },
   {
    "i": 45,
+   "questline": "The Search",
    "zone": "Kingsmarch",
    "ru": "Кингсмарш",
-   "action": "После перековки поговори с Rhodri. Отправляйся за Tavakai на Ngakanu.",
+   "action": "Проверь перековку в The Search. Если она завершена, поговори с Rhodri на причале.",
    "go": "С корабля Rhodri → Ngakanu",
    "reward": "",
    "kind": "route"
   },
   {
    "i": 29,
+   "questline": "The Search",
    "zone": "Ngakanu",
    "ru": "Нгакану",
    "action": "Пройди через заражённую деревню и найди вход в Heart of the Tribe.",
@@ -2037,6 +2060,7 @@
   },
   {
    "i": 30,
+   "questline": "The Search",
    "zone": "Heart of the Tribe",
    "ru": "Сердце племени",
    "action": "Победи Tavakai и поговори с ним после боя. Вернись в Kingsmarch.",
@@ -2046,9 +2070,10 @@
   },
   {
    "i": 46,
+   "questline": "The Search",
    "zone": "Kingsmarch",
    "ru": "Кингсмарш",
-   "action": "После победы над Tavakai поговори с союзниками в порту и выбери отплытие в Ориат.",
+   "action": "После победы над Tavakai поговори с Hooded One и Makoru в порту. Выбери отплытие в Ориат.",
    "go": "Корабль → Oriath Harbour · акт 5",
    "reward": "Переход в Ориат",
    "kind": "route"

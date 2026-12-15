@@ -545,7 +545,7 @@ class Session:
             else:
                 self.checks[key] = previous
             return False
-        if key.startswith("quest"):
+        if key.startswith(("quest", "atlas.")):
             self.last_task = (self.context, self.snap["zone"], key) if checked and not previous else None
         self.refresh()
         return True

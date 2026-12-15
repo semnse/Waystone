@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QSizePolicy
 
+import atlas_guide
 import journey as j
 import pob_start
 from artwork import Landscape, with_icon
@@ -210,14 +211,20 @@ def dashboard(self: "Window", lay):
         a.addStretch()
     right, side = frame(gap=14)
     here = s.snap["zone"] or s.snap["area_id"] or "Неизвестная зона"
-    zone_label = (f"АКТ {s.act}" if s.act else "МАРШРУТ") + (
-        f"   /   ЗОНА УР. {s.snap['area_level']}" if s.snap["area_level"] else ""
+    route_label = "АТЛАС" if s.nav.atlas else f"АКТ {s.act}" if s.act else "МАРШРУТ"
+    zone_label = route_label + (f"   /   ЗОНА УР. {s.snap['area_level']}" if s.snap["area_level"] else "")
+    place, q = panel(
+        zone_label, badge_link("Атлас" if s.nav.atlas else "Кампания", self.open_route, "map"), gap=7
     )
-    place, q = panel(zone_label, badge_link("Кампания", lambda: self.go(4), "map"), gap=7)
     q.addWidget(txt(here, "section", True))
     if s.nav.go:
         q.addWidget(txt("Дальше  →  " + s.nav.go, "strong", True, GOLD))
-    if s.quest:
+    if s.nav.progress:
+        q.addWidget(txt(s.nav.progress, "caption", True, MINT))
+    if s.nav.travel:
+        q.addWidget(txt(s.nav.travel, "body", True))
+        q.addStretch()
+    elif s.quest:
         target = ("" if j.matches(s.quest, here) else s.quest[0] + "   ·   ") + s.quest[1]
         q.addWidget(txt(target, "body", True))
         q.addStretch()
@@ -606,6 +613,15 @@ def _campaign_focus(self: "Window", rows):
     current = s.quest
     key = s.qkey
     following = s.nav.next_row
+    if s.nav.travel or not any(k == key for k, _ in rows):
+        # The filter applies to the list. Keep orientation without offering
+        # a completion action for a step outside the selected category.
+        block, body = panel("ТЕКУЩИЙ ШАГ", role="hero", gap=6)
+        body.addWidget(txt(s.nav.travel or current[0] + "  ·  " + current[1], "body", True))
+        if s.nav.progress:
+            body.addWidget(txt(s.nav.progress, "caption", True, MINT))
+        body.addWidget(txt(s.nav.go, "strong", True, GOLD))
+        return block
     label = {
         "route": "ТЕКУЩИЙ ШАГ",
         "bonus": "ВАЖНЫЙ БОНУС" if j.important(key) else "ДОПОЛНИТЕЛЬНО",
@@ -633,7 +649,7 @@ def _campaign_focus(self: "Window", rows):
             None,
         )
     )
-    if following:
+    if following and key != "quest4.43":
         after, future = frame("nextQuest", (15, 12, 15, 12), gap=6)
         future.addWidget(txt("КУДА ДАЛЬШЕ", "eyebrow", color=GOLD))
         future.addWidget(txt(following[0], "display", True))
@@ -646,14 +662,15 @@ def _campaign_focus(self: "Window", rows):
     else:
         body.addWidget(now)
         body.addWidget(txt("Дальше  →  " + s.nav.go, "strong", True, GOLD))
-    nearby = s.nav.nearby
-    for extra in nearby:
+    if self.quest_filter not in ("all", "todo", "zone"):
+        return block
+    for extra in s.nav.nearby:
         body.addWidget(line())
         body.addWidget(
             row(
                 txt(extra["label"], "gold"),
                 (txt(extra["short"], "", True), 1),
-                btn("К заданию", lambda k=extra["key"]: self.show_quest(k), "go"),
+                btn("К заданию", lambda k=extra["key"]: self.sidequest(k), "go"),
             )
         )
         if extra["reward"]:
@@ -661,10 +678,76 @@ def _campaign_focus(self: "Window", rows):
     return block
 
 
+def _atlas_route(self: "Window", lay, acts):
+    s = self.s
+    checks = {} if s.awaiting_hero else s.checks
+    snap = {} if s.awaiting_hero else s.snap
+    step, go, basis = atlas_guide.suggest(snap, checks)
+    lay.addWidget(section("Атлас", acts))
+    focus, body = panel("НАСЛЕДИЕ ПРЕДТЕЧ   /   LEGACY OF THE PRECURSORS", role="hero", gap=8)
+    if step:
+        body.addWidget(txt(step.title, "section", True))
+        body.addWidget(txt(step.action, "body", True))
+    body.addWidget(txt("Дальше  →  " + go, "strong", True, GOLD))
+    body.addWidget(txt(basis, "caption", True, MINT))
+    if step:
+        action = self.player_control(btn("Отметить шаг", lambda: self.mark(step.key, True), "primary"))
+        body.addWidget(row(action, None, btn("К наградам акта 6", lambda: self.set_act(6), "ghost")))
+    lay.addWidget(focus)
+
+    tips, body = panel("КАК ВЫБИРАТЬ КАРТЫ   /   1.0", gap=8)
+    for heading, advice in atlas_guide.TIPS:
+        label = txt(heading, "gold")
+        label.setFixedWidth(139)
+        body.addWidget(row(label, (txt(advice, "body", True), 1)))
+    lay.addWidget(tips)
+
+    steps, body = panel("МОИ ОТМЕТКИ", gap=9)
+    body.addWidget(
+        txt(
+            "Отметь последний выполненный шаг. Предыдущие флажки останутся без изменений. В парных ветках отметь каждую находку отдельно.",
+            "caption",
+            True,
+        )
+    )
+    for item in atlas_guide.STEPS.values():
+        key = item.key
+        flag = self.player_control(check("", checks.get(key), lambda value, k=key: self.mark(k, value)))
+        flag.setAccessibleName(item.title)
+        flag.setObjectName(key)
+        summary, details = frame(gap=3)
+        details.addWidget(txt(item.title, "strong", True, MINT if step and item.key == step.key else TEXT))
+        details.addWidget(txt(item.action, "caption", True))
+        body.addWidget(line())
+        body.addWidget(row(flag, (summary, 1)))
+    lay.addWidget(steps)
+    lay.addWidget(
+        row(
+            btn(
+                "Этапы задания  ↗",
+                lambda: QDesktopServices.openUrl(QUrl("https://poe2db.tw/us/Legacy_of_the_Precursors")),
+                "ghost",
+            ),
+            btn(
+                "Путевые камни  ↗",
+                lambda: QDesktopServices.openUrl(QUrl("https://poe2db.tw/ru/Waystones")),
+                "ghost",
+            ),
+            None,
+        )
+    )
+
+
 def campaign(self: "Window", lay):
     s = self.s
-    act = self.act_choice or s.act or 1
-    values = [(f"Авто   ·   Акт {s.act}" if s.act else "Авто", 0)] + [(f"Акт {i}", i) for i in range(1, 7)]
+    act = self.act_choice or (-1 if s.nav.atlas else s.act or 1)
+    auto = "Авто   ·   Атлас" if s.nav.atlas else f"Авто   ·   Акт {s.act}" if s.act else "Авто"
+    values = [(auto, 0), *((f"Акт {i}", i) for i in range(1, 7)), ("Атлас", -1)]
+    acts = combo(values, self.act_choice, self.set_act, 155)
+    acts.setAccessibleName("Акт кампании")
+    if act == -1:
+        _atlas_route(self, lay, acts)
+        return
     options = [
         ("Все задачи", "all"),
         ("Маршрут", "route"),
@@ -675,14 +758,16 @@ def campaign(self: "Window", lay):
         ("Лига", "league"),
         ("Не сделано", "todo"),
     ]
-    acts = combo(values, self.act_choice, self.set_act, 155)
-    kinds = combo(options, self.quest_filter, self.filter_tasks, 189)
-    acts.setAccessibleName("Акт кампании")
+    if act == 4:
+        options[2:2] = [("The Runeseeker", "The Runeseeker"), ("Tribal Medicine", "Tribal Medicine")]
+    selection = self.quest_filter if any(key == self.quest_filter for _, key in options) else "all"
+    kinds = combo(options, selection, self.filter_tasks, 189)
     kinds.setAccessibleName("Задачи кампании")
-    lay.addWidget(section("Кампания", acts, kinds))
+    lay.addWidget(section("Кампания", btn("Атлас", lambda: self.set_act(-1), "go"), acts, kinds))
+    checks = {} if s.awaiting_hero else s.checks
     rows = j.tasks(act, s.profile)
     turn_ins = {
-        x["key"]: x for x in s.nav.nearby if act == s.act and self.quest_filter == "zone" and x.get("turn_in")
+        x["key"]: x for x in s.nav.nearby if act == s.act and selection == "zone" and x.get("turn_in")
     }
     if turn_ins:
         rows = [
@@ -691,19 +776,25 @@ def campaign(self: "Window", lay):
             else (key, data)
             for key, data in rows
         ]
-    filtered = j.campaign_rows(rows, s.checks, self.quest_filter, s.snap.get("zone", ""))
+    filtered = j.campaign_rows(rows, checks, selection, s.snap.get("zone", ""))
     active = s.qkey if act == s.act and s.quest else ""
-    if act == s.act and self.quest_filter == "zone" and s.nav.return_task:
+    if act == s.act and selection == "zone" and s.nav.return_task:
         task, _ = s.nav.return_task
         filtered = [s.nav.return_task, *((k, r) for k, r in filtered if k != task)]
-    if active and self.quest_filter in ("all", "todo") and any(k == active for k, _ in filtered):
-        lay.addWidget(_campaign_focus(self, rows))
+    if active:
+        lay.addWidget(_campaign_focus(self, filtered))
+    elif act == s.act and s.nav.go:
+        focus, body = panel("ТЕКУЩИЙ ШАГ", role="hero")
+        if s.nav.travel:
+            body.addWidget(txt(s.nav.travel, "body", True))
+        body.addWidget(txt("Дальше  →  " + s.nav.go, "strong", True, GOLD))
+        lay.addWidget(focus)
     if filtered:
-        count = sum(bool(s.checks.get(k)) for k, _ in filtered)
-        section_name = next(name for name, choice in options if choice == self.quest_filter)
+        count = sum(bool(checks.get(k)) for k, _ in filtered)
+        section_name = next(name for name, choice in options if choice == selection)
         summary = (
             f"Осталось   {len(filtered)} из {len(rows)}"
-            if self.quest_filter == "todo"
+            if selection == "todo"
             else f"Отмечено   {count} из {len(filtered)}"
         )
         lay.addWidget(row(txt(section_name, "display"), None, txt(summary, "gold")))
@@ -723,11 +814,11 @@ def campaign(self: "Window", lay):
             "zone": "Для текущей зоны в выбранном акте нет заданий",
             "important": "Для этого акта нет отдельных важных бонусов",
             "optional": "В этом акте нет дополнительных задач в списке",
-        }.get(self.quest_filter, "Задачи не найдены")
+        }.get(selection, "Задачи не найдены")
         info.addWidget(txt(title, "display", True))
         info.addWidget(row(btn("Показать все задачи", lambda: self.filter_tasks("all"), "go"), None))
         lay.addWidget(empty)
-    visited = s.snap.get("visited", [])
+    visited = [] if s.awaiting_hero else s.snap.get("visited", [])
     if filtered:
         list_box, stack = panel("", pad=(16, 11, 16, 11), gap=10)
         for i, (key, data) in enumerate(filtered):
@@ -735,7 +826,7 @@ def campaign(self: "Window", lay):
             if i:
                 stack.addWidget(line())
             seen = any(j.matches(data, v) for v in visited)
-            done = bool(s.checks.get(key))
+            done = bool(checks.get(key))
             state = "Выполнено" if done else "Посещено" if seen else "Нет визита в журнале"
             tag = check("", done, lambda flag, k=key: self.mark(k, flag))
             self.player_control(tag)
@@ -748,7 +839,7 @@ def campaign(self: "Window", lay):
                 marks.append(txt("Сейчас", "gold"))
             if j.important(key):
                 marks.append(txt("Важно", "caption", color=GOLD))
-            elif kind != "route" and self.quest_filter != "league":
+            elif kind != "route" and selection != "league":
                 marks.append(txt("Лига" if kind == "league" else "Дополнительно", "caption", color=GOLD))
             details.addWidget(row((name, 1), *marks, txt(state, "small", color=MINT if done else MUTED)))
             details.addWidget(txt(a, "caption" if done else "", True))
@@ -770,7 +861,7 @@ def campaign(self: "Window", lay):
                 )
             stack.addWidget(row(tag, (info, 1)))
         lay.addWidget(list_box)
-    if s.snap["rewards"] and self.quest_filter == "all":
+    if not s.awaiting_hero and s.snap["rewards"] and selection == "all":
         lay.addWidget(txt("Выдача очков по журналу за все акты", "display"))
         for msg in s.snap["rewards"]:
             lay.addWidget(txt(msg, "caption", True))

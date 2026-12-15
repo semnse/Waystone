@@ -60,7 +60,9 @@ class RouteTests(unittest.TestCase):
             self.assertEqual(route(zone, ["4.4"]).key, "quest4.3")
             self.assertEqual(route(zone, ["4.4", "4.3"]).key, "quest4.5")
             self.assertEqual(route(zone, ["4.6"]).key, "quest4.3")
-        self.assertIn("Ngakanu", route("Singing Caverns", ["4.4"]).go)
+        cave = route("Singing Caverns", ["4.4"])
+        self.assertNotIn("Ngakanu", cave.go)
+        self.assertIn("Ngakanu", next(x for x in cave.nearby if x["key"] == "quest4.6")["short"])
         self.assertNotIn("Kaimana", route("Singing Caverns", ["4.4", "4.6"]).go)
         self.assertEqual(route("Кингсмарш", visits=["Поющие пещеры"]).key, "quest4.2")
         self.assertNotIn("Heart of the Tribe", str(route("Ngakanu", ["4.4", "4.6"], ["Whakapanu Island"])))
@@ -87,8 +89,12 @@ class RouteTests(unittest.TestCase):
         self.assertNotIn(
             "Dannig", route("Kingsmarch", ["4.3", "4.8", "4.11", "4.20", "4.6"], ["Kedge Bay"]).go
         )
-        self.assertIn("Dannig", route("Kingsmarch", ["4.3", "4.37", "4.11", "4.20", "4.6"], ["Kedge Bay"]).go)
-        self.assertIn("Matiki", route("Volcanic Warrens").go)
+        port = route("Kingsmarch", ["4.3", "4.37", "4.11", "4.20", "4.6"], ["Kedge Bay"])
+        self.assertNotIn("Dannig", port.go)
+        self.assertIn("Dannig", next(x for x in port.nearby if x["key"] == "quest4.24")["short"])
+        self.assertIn(
+            "Matiki", next(x for x in route("Volcanic Warrens").nearby if x["key"] == "quest4.14")["short"]
+        )
 
     def test_two_rooms_are_not_two_islands_and_the_dock_does_not_loop(self):
         for island, interior in (
@@ -124,7 +130,8 @@ class RouteTests(unittest.TestCase):
             claimed = route("Кингсмарш", flags + ["4.6"], [previous])
             self.assertNotIn("Kaimana", str(claimed))
         before = route("Kingsmarch", ["4.4"], ["Singing Caverns"])
-        self.assertIn("Ngakanu", before.go)
+        self.assertNotIn("Ngakanu", before.go)
+        self.assertIn("Ngakanu", next(x for x in before.nearby if x["key"] == "quest4.6")["short"])
         self.assertFalse(next(x for x in before.nearby if x["key"] == "quest4.6")["local"])
 
     def test_spikes_and_totems_prevent_repeating_captain(self):

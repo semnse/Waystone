@@ -671,7 +671,13 @@ class Window(QMainWindow):
         self.treefilter = idx
         self.refresh_screen()
 
+    def open_route(self):
+        self.act_choice = 0
+        self.restore_window(4)
+
     def set_act(self, n):
+        if n == 6 and self.s.nav.atlas:
+            self.quest_filter = "all"
         self.act_choice = n
         self.refresh_screen(False)
 

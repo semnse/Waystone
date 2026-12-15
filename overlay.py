@@ -9,6 +9,7 @@ from typing import ClassVar
 from PySide6.QtCore import QAbstractNativeEventFilter, QPoint, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QScrollArea, QVBoxLayout, QWidget
 
+import atlas_guide
 import hud_placement
 import impact_view
 import journey as j
@@ -854,24 +855,38 @@ class Overlay(QWidget):
                     "Убрать последнюю отметку в этой зоне",
                 )
             )
-        elif actions:
-            bar.append(btn("Кампания", lambda: self.main.restore_window(4), "mini"))
+        elif actions or nav.atlas:
+            bar.append(btn("Атлас" if nav.atlas else "Кампания", lambda: self.main.open_route(), "mini"))
         col.addWidget(row(*bar, gap=5))
-        if actions and s.snap.get("area_level"):
+        if nav.atlas:
+            title = atlas_guide.STEPS[s.qkey].title if s.qkey else "Наследие Предтеч"
+            col.addWidget(txt("Атлас  ·  " + title, "gold", True))
+        elif actions and s.snap.get("area_level"):
             col.addWidget(txt(f"Акт {s.act}   ·   Ур. зоны {s.snap['area_level']}", "small"))
-        if s.quest:
+        if nav.travel:
+            col.addWidget(txt(nav.travel, "gold", True))
+        elif s.quest:
             if not here:
                 col.addWidget(txt("Цель  ·  " + s.quest[0], "gold", True))
             col.addWidget(txt(s.quest[1] if actions else nav.short, "", True))
             if s.quest[2]:
                 col.addWidget(txt(s.quest[2], "caption", True, MINT if j.important(s.qkey) else GOLD))
-            if nav.progress:
-                col.addWidget(txt(nav.progress, "small", True))
         elif not nav.go:
             if zone:
                 col.addWidget(txt("Зона не найдена. Выбери акт в кампании.", "caption", True))
             return
+        if nav.progress:
+            col.addWidget(txt(nav.progress, "small", True))
         nearby = nav.nearby
+        if (
+            not actions
+            and nearby
+            and (nav.travel or (j.norm(zone) == "kingsmarch" and s.qkey == "quest4.43"))
+        ):
+            col.addWidget(
+                row(btn(f"Другие задачи  ·  {len(nearby)}  ›", lambda: self.select(2), "mini"), None)
+            )
+            return
         limit = max(1, sum(x["important"] for x in nearby))
         for index, side in enumerate(nearby if actions else nearby[:limit]):
             if index and not actions:
@@ -993,6 +1008,8 @@ class Overlay(QWidget):
         ctx, zone, key = s.last_task
         record = next((r for k, r in j.tasks(s.act, s.profile) if k == key), None) if s.act else None
         caption = (record[2] or record[1]) if record else "Шаг кампании"
+        if key in atlas_guide.STEPS:
+            caption = atlas_guide.STEPS[key].title
         label = ElidedLabel("Отмечено   ·   " + caption, "caption")
         undo = btn(
             "Отмена",

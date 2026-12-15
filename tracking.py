@@ -88,12 +88,15 @@ class _Profile:
     incarnation: str = ""
     passives: dict[str, str] = field(default_factory=dict)
     visited: dict[str, None] = field(default_factory=dict)
+    area_ids: dict[str, None] = field(default_factory=dict)
     rewards: list[str] = field(default_factory=list)
 
     def apply(self, kind, key, value):
         if kind == "visit":
             self.visited.pop(key, None)
             self.visited[key] = None
+            if value:
+                self.area_ids[value] = None
         elif kind == "reward":
             self.rewards.append(f"{key} · {value}")
         elif value is None:
@@ -103,7 +106,11 @@ class _Profile:
 
     def copy(self):
         return replace(
-            self, passives=self.passives.copy(), visited=self.visited.copy(), rewards=self.rewards.copy()
+            self,
+            passives=self.passives.copy(),
+            visited=self.visited.copy(),
+            area_ids=self.area_ids.copy(),
+            rewards=self.rewards.copy(),
         )
 
 
@@ -242,7 +249,7 @@ class Tracker:
             self._record(stamp, f"Награда · {body[2:]}")
         elif (match := _LOADED.fullmatch(body) or _ENTER.fullmatch(body)) or (
             (match := _SCENE.fullmatch(body))
-            and match[1] not in ("(null)", "(unknown)")
+            and match[1] not in ("(null)", "(unknown)", "Atlas", "Атлас")
             and not re.fullmatch(r"Act \d+", match[1])
         ):
             self._set_zone(stamp, match[1])
@@ -254,7 +261,7 @@ class Tracker:
             # The log may start at a loading screen, or lack the matching DEBUG line.
             self._area_level, self._area_id = 0, ""
         self._zone, self._await_zone = zone, False
-        self._change("visit", zone)
+        self._change("visit", zone, self._area_id)
         detail = f" · ур. {self._area_level}" if self._area_level else ""
         self._record(stamp, f"Зона · {zone}{detail}")
 
@@ -275,6 +282,7 @@ class Tracker:
             "area_level": self._area_level,
             "passives": profile.passives,
             "visited": list(profile.visited),
+            "area_ids": list(profile.area_ids),
             "rewards": profile.rewards,
             "last_event": self._last,
             "online": None if error else self._online,
