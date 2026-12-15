@@ -118,8 +118,8 @@ class GameCopy:
         hwnd, pid = target
         return self.user.GetForegroundWindow() == hwnd and self._pid(hwnd) == pid
 
-    def request(self):
-        """Called directly by the manual hotkey handler, never from a delayed callback."""
+    def foreground_game(self):
+        """Verify the foreground window and its executable without sending input."""
         u = self.user
         hwnd = u.GetForegroundWindow()
         title = c.create_unicode_buffer(256)
@@ -130,13 +130,16 @@ class GameCopy:
         ):
             raise ValueError(NO_FOCUS)
         pid = self._pid(hwnd)
+        if not pid or not self._game_exe(pid):
+            raise ValueError(NO_FOCUS)
+        return hwnd, pid
+
+    def request(self):
+        """Called directly by the manual hotkey handler, never from a delayed callback."""
+        u = self.user
+        hwnd, pid = self.foreground_game()
         point = wt.POINT()
-        if (
-            not pid
-            or not self._game_exe(pid)
-            or not u.GetCursorPos(c.byref(point))
-            or self._pid(u.WindowFromPoint(point)) != pid
-        ):
+        if not u.GetCursorPos(c.byref(point)) or self._pid(u.WindowFromPoint(point)) != pid:
             raise ValueError(NO_FOCUS)
         # Never change keys the user is already holding.
         if any(u.GetAsyncKeyState(k) & 0x8000 for k in (_CTRL, 0x10, 0x12, 0x5B, 0x5C, _C)):

@@ -30,6 +30,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+import atlas_review
+import atlas_scan
 import guide_update_view
 import impact_view
 import journey as j
@@ -104,6 +106,7 @@ class Window(QMainWindow):
         self._view_context = None
         self.treefilter = self.act_choice = 0
         self.atlas_page = -1
+        self.atlas_dialog = None
         self.quest_filter = "all"
         self.pinned = False
         self.panel_override = None
@@ -411,6 +414,8 @@ class Window(QMainWindow):
             return
         if previous != self.s.context:
             self.point.cancel()
+            if self.atlas_dialog is not None:
+                self.atlas_dialog.reject()
             self.kit.discard()
             if self.guide_sync.dialog:
                 self.guide_sync.dialog.reject()
@@ -500,7 +505,7 @@ class Window(QMainWindow):
                 self.refresh_hotkeys()
                 if self.keys.busy:
                     self.overlay.refresh()
-        show = self.panel_enabled if self.game else self.pinned
+        show = self.atlas_dialog is None and (self.panel_enabled if self.game else self.pinned)
         if self.overlay.isVisible() != show:
             self.overlay.setVisible(show)
             if show:
@@ -565,6 +570,11 @@ class Window(QMainWindow):
         self.refresh_screen()
 
     def shortcut(self, action, shifted=False):
+        if self.atlas_dialog is not None:
+            return
+        if action == "atlas_scan":
+            self.capture_atlas()
+            return
         if action == "dock":
             if self.overlay.isVisible():
                 self.overlay.toggle_dock()
@@ -676,6 +686,80 @@ class Window(QMainWindow):
     def open_route(self):
         self.act_choice = 0
         self.restore_window(4)
+
+    @property
+    def atlas_hotkey(self):
+        return "Alt+Shift+T" if self.s.data.get("alt") else "Shift+F7"
+
+    def capture_atlas(self):
+        """A manual keypress reads one visible game window. No polling, retry or desktop fallback."""
+        backend = self.point.backend
+        if backend is None or QApplication.activeModalWidget() or self.atlas_dialog or self.kit.active:
+            return
+        if not self.player_ready() or not self.s.snap.get("character_confirmed"):
+            self.overlay.notice("Сначала подтверди героя в Waystone.", "warn")
+            return
+        ctx = self.s.context
+        try:
+            target = backend.foreground_game()
+            hwnd = target[0]
+            screen = QApplication.primaryScreen()
+            if not hwnd or not screen or not backend.active(target):
+                return
+            self.overlay.hide()
+            pixmap = screen.grabWindow(hwnd)
+            if not backend.active(target):
+                return
+            self.review_atlas(atlas_scan.prepare(pixmap.toImage()), ctx)
+        except (OSError, ValueError, RuntimeError):
+            self.overlay.notice(
+                "Открой Atlas Passive Tree в активном окне PoE 2 или выбери файл снимка.", "warn"
+            )
+        finally:
+            self.visibility()
+
+    def atlas_from_file(self):
+        if self.atlas_dialog or not self.player_ready() or not self.s.snap.get("character_confirmed"):
+            self.notice_text, self.notice_tone = "Сначала подтверди героя для импорта Atlas.", "warn"
+            self.refresh_screen()
+            return
+        ctx = self.s.context
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Снимок Atlas Passive Tree", "", "Снимок (*.png *.jpg *.jpeg *.webp)"
+        )
+        if not path:
+            return
+        try:
+            image = atlas_scan.read_file(path)
+        except (OSError, ValueError) as error:
+            self.notice_text, self.notice_tone = str(error), "warn"
+            self.refresh_screen()
+            return
+        self.review_atlas(image, ctx)
+
+    def review_atlas(self, image, context):
+        if (
+            self.atlas_dialog
+            or not self.player_ready()
+            or self.s.context != context
+            or not self.s.snap.get("character_confirmed")
+        ):
+            return
+        self.point.cancel()
+        dialog = atlas_review.AtlasReview(self, image)
+        if self.testing:
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        self.atlas_dialog = dialog
+        dialog.finished.connect(self.atlas_closed)
+        self.visibility()
+        dialog.open()
+        if not self.testing:
+            dialog.raise_()
+            dialog.activateWindow()
+
+    def atlas_closed(self):
+        self.atlas_dialog = None
+        self.visibility()
 
     def atlas_tree_page(self, page=-1):
         self.act_choice = -2

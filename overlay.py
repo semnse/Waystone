@@ -52,6 +52,7 @@ class Hotkeys(QAbstractNativeEventFilter):
         4105: ("Q", True, "inspect"),
         4106: ("E", True, "save"),
         4107: ("W", True, "dock"),
+        4108: ("T", True, "atlas_scan"),
     }
     FN: ClassVar = {
         4101: (COMPARE_KEYS[0], False, "inspect"),
@@ -61,6 +62,7 @@ class Hotkeys(QAbstractNativeEventFilter):
         4105: (COMPARE_KEYS[0], True, "inspect"),
         4106: ("F6", True, "save"),
         4107: ("F9", True, "dock"),
+        4108: ("F7", True, "atlas_scan"),
     }
 
     @classmethod
@@ -889,6 +891,8 @@ class Overlay(QWidget):
             )
             if advice.next_node:
                 col.addWidget(txt(advice.next_node.path_hint, "small", True))
+            if s.data.get("keys", True):
+                col.addWidget(txt(self.main.atlas_hotkey + "  ·  Снимок дерева Atlas", "small", True))
         nearby = nav.nearby
         if (
             not actions

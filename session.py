@@ -10,6 +10,7 @@ import zlib
 from pathlib import Path
 
 import affix_store
+import atlas_passives
 import auto_learning
 import fitting
 import gear
@@ -531,6 +532,24 @@ class Session:
                 if positions or "guide_positions" in self.player:
                     kwargs["guide_positions"] = positions
         return self._save_settings(kwargs, kwargs.get("group", ""))
+
+    def add_atlas_nodes(self, context, skills):
+        """One confirmed, additive edit. A cropped screenshot cannot undo earlier checks."""
+        if context != self.context or self.awaiting_hero or not self.snap.get("character_confirmed"):
+            return False
+        if not skills or any(k not in atlas_passives.BY_ID for k in skills):
+            return False
+        additions = {atlas_passives.BY_ID[k].key: True for k in skills}
+        merged = self.checks | additions
+        if merged == self.checks:
+            return True
+        old = self.checks
+        self.player["checks"] = self.checks = merged
+        if not self.save():
+            self.player["checks"] = self.checks = old
+            return False
+        self.refresh()
+        return True
 
     def mark(self, key, checked):
         self.require_hero()

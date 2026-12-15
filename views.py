@@ -797,7 +797,22 @@ def _atlas_tree(self: "Window", lay):
     ]
     select = combo(pages, self.atlas_page, self.atlas_tree_page, 186)
     select.setAccessibleName("Раздел Atlas Passive Tree")
-    lay.addWidget(section("Atlas Passive Tree", btn("К маршруту", lambda: self.set_act(-1), "ghost"), select))
+    lay.addWidget(
+        section(
+            "Atlas Passive Tree",
+            self.player_control(btn("Открыть снимок", self.atlas_from_file, "go")),
+            btn("К маршруту", lambda: self.set_act(-1), "ghost"),
+            select,
+        )
+    )
+    if self.s.data.get("keys", True):
+        lay.addWidget(
+            txt(
+                f"{self.atlas_hotkey} в игре — один снимок окна PoE 2. Открой основное дерево и убери курсор с узлов. Перед сохранением проверь список.",
+                "caption",
+                True,
+            )
+        )
     count = len(advice.marked)
     box, body = panel(
         "СЛЕДУЮЩИЙ УЗЕЛ", txt(f"Отмечено   {count} / {len(advice.order)}", "gold"), role="hero", gap=6
@@ -850,7 +865,7 @@ def _atlas_tree(self: "Window", lay):
     lay.addWidget(txt(advice.strategy, "body", True))
     lay.addWidget(
         txt(
-            "Номера задают приоритет. Закрытые ветки пропускаются. Отметь уже взятые узлы вручную.",
+            "Номера задают приоритет. Закрытые ветки пропускаются. Проверь отметки по снимку или поставь их вручную.",
             "caption",
             True,
         )

@@ -31,6 +31,36 @@ Item Level: 34
 NEW = BLADE.replace("Oak Edge", "Dusk Sever").replace("28-52", "45-89").replace("18% to Cold", "12% to Fire")
 
 
+def atlas_frame(active=(43159, 56321, 23851), size=(1280, 720), zoom=0.39, origin=None):
+    """Plain geometric test chart, no game artwork or actual player screenshots."""
+    from PySide6.QtGui import QColor, QImage, QPainter, QPen
+
+    import atlas_scan
+
+    width, height = size
+    chart = QImage(width, height, QImage.Format.Format_RGBA8888)
+    chart.fill(QColor("#111b2a"))
+    p = QPainter(chart)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    x, y = origin or (width / 2, height * 0.91)
+    layout = atlas_scan.Placement(x, y, zoom)
+    selected = set(active) | {0}
+    for a, b in atlas_scan.LINKS:
+        lit = a in selected and b in selected
+        p.setPen(QPen(QColor("#ffce60" if lit else "#44566a"), max(1, zoom * (11 if lit else 6))))
+        p.drawLine(QPoint(*layout.point(a)), QPoint(*layout.point(b)))
+    for key in atlas_scan.CENTRES:
+        pos = QPoint(*layout.point(key))
+        r = max(5, round(zoom * 56))
+        p.setBrush(QColor("#785636" if key in selected else "#253143"))
+        p.setPen(QPen(QColor("#ffda7d" if key in selected else "#9cabb9"), max(1, zoom * 7)))
+        p.drawEllipse(pos, r, r)
+        p.setBrush(QColor("#ffdb87" if key in selected else "#869cb1"))
+        p.drawEllipse(pos, r // 4, r // 4)
+    p.end()
+    return chart
+
+
 def fixture(root):
     """Make the same miniature campaign and log on every PC. Do not discover game files."""
     planner = root / "planner"
@@ -788,6 +818,15 @@ def navigation_check(w, capture):
     capture(w.overlay, "atlas-beacon")
     w.atlas_tree_page()
     capture(w, "atlas-priorities")
+    # This exercises the packaged recogniser without capturing the desktop.
+    w.review_atlas(atlas_frame(), s.context)
+    review = w.atlas_dialog
+    assert review is not None and review.preview.chosen == {43159, 56321, 23851}
+    capture(review, "atlas-import")
+    assert s.checks == initial
+    review.reject()
+    QApplication.processEvents()
+    assert s.checks == initial and w.atlas_dialog is None
     w.atlas_tree_page(5)
     capture(w, "atlas-access")
     w.set_act(0)
