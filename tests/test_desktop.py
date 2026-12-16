@@ -8,13 +8,21 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import QCoreApplication, QEvent, QPoint, Qt
-from PySide6.QtWidgets import QApplication, QCheckBox, QComboBox, QLabel, QPushButton
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPoint, Qt
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QLabel,
+    QPushButton,
+    QWidget,
+)
 from test_journey_session import LOGIN, level, node, ring, stage_data
 
 from artwork import Landscape
 from journey import campaign_preview, campaign_rows, loot, tasks, upcoming
 from rehearsal import BLADE, NEW
+from wardrobe import KitDialog
 from waystone import QSS, Hotkeys, Session, Window, icon
 
 
@@ -51,6 +59,31 @@ class WindowsTests(unittest.TestCase):
         self.w.close()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         self.app.processEvents()
+
+    def test_hidden_level_change_and_kit_creation_show_no_windows(self):
+        # A control can briefly be a window and already have a parent by the next event loop turn.
+        shown = []
+
+        class Watch(QObject):
+            def eventFilter(self, obj, event):
+                if event.type() == QEvent.Type.Show and isinstance(obj, QWidget) and obj.isWindow():
+                    shown.append(type(obj).__name__)
+                return False
+
+        self.w.hide()
+        watch = Watch()
+        self.app.installEventFilter(watch)
+        try:
+            self.append(level(46))
+            self.w.poll()
+            kit = KitDialog(self.w)
+            self.app.processEvents()
+        finally:
+            self.app.removeEventFilter(watch)
+        self.assertEqual(shown, [])
+        self.assertIn("46", self.w.stage_combo.currentText())
+        self.assertFalse(self.w.stage_combo.isHidden())
+        self.assertFalse(kit.engine_button.isHidden())
 
     def test_auto_level_passives_refund_and_unconfirmed(self):
         w, s = self.w, self.s

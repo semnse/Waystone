@@ -230,7 +230,6 @@ class KitDialog(QDialog):
         self.header = txt("Загрузи вещи своего героя. Пустые слоты останутся без изменений.", "", True)
         lay.addWidget(self.header)
         self.engine_button = btn("Подключить движок", self.install_engine)
-        self.engine_button.setVisible(not pob_runtime.directory(self.main.s.home).is_dir())
         actions = row(
             btn("Собрать в игре", lambda: self.done(SCAN), "go"),
             btn("Выбрать файл", self.pick),
@@ -239,6 +238,7 @@ class KitDialog(QDialog):
             self.engine_button,
         )
         lay.addWidget(actions)
+        self.engine_button.setVisible(not pob_runtime.directory(self.main.s.home).is_dir())
         self.list_view = QScrollArea()
         self.list_view.setWidgetResizable(True)
         self.list_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)

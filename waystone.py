@@ -228,9 +228,10 @@ class Window(QMainWindow):
         stages = [("Авто   ·   нет этапа" if s.stage_gap else f"Авто   ·   {j.readable_stage(s.auto)}", "")]
         stages.extend((j.readable_stage(b), b["path"]) for b in s.builds)
         self.stage_combo = combo(stages, s.fixed["path"] if s.fixed else "", self.change_stage, 212)
-        self.stage_combo.setVisible(bool(s.stage))
         self.player_control(self.stage_combo)
         h.addWidget(self.stage_combo)
+        # A visible control without a parent briefly becomes its own desktop window.
+        self.stage_combo.setVisible(bool(s.stage))
         panel_controls, buttons = frame(horiz=True, gap=6)
         self.preview_button = btn("", self.pin_panel, "preview")
         with_icon(self.preview_button, "hud", "#cfe1ed", 18)
