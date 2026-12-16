@@ -7,8 +7,15 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPlainTextEdit, QPushButton
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QDialog,
+    QLabel,
+    QPlainTextEdit,
+    QPushButton,
+)
 from test_guide_updates import write
 from test_journey_session import LOGIN, level
 
@@ -100,6 +107,139 @@ class StageSelection(unittest.TestCase):
         self.w.overlay.select(mode)
         settle()
         return "\n".join(q.text() for q in self.w.overlay.findChildren(QLabel) if q.isVisible())
+
+    def button(self, name):
+        buttons = [b for b in self.w.overlay.findChildren(QPushButton) if b.isVisible()]
+        found = [b for b in buttons if name in (b.text(), b.accessibleName())]
+        self.assertEqual(len(found), 1, name)
+        return found[0]
+
+    def checks(self):
+        return {
+            q.accessibleName(): q.isChecked() for q in self.w.view.findChildren(QCheckBox) if q.isVisible()
+        }
+
+    def test_future_arc_is_read_only_and_needs_a_real_check_at_33(self):
+        self.emit(level(23, "Ava"))
+        self.w.go(2)
+        self.assertIn("0 / 2", self.panel())
+        labels = [q.text() for q in self.w.view.findChildren(QLabel) if q.isVisible()]
+        self.assertIn("Arc", labels)
+        self.assertTrue(any("Предпросмотр" in line for line in labels))
+        self.assertEqual(self.checks(), {"Ice Nova": False, "Frostbolt": False})
+        arc = next(x for x in self.s.skills if x["name"] == "Arc")
+        saved = self.s.path.read_bytes()
+        self.assertFalse(self.s.mark(guides.gem_key(arc), True))
+        self.assertEqual(self.s.path.read_bytes(), saved)
+        self.emit(level(33, "Ava"))
+        self.assertIn("0 / 3", self.panel())
+        self.assertFalse(self.checks()["Arc"])
+        again = Session(self.home, self.planner, self.log)
+        self.assertFalse(guides.link_progress(again.skills, again.checks)[1])
+        self.button("Проверено · Arc").click()
+        settle()
+        self.assertTrue(self.checks()["Arc"])
+        self.assertIn("1 / 3", self.panel())
+        again = Session(self.home, self.planner, self.log)
+        self.assertEqual([x["name"] for x in guides.link_progress(again.skills, again.checks)[1]], ["Arc"])
+        self.button("Отмена · Arc").click()
+        settle()
+        self.assertFalse(self.checks()["Arc"])
+        self.assertFalse(Session(self.home, self.planner, self.log).checks)
+
+    def test_details_and_check_on_one_two_and_three_active_links(self):
+        for n, count, first in ((22, 1, "Spark"), (23, 2, "Ice Nova"), (33, 3, "Arc")):
+            with self.subTest(level=n):
+                self.emit(level(n, "Ava"))
+                self.w.go(0)
+                self.assertIn(f"0 / {count}", self.panel())
+                with patch.object(self.w, "restore_window", side_effect=self.w.go) as restore:
+                    self.button(f"Проверено · {first}").click()
+                    settle()
+                    restore.assert_not_called()
+                    self.assertEqual(self.w.page, 0)
+                    self.button(f"Отмена · {first}").click()
+                    settle()
+                    self.button("К связке").click()
+                    settle()
+                self.assertEqual(self.w.page, 2)
+                self.assertEqual(len(self.checks()), count)
+                self.assertFalse(any(self.checks().values()))
+                check = next(c for c in self.w.view.findChildren(QCheckBox) if c.accessibleName() == first)
+                self.assertTrue(0 <= check.mapTo(self.w.view.viewport(), QPoint()).y() < self.w.view.height())
+                check.click()
+                settle()
+                self.button(f"Отмена · {first}").click()
+                settle()
+                self.assertFalse(self.checks()[first])
+
+    def test_level_support_change_and_live_login_do_not_credit_other_links(self):
+        self.emit(level(23, "Ava"))
+        self.w.go(2)
+        self.panel()
+        for name in ("Ice Nova", "Frostbolt"):
+            self.button("Проверено · " + name).click()
+            settle()
+        self.assertIn("2 / 2", self.panel())
+        self.emit(level(25, "Ava"))
+        self.assertIn("1 / 2", self.panel())
+        self.assertEqual(self.checks(), {"Ice Nova": False, "Frostbolt": True})
+        stale = self.button("Проверено · Ice Nova")
+        with self.log.open("ab") as stream:
+            for event in (LOGIN, level(25, "Ira")):
+                stream.write(f"2026/12/13 11:12:13 001 31 [INFO Client 45] {event}\n".encode())
+        stale.click()
+        settle()
+        self.assertEqual(self.s.snap["name"], "Ira")
+        self.w.change_guide(self.guide)
+        self.assertIn("0 / 2", self.panel())
+        self.emit(LOGIN, level(25, "Ava"))
+        self.assertIn("1 / 2", self.panel())
+
+    def test_pinning_a_future_stage_does_not_unlock_an_unbounded_skill(self):
+        self.w.change_stage(self.s.builds[2]["path"])
+        self.w.go(2)
+        self.assertIn("с ур. 50", self.panel())
+        self.assertFalse(self.checks())
+        self.assertFalse(self.s.mark(guides.gem_key(self.s.skills[0]), True))
+        self.assertTrue(self.button("Предпросмотр").isEnabled())
+        self.emit(level(50, "Ava"))
+        self.assertEqual(self.checks(), {"Glacial Cascade": False})
+
+    def test_failed_panel_write_does_not_change_the_checkbox_or_saved_progress(self):
+        self.w.go(2)
+        self.panel()
+        self.button("Проверено · Spark").click()
+        settle()
+        saved = self.s.path.read_bytes()
+        with patch("session.save_json", side_effect=OSError("full disk")):
+            self.button("Отмена · Spark").click()
+            settle()
+        self.assertEqual(self.checks(), {"Spark": True})
+        self.assertEqual(self.s.path.read_bytes(), saved)
+        self.assertTrue(self.s.warning)
+        self.assertIn("1 / 1", self.panel())
+
+    def test_long_list_keeps_undo_on_the_same_page_and_opens_that_pages_details(self):
+        self.emit(level(41, "Ava"))
+        self.w.go(2)
+        self.panel()
+        self.button("Следующие связки").click()
+        settle()
+        with patch.object(self.w, "restore_window", side_effect=self.w.go):
+            self.button("К связке").click()
+            settle()
+        target = next(q for q in self.w.view.findChildren(QCheckBox) if q.accessibleName() == "Frostbolt")
+        self.assertTrue(0 <= target.mapTo(self.w.view.viewport(), QPoint()).y() < self.w.view.height())
+        self.button("Проверено · Ice Spear").click()
+        settle()
+        self.assertTrue(self.checks()["Ice Spear"])
+        self.button("Отмена · Ice Spear").click()
+        settle()
+        self.assertFalse(self.checks()["Ice Spear"])
+        self.button("Предыдущие связки").click()
+        settle()
+        self.assertTrue(self.button("Проверено · Arc").isEnabled())
 
     def test_prediction_matches_first_level_and_does_not_invent_early_supports(self):
         self.preview = ""

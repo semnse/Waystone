@@ -16,6 +16,7 @@ from test_journey_session import LOGIN, level, node
 from test_recommendation import sword
 
 import gear
+import guide_updates
 from friends_trial import guide
 from library import PrioritiesDialog, save_notes
 from rehearsal import fixture, ring
@@ -143,6 +144,80 @@ class HeroGuideState(unittest.TestCase):
         self.w.change_guide(self.shared)
         self.assertTrue(self.s.fixed)
         self.assertEqual(self.s.player.get("goal"), "rage1")
+
+    def test_manual_goal_survives_pin_another_stage_auto_and_level_boundary(self):
+        self.w.goal("rage1")
+        for path in (self.s.builds[0]["path"], self.s.builds[1]["path"], ""):
+            self.w.change_stage(path)
+            self.assertEqual(self.s.player.get("goal"), "rage1")
+            self.assertEqual(self.reopen().path_nodes, ["rage2", "rage1"])
+        self.emit(level(46, "Demo"))
+        self.assertEqual(self.s.path_nodes, ["rage2", "rage1"])
+        self.assertEqual(self.reopen().player.get("goal"), "rage1")
+
+    def test_removed_goal_after_guide_update_is_explained_and_does_not_revive(self):
+        current = guide("Lvl 1-45 - Два клинка", "Первый этап") | {"link": "https://example.invalid/blades"}
+        later = guide("Lvl 46-65 - Два клинка", "Второй этап") | {"link": current["link"]}
+        key = import_pack([write(self.root / "original.zip", current, later)], self.home / "guides")
+        self.w.rescan()
+        self.w.change_guide(key)
+        self.w.change_stage(self.s.builds[0]["path"])
+        self.w.goal("rage1")
+        self.assertEqual(self.s.player.get("goal"), "rage1")
+        source = write(self.root / "new.zip", current | {"passives": ["rage2", "rage3"]}, later)
+        changes = self.s.updates
+        draft = guide_updates.check_source(
+            changes.root,
+            self.s.builds,
+            changes.initial(key, self.s.builds),
+            source=guide_updates.local_file(source),
+        )
+        changes.save(draft)
+        self.w.guide_sync.apply_to_window(key, changes.action(key, "apply"))
+        self.w.overlay.select(4)
+        settle()
+        self.assertFalse(self.s.player.get("goal"))
+        self.assertFalse(self.reopen().player.get("goal"))
+        for surface in (self.w, self.w.overlay):
+            self.assertIn("Maximum Rage", self.labels(surface))
+            self.assertIn("нет на этом этапе", self.labels(surface))
+        self.w.change_stage(self.s.builds[1]["path"])
+        self.assertFalse(self.s.player.get("goal"))
+        self.assertNotIn("нет на этом этапе", self.labels(self.w))
+
+    def test_unavailable_goal_is_cleared_with_the_stage_only_after_successful_save(self):
+        self.w.goal("rage1")
+        self.s.builds[1]["passives"] = ["rage2"]
+        path = self.s.builds[1]["path"]
+        with patch("session.save_json", side_effect=OSError("full disk")):
+            self.w.change_stage(path)
+        self.assertIsNone(self.s.fixed)
+        self.assertEqual(self.s.player.get("goal"), "rage1")
+        self.assertEqual(self.reopen().player.get("goal"), "rage1")
+        self.w.change_stage(path)
+        settle()
+        self.assertFalse(self.s.player.get("goal"))
+        self.assertIn("нет на этом этапе", self.labels(self.w))
+        self.w.change_stage("")
+        self.assertFalse(self.reopen().player.get("goal"))
+
+    def test_missing_path_preserves_a_goal_but_a_taken_or_expired_node_does_not(self):
+        self.w.goal("rage1")
+        self.emit(node("rage2", refund=True), node("rage3", refund=True))
+        self.assertIn("Цель сохранена", self.s.goal_notice)
+        self.assertEqual(self.reopen().player.get("goal"), "rage1")
+        self.emit(node("rage2"))
+        self.assertEqual(self.s.path_nodes, ["rage2", "rage1"])
+        self.assertFalse(self.s.goal_notice)
+        self.emit(node("rage1"))
+        self.assertIn("уже взят", self.s.goal_notice)
+        self.assertFalse(self.reopen().player.get("goal"))
+        self.emit(node("rage1", refund=True))
+        self.w.goal("rage1")
+        self.s.builds[0]["passives"] = ["rage2", {"id": "rage1", "level_interval": [23, 41]}]
+        self.emit(level(42, "Demo"))
+        self.assertIn("недоступен на уровне 42", self.s.goal_notice)
+        self.assertFalse(self.reopen().player.get("goal"))
 
     def test_removed_target_does_not_reappear_on_return(self):
         self.w.goal("rage1")

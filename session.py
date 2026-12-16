@@ -150,6 +150,10 @@ class Session:
     def context(self):
         return (self.snap.get("name"), self.snap.get("incarnation"), self.snap.get("session_start"))
 
+    @property
+    def link_context(self):
+        return self.context, self.group, self.stage, self.level
+
     def require_hero(self):
         if self.awaiting_hero:
             raise ValueError("Подтверди героя кнопкой «Это я» или выбери другого персонажа.")
@@ -163,6 +167,7 @@ class Session:
         self.planner = Path(planner)
         self.path = self.home / "profile.json"
         self.warning = ""
+        self._lost_goal = None
         self.data = {}
         if self.path.is_file():
             try:
@@ -260,9 +265,12 @@ class Session:
             return False
         before = self.context
         was_ready = not self.awaiting_hero
+        if s["level"] != self.snap.get("level") or s["zone"] != self.snap.get("zone"):
+            self._lost_goal = None
         self.snap = s
         if before != self.context:
             self.clear_candidate()
+            self._lost_goal = None
             self.build_model = None
             self._model_cards.clear()
             self.fit_goal = "damage"
@@ -352,7 +360,18 @@ class Session:
         self.next_level = a.get("next_level")
         self.known = self.snap["passives"]
         self.hit = set(self.targets).intersection(self.known)
-        paths = j.routes(self.targets, self.known, self.player.get("goal", ""))
+        goal = self.player.get("goal", "")
+        # Level-ups, rescans and applied guide versions can change the plan without select().
+        if goal and self.stage and self._can_check_goal(self.group, fixed, self.level):
+            reason = guides.goal_problem(active, goal, self.level, self.known)
+            if reason:
+                self.player["goal"] = ""
+                if self.save():
+                    self._lost_goal = self.stage, goal, reason
+                else:
+                    self.player["goal"] = goal
+                goal = ""
+        paths = j.routes(self.targets, self.known, goal)
         self.routes = paths
         self.path_nodes = paths[0] if paths else []
         self.nav = j.plan(self.snap, self.checks, self.profile)
@@ -523,8 +542,32 @@ class Session:
             return f"{change}. {reason} Действуют твои настройки."
         return f"{change}. {reason}"
 
-    def guide_position(self, group):
-        """Return the same stage and target for the library preview and the switch."""
+    @property
+    def goal_notice(self):
+        if self.awaiting_hero:
+            return ""
+        if self._lost_goal and self._lost_goal[0] is self.stage:
+            _, goal, reason = self._lost_goal
+            return f"Цель «{j.title(goal)}» снята — {reason}. Включён автовыбор цели."
+        goal = self.player.get("goal")
+        if (
+            goal
+            and goal in self.targets
+            and goal not in self.known
+            and not any(p[-1] == goal for p in self.routes)
+        ):
+            return f"До «{j.title(goal)}» пока нет пути по известным узлам. Цель сохранена."
+        return ""
+
+    def _can_check_goal(self, group, path, level):
+        return (
+            not self.awaiting_hero
+            and group in self.groups
+            and group not in self.updates.errors
+            and (bool(level) or any(b["path"] == path for b in self.groups[group]))
+        )
+
+    def _stored_position(self, group):
         saved = self.player if group == self.group else self.player.get("guide_positions", {}).get(group, {})
         if not isinstance(saved, dict) or not all(
             isinstance(saved.get(k, ""), str) for k in ("fixed", "goal")
@@ -532,13 +575,24 @@ class Session:
             return None, ""
         path = saved.get("fixed")
         stage = next((b for b in self.groups.get(group, []) if b["path"] == path), None)
-        if path and stage is None:
-            return None, ""
-        goal = saved.get("goal", "")
-        if goal:
-            active = stage or guides.choose_stage(self.groups[group], self.level)
-            if not active or goal not in guides.advice(active, self.level)["passives"]:
-                goal = ""
+        return stage, saved.get("goal", "")
+
+    def _goal_problem(self, group, path, goal, level):
+        if not goal or not self._can_check_goal(group, path, level):
+            return ""
+        builds = self.groups[group]
+        stage = next((b for b in builds if b["path"] == path), None)
+        if not stage:
+            stage = guides.choose_stage(builds, level)
+            if not guides.covers(stage, level):
+                stage = None
+        return guides.goal_problem(stage, goal, level, self.snap["passives"])
+
+    def guide_position(self, group):
+        """Preview the same target that selecting this guide would restore."""
+        stage, goal = self._stored_position(group)
+        if self._goal_problem(group, stage and stage["path"], goal, self.level):
+            goal = ""
         return stage, goal
 
     def set_priorities(self, keys):
@@ -562,13 +616,29 @@ class Session:
                 positions = dict(self.player.get("guide_positions", {}))
                 if current and (self.player.get("fixed") or self.player.get("goal")):
                     positions[current] = {k: self.player.get(k, "") for k in ("fixed", "goal")}
-                stage, goal = self.guide_position(target)
+                stage, goal = self._stored_position(target)
                 positions.pop(target, None)
                 kwargs.setdefault("fixed", stage["path"] if stage else "")
                 kwargs.setdefault("goal", goal)
                 if positions or "guide_positions" in self.player:
                     kwargs["guide_positions"] = positions
-        return self._save_settings(kwargs, kwargs.get("group", ""))
+        # Save a pin and any necessary reset together. A failed write keeps both old choices.
+        goal = kwargs.get("goal", self.player.get("goal", ""))
+        reason = self._goal_problem(
+            kwargs.get("group", self.group),
+            kwargs.get("fixed", self.player.get("fixed")),
+            goal,
+            self.snap["level"] or kwargs.get("level", self.level),
+        )
+        if reason:
+            kwargs["goal"] = ""
+        if not self._save_settings(kwargs, kwargs.get("group", "")):
+            return False
+        if reason:
+            self._lost_goal = self.stage, goal, reason
+        elif kwargs.keys() & {"fixed", "goal", "group", "level"}:
+            self._lost_goal = None
+        return True
 
     def add_atlas_nodes(self, context, skills):
         """One confirmed, additive edit. A cropped screenshot cannot undo earlier checks."""
@@ -590,6 +660,12 @@ class Session:
 
     def mark(self, key, checked):
         self.require_hero()
+        if (
+            checked
+            and key.startswith("gem/")
+            and not any(skill["active"] and guides.gem_key(skill) == key for skill in self.skills)
+        ):
+            return False
         previous = self.checks.get(key)
         if checked:
             self.checks[key] = True

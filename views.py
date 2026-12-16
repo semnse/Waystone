@@ -70,11 +70,13 @@ def wrap_name(v, length=30):
     return v if len(v) <= length else v[: length - 1] + "…"
 
 
-def supports(skill):
+def inactive_supports(skill):
     parts = []
     for piece in skill["support_details"]:
+        if piece["active"]:
+            continue
         tail = ""
-        if piece["has_interval"] and not piece["active"]:
+        if piece["has_interval"]:
             tail = f" ({piece['start']}–{piece['end']})"
         parts.append(piece["name"] + tail)
     return "   ·   ".join(parts)
@@ -539,7 +541,7 @@ def skills_page(self: "Window", lay):
     pending, verified = j.link_progress(s.skills, s.checks)
     active = len(pending) + len(verified)
     controls = []
-    if pending and len(s.skills) > 3:
+    if pending:
         controls.append(btn("К связке", self.show_pending_link, "go", "Открыть первую непроверенную связку"))
     controls.append(
         txt(
@@ -563,14 +565,27 @@ def skills_page(self: "Window", lay):
     for x in s.tips or [s.tip]:
         r.addWidget(txt(x, "", True))
     lay.addWidget(box)
-    lay.addWidget(
-        txt(
-            "Отметь связку после проверки в игре. Стрелка показывает замену поддержки в гайде. Для изменённой связки нужна новая отметка. Уровни взяты из файла.",
-            "caption",
-            True,
+    if active:
+        lay.addWidget(
+            txt(
+                "Отметь связку после сверки в игре. Стрелка показывает замену поддержки. Изменённую связку проверь заново.",
+                "caption",
+                True,
+            )
         )
-    )
-    for skill in s.skills:
+    context = s.link_context
+    current = [skill for skill in s.skills if skill["active"]]
+    inactive = [skill for skill in s.skills if not skill["active"]]
+    preview = sorted((skill for skill in inactive if skill["end"] >= s.level), key=lambda x: x["start"])
+    earlier = [skill for skill in inactive if skill["end"] < s.level]
+    for skill in current + preview + earlier:
+        if preview and skill is preview[0]:
+            lay.addWidget(txt("Предпросмотр", "section"))
+            lay.addWidget(
+                txt("Эти умения пока не входят в проверку. Уровни указаны в гайде.", "caption", True)
+            )
+        elif earlier and skill is earlier[0]:
+            lay.addWidget(txt("На прошлых уровнях", "section"))
         key = j.gem_key(skill)
         card, layout = frame("panel", pad=(16, 12, 16, 12), gap=10, horiz=True)
         details, c = frame(gap=5)
@@ -578,24 +593,32 @@ def skills_page(self: "Window", lay):
         when = f"с ур. {skill['start']}" if skill["has_interval"] else "без порога в файле"
         if skill["end"] < 100:
             when = f"ур. {skill['start']}–{skill['end']}"
-        label = check("", s.checks.get(key), lambda flag, k=key: self.mark(k, flag))
-        self.player_control(label)
-        label.setAccessibleName(name)
+        if s.stage and s.level and s.level < s.stage["start"] and not skill["has_interval"]:
+            when = j.readable_stage(s.stage)
+        checked = skill["active"] and s.checks.get(key)
         first_pending = pending and skill is pending[0]
-        if first_pending:
-            label.setObjectName("firstPendingLink")
-        layout.addWidget(label, 0, Qt.AlignmentFlag.AlignTop)
+        if skill["active"]:
+            label = check("", checked, lambda flag, k=key: self.mark(k, flag, context))
+            self.player_control(label)
+            label.setAccessibleName(name)
+            label.setObjectName(key)
+            layout.addWidget(label, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(details, 1)
         c.addWidget(
             row(
-                (txt(name, "title", True, MINT if s.checks.get(key) else GOLD if first_pending else TEXT), 1),
+                (txt(name, "title", True, MINT if checked else GOLD if first_pending else TEXT), 1),
                 txt(when, "caption", color=MUTED if skill["active"] else GOLD),
             )
         )
         if change := skill.get("support_change"):
             c.addWidget(txt(change, "body", True, MINT))
-        if skill["supports"]:
-            c.addWidget(txt(supports(skill), "", True, GOLD))
+        if skill["active_supports"]:
+            c.addWidget(txt("   ·   ".join(skill["active_supports"]), "", True, GOLD))
+        elif skill["active"]:
+            c.addWidget(txt("Без поддержек на этом уровне", "caption", True))
+        if other := inactive_supports(skill):
+            prefix = "На других уровнях   ·   " if skill["active"] else ""
+            c.addWidget(txt(prefix + other, "caption", True))
         if skill["note"]:
             c.addWidget(txt(skill["note"], "caption", True))
         for support in skill["support_details"]:

@@ -198,6 +198,9 @@ class Overlay(QWidget):
         self.kind = ""
         self.tone = "neutral"
         self.card = None
+        self._links_for = None
+        self._link_page = 0
+        self._checked_at_open = set()
         self._zone_key = None
         self._zone_scroll = None
         self._zone_offset = 0
@@ -394,6 +397,7 @@ class Overlay(QWidget):
 
     def select(self, index):
         self.mode = index
+        self._links_for = None
         self.clear()
 
     def cycle(self):
@@ -793,6 +797,8 @@ class Overlay(QWidget):
             )
 
     def _tree(self, col, s, show_map):
+        if s.goal_notice:
+            col.addWidget(txt(s.goal_notice, "caption", True, GOLD))
         path = s.path_nodes
         if len(path) < 2:
             if not show_map and s.description and not s.targets and not s.stage_gap:
@@ -946,6 +952,70 @@ class Overlay(QWidget):
             if actions and side["local"] and not side.get("turn_in") and j.direction(side["key"]) != nav.go:
                 col.addWidget(txt("Путь  →  " + j.direction(side["key"]), "small", True))
 
+    def _turn_links(self, page):
+        self._link_page = page
+        self.refresh()
+
+    def _links(self, col, s):
+        active = [skill for skill in s.skills if skill["active"]]
+        context = s.link_context
+        signature = context, tuple(j.gem_key(skill) for skill in active)
+        # Prioritise unchecked links on entry. Don't slide a different action under
+        # the pointer when the user checks a row and wants to undo that same row.
+        if signature != self._links_for:
+            self._links_for = signature
+            self._link_page = 0
+            self._checked_at_open = {key for key in signature[1] if s.checks.get(key)}
+        active.sort(key=lambda skill: j.gem_key(skill) in self._checked_at_open)
+        count = len(active)
+        pages = (count + 2) // 3
+        page = self._link_page
+        visible = active[page * 3 : page * 3 + 3]
+        _, verified = j.link_progress(active, s.checks)
+        label = txt(f"Проверено   {len(verified)} / {count}", "caption", True)
+        controls = []
+        if pages > 1:
+            previous = btn("‹", lambda: self._turn_links((page - 1) % pages), "hudCycle", "Предыдущие связки")
+            following = btn("›", lambda: self._turn_links((page + 1) % pages), "hudCycle", "Следующие связки")
+            previous.setAccessibleName("Предыдущие связки")
+            following.setAccessibleName("Следующие связки")
+            controls.extend([previous, txt(f"{page + 1}/{pages}", "small"), following])
+        pending, _ = j.link_progress(visible, s.checks)
+        if pending:
+            first = j.gem_key(pending[0])
+            jump = btn(
+                "К связке",
+                lambda: self.main.show_pending_link(first),
+                "hudAction",
+                "Открыть первую непроверенную связку на этой странице",
+            )
+        else:
+            jump = btn("Все связки", lambda: self.main.restore_window(2), "mini")
+        col.addWidget(row((label, 1), *controls, jump, gap=5))
+        for skill in visible:
+            key = j.gem_key(skill)
+            checked = bool(s.checks.get(key))
+            name = skill["name"]
+            action = "Отмена" if checked else "Проверено"
+            toggle = btn(
+                action,
+                lambda k=key, value=not checked: self.main.mark(k, value, context),
+                "mini" if checked else "hudAction",
+                ("Снять отметку" if checked else "Подтвердить проверку") + " · " + name,
+            )
+            toggle.setAccessibleName(action + " · " + name)
+            title = txt(("✓  " if checked else "") + name, "strong", True, MINT if checked else GOLD)
+            group, lines = frame(gap=2)
+            lines.addWidget(row((title, 1), toggle, gap=5))
+            detail = (
+                skill.get("support_change")
+                or "  ·  ".join(skill["active_supports"])
+                or skill["note"]
+                or "Без поддержек на этом уровне"
+            )
+            lines.addWidget(txt(detail, "caption", True, "#cfdee7"))
+            col.addWidget(group)
+
     def _list(self, col, s):
         if self.mode == 3:
             col.addWidget(
@@ -957,31 +1027,12 @@ class Overlay(QWidget):
             )
             groups = j.loot(s)
         else:
-            pending, verified = j.link_progress(s.skills, s.checks)
-            skills = (pending + verified)[:3]
-            count = len(pending) + len(verified)
-            if count and (len(s.skills) > 3 or verified or any(x.get("support_change") for x in skills)):
-                label = txt(f"Проверено   {len(verified)} / {count}", "caption", True)
-                if pending:
-                    jump = btn(
-                        "К связке",
-                        self.main.show_pending_link,
-                        "hudAction",
-                        "Открыть первую непроверенную связку",
-                    )
-                else:
-                    jump = btn("Все связки", lambda: self.main.restore_window(2), "mini")
-                col.addWidget(row((label, 1), jump))
-            groups = [
-                (
-                    ("✓  " if s.checks.get(j.gem_key(skill)) else "") + skill["name"],
-                    skill.get("support_change")
-                    or "  ·  ".join(skill.get("active_supports", skill["supports"]))
-                    or skill["note"]
-                    or "Без поддержек на этом уровне",
-                )
-                for skill in skills
-            ]
+            if any(skill["active"] for skill in s.skills):
+                self._links(col, s)
+                return
+            groups = []
+            if s.skills:
+                col.addWidget(row(btn("Предпросмотр", lambda: self.main.restore_window(2), "mini"), None))
         if not groups and s.stage_gap:
             col.addWidget(btn("Выбрать этап", lambda: self.main.restore_window(6), "hudAction"))
         elif not groups and s.description:
@@ -992,7 +1043,12 @@ class Overlay(QWidget):
                 col.addWidget(btn("Весь текст", lambda: self.main.restore_window(2), "hudAction"))
         elif not groups and s.skills:
             boundary = s.transition[0] if s.transition else s.stage["end"] + 1
-            starts = [skill["start"] for skill in s.skills if s.level < skill["start"] < boundary]
+            starts = [
+                start
+                for skill in s.skills
+                if s.level < (start := max(skill["start"], s.stage["start"])) < boundary
+                and start <= skill["end"]
+            ]
             hint = (
                 f"Первые умения появятся с ур. {min(starts)}."
                 if s.level and starts

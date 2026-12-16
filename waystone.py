@@ -251,6 +251,8 @@ class Window(QMainWindow):
         controls = []
         if s.warning:
             controls.append((txt(s.warning, "caption", True, GOLD), 1))
+        if s.goal_notice and not s.awaiting_hero:
+            controls.append((txt(s.goal_notice, "caption", True, GOLD), 1))
         if s.awaiting_hero:
             name = wrap_name(s.snap["name"], 28)
             controls.extend(
@@ -625,7 +627,7 @@ class Window(QMainWindow):
             return
         if self.overlay.kind in ("stage", "level"):
             self.overlay.dismiss()
-        self.s.select(fixed=path, goal="")
+        self.s.select(fixed=path)
         self.refresh_screen(False)
 
     def preview_stage(self, stage, at=None):
@@ -668,10 +670,10 @@ class Window(QMainWindow):
         self.s.select(goal=key)
         self.go(1)
 
-    def mark(self, key, value):
-        if not self.player_ready():
+    def mark(self, key, value, link_context=None):
+        if not self.player_ready() or (link_context is not None and link_context != self.s.link_context):
             return
-        if not self.s.mark(key, value):
+        if not self.s.mark(key, value) and self.s.warning:
             self.notice_text, self.notice_tone = self.s.warning, "warn"
             self.overlay.notice(self.s.warning, "warn")
         self.refresh_screen()
@@ -809,11 +811,16 @@ class Window(QMainWindow):
             task_row = check.parentWidget() or check
             self.view.verticalScrollBar().setValue(task_row.mapTo(content, QPoint()).y() - 10)
 
-    def show_pending_link(self):
+    def show_pending_link(self, key=None):
         self.restore_window(2)
         content = self.view.widget()
+        if key is None:
+            pending, _ = j.link_progress(self.s.skills, self.s.checks)
+            if not pending:
+                return
+            key = j.gem_key(pending[0])
         if content is not None:
-            target = content.findChild(QCheckBox, "firstPendingLink")
+            target = content.findChild(QCheckBox, key)
             if target is not None:
                 self.view.verticalScrollBar().setValue(target.mapTo(content, QPoint()).y() - 38)
 

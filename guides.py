@@ -416,6 +416,20 @@ def _passive(value, level: int) -> dict:
     }
 
 
+def goal_problem(stage, key, level, taken):
+    """Only a known exclusion can invalidate a saved node. Missing graph data cannot."""
+    if key in taken:
+        return "узел уже взят"
+    if not stage:
+        return f"для уровня {level} нет этапа"
+    matches = [row for value in stage.get("passives", []) if (row := _row(value))["id"] == key]
+    if not matches:
+        return "узла нет на этом этапе"
+    if level and not any(_bounds(row, level)["active"] for row in matches):
+        return f"узел недоступен на уровне {level}"
+    return ""
+
+
 def _gear(row: dict, level: int) -> dict:
     note = _plain(row.get("additional_text", ""))
     lines = [line.strip() for line in note.splitlines() if line.strip()]
@@ -461,10 +475,13 @@ _NOTES = {
 }
 
 
-def _skill(value, level: int, cyclone: bool) -> dict:
+def _skill(value, level: int, cyclone: bool, stage_start: int = 1) -> dict:
     row = _row(value)
     name = _gem_name(row["id"])
     bounds = _bounds(row, level)
+    # Pinning a future stage is a preview, even for rows without their own threshold.
+    if level and level < stage_start:
+        bounds["active"] = False
     supports = []
     for raw in row.get("support_skills", []):
         support = _row(raw)
@@ -698,7 +715,7 @@ def _generic_tips(
 def advice(build: dict, level: int, *, checks: dict | None = None) -> dict:
     """Preserve all source rows in details. Only active, distinct ids drive tree routes."""
     cyclone = build["profile"] == "cyclone"
-    skills = [_skill(row, level, cyclone) for row in build.get("skills", [])]
+    skills = [_skill(row, level, cyclone, build["start"]) for row in build.get("skills", [])]
     gear = [_gear(row, level) for row in build.get("inventory_slots", [])]
     details = [_passive(row, level) for row in build.get("passives", [])]
     passives = list(dict.fromkeys(p["id"] for p in details if p["active"]))
