@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from PySide6.QtWidgets import QApplication, QCheckBox, QLabel, QPushButton
 from test_fitting import demo
 from test_route_progress import area
-from test_tracking import LOGIN, level
+from test_tracking import LOGIN, level, skill
 
 import atlas_guide
 import atlas_passives as tree
@@ -23,6 +23,21 @@ from visual_check import QSS, fixture, hidden, settle
 
 
 class AtlasOrder(unittest.TestCase):
+    def test_after_mountain_plan_has_all_twenty_and_never_assumes_gate(self):
+        from atlas_ids import CLIENT_IDS
+
+        self.assertEqual(len(CLIENT_IDS), 75)
+        self.assertEqual(set(CLIENT_IDS.values()), set(tree.BY_ID))
+        checks = {tree.BY_ID[i].key: True for i in [39795, 23851, 52081, 59620, 56321]}
+        checks["atlas_explore"] = True
+        self.assertNotEqual(tree.recommend(checks).summary, "Civil Turmoil")
+        checks["atlas_gate.monolith"] = True
+        advice = tree.recommend(checks)
+        self.assertEqual([n.skill for n in advice.upcoming(20)], list(tree.EXPLORATION))
+        self.assertEqual(len(advice.marked), 5)
+        self.assertEqual(len({n.skill for n in advice.order}), 75)
+        self.assertIn("Every second", advice.upcoming(20)[10].pick)
+
     def test_english_names_and_every_parent_comes_first(self):
         for plan in (tree.CYCLONE, tree.GENERAL):
             self.assertEqual(len(plan), 75)
@@ -191,6 +206,49 @@ class AtlasWindow(unittest.TestCase):
         self.w.poll()
         self.assertFalse(self.s.checks)
         self.assertFalse(tree.for_session(self.s).gates)
+
+    def test_review_log_rejects_stale_snapshot_then_saves_only_selected(self):
+        with self.log.open("ab") as f:
+            f.write(skill("YellowBiomeMultichoice4", "Mountain Mastery"))
+        self.w.poll()
+        self.w.open_atlas_tree()
+        self.w.atlas_from_log()
+        dialog = self.w.atlas_log_dialog
+        assert dialog is not None
+        self.assertIn(39795, dialog.boxes)
+        with self.log.open("ab") as f:
+            f.write(skill("RedCityNotable1", "Civil Turmoil"))
+        dialog.apply()
+        self.assertFalse(self.s.checks)
+        dialog.reject()
+        self.w.atlas_from_log()
+        dialog = self.w.atlas_log_dialog
+        assert dialog is not None
+        dialog.choose(False)
+        self.assertFalse(dialog.save_btn.isEnabled())
+        dialog.choose(True)
+        dialog.boxes[39067].setChecked(False)
+        dialog.route.setChecked(True)
+        dialog.gate.setChecked(True)
+        with patch.object(self.s, "save", return_value=False):
+            dialog.apply()
+        self.assertFalse(self.s.checks)
+        dialog.apply()
+        settle()
+        self.assertEqual(tree.for_session(self.s).summary, "Civil Turmoil")
+        self.assertEqual(Session(self.home, self.planner, self.log).checks, self.s.checks)
+        self.assertNotIn("RedCityNotable1", self.s.known)
+        with self.log.open("ab") as f:
+            f.write(skill("YellowBiomeMultichoice4", "Mountain Mastery", True))
+        self.w.poll()
+        self.w.atlas_from_log()
+        dialog = self.w.atlas_log_dialog
+        assert dialog is not None
+        self.assertFalse(dialog.boxes[39795].isChecked())
+        dialog.boxes[39795].setChecked(True)
+        dialog.apply()
+        self.assertNotIn("atlas_node.39795", self.s.checks)
+        self.assertTrue(self.s.checks["atlas_node.39067"])
 
     def test_all_pages_are_reachable_and_no_writes_on_preview(self):
         with patch.object(self.w, "restore_window", side_effect=self.w.go):

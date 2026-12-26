@@ -36,9 +36,11 @@ class Calculator:
         self.failed = None
         self.owner = None
         self.status = ""
+        self.baseline = {}
         self.deadline = 0
 
     def close(self):
+        self.baseline = {}
         self.timer.stop()
         if self.pipe:
             self.pipe.close()
@@ -105,6 +107,7 @@ class Calculator:
             group = model["main"]
             key = (group, tuple((k, id(v)) for k, v in s.items.items()))
             if key != self.loaded:
+                self.baseline = {}
                 self._send(
                     "load",
                     key,
@@ -176,6 +179,7 @@ class Calculator:
                             )
                 elif kind == "load" and payload.get("loaded"):
                     self.loaded = token
+                    self.baseline = payload.get("base", {})
                     self.done = None
                 elif not payload.get("ready"):
                     self.fail(payload.get("error"))

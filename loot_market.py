@@ -1,15 +1,17 @@
 """Public category snapshots and user-opened trade links. No account data or raw item uploads."""
 
+import base64
+import gzip
 import json
 import math
 import re
 from dataclasses import dataclass
 from typing import TypeGuard
 from urllib.parse import quote as encode
-from urllib.parse import urlencode
 
 import affix_language
 import gear
+import loot_batch
 
 # Search conventions and trade identifiers from Exiled Exchange 2 v1.0.101.
 # See distribution/NOTICES/ExiledExchange2/LICENSE.txt. Only user-opened trade links.
@@ -64,6 +66,7 @@ _STATS = {
     "spell_skills": ("explicit.stat_124131830", 2),
     "cast_speed": ("explicit.stat_2891184298", 18),
     "spell_pct": ("explicit.stat_2974417149", 65),
+    "elemental_armour": ("explicit.stat_3362812763", 12),
 }
 MIN_LISTINGS = 5
 
@@ -93,18 +96,58 @@ def _minimum(value, wide=False):
     return max(1, math.floor(value * (0.75 if wide else 0.9)))
 
 
+def physical_pair(item, wide):
+    """Keep the two local physical rolls that make an attack base interesting."""
+    if item["kind"] not in ("trap", "crossbow", "sword2", "bow", "mace2", "quarterstaff", "spear", "axe2"):
+        return []
+    flat = pct = 0
+    _, lines, hints = affix_language.prepare(item)
+    for raw, hint in zip(lines, hints):
+        if hint.get("kind") != "prefix":
+            continue
+        text = gear._ROLL.sub("", raw)
+        if m := re.fullmatch(r"Adds (\d+) to (\d+) Physical Damage", text, re.IGNORECASE):
+            flat = max(flat, (int(m[1]) + int(m[2])) / 2)
+        if m := re.fullmatch(r"(\d+)% increased Physical Damage", text, re.IGNORECASE):
+            pct = max(pct, int(m[1]))
+    if flat < 15 or pct < 65:
+        return []
+    pair = [
+        {"id": "explicit.stat_1509134228", "value": {"min": _minimum(pct, wide)}},
+        {"id": "explicit.stat_1940865751", "value": {"min": _minimum(flat, wide)}},
+    ]
+    detail = loot_batch.affixes(item)
+    if (
+        not wide
+        and detail
+        and detail.suffixes < 3
+        and detail.free.startswith("Свободно")
+        and item["rarity"] == "rare"
+    ):
+        pair.append({"id": "pseudo.pseudo_number_of_empty_suffix_mods", "value": {"min": 1}})
+    return pair
+
+
 def _filters(item, wide):
     stats = dict(item["stats"])
     stats["resists"] = sum(stats.get(k, 0) for k in ("fire", "cold", "lightning"))
     equipment = {}
     if stats.get("dps", 0) > 0:
+        if pair := physical_pair(item, wide):
+            equipment["pdps"] = {"min": _minimum(stats["pdps"], wide)}
+            return equipment, pair
         key = "pdps" if stats.get("pdps", 0) >= stats["dps"] * 0.8 else "dps"
         equipment[key] = {"min": _minimum(stats[key], wide)}
         if not wide and stats.get("aps", 0) > 0:
             equipment["aps"] = {"min": math.floor(stats["aps"] * 90) / 100}
         if wide:
             return equipment, []
+    # A high elemental-armour roll is more discriminating than the defence
+    # numbers on this base. Preserve it together with the best secondary mod.
+    elemental = stats.get("elemental_armour", 0) >= 30
     for key, field in (("es", "es"), ("armour", "ar"), ("evasion", "ev"), ("spirit", "spirit")):
+        if elemental:
+            break
         if stats.get(key, 0) > 0 and len(equipment) < 2:
             equipment[field] = {"min": _minimum(stats[key], wide)}
             if wide:
@@ -125,6 +168,9 @@ def _filters(item, wide):
         key=lambda k: stats[k] / _STATS[k][1],
         reverse=True,
     )
+    if "elemental_armour" in options and elemental:
+        options.remove("elemental_armour")
+        options.insert(0, "elemental_armour")
     filters = [
         {"id": _STATS[k][0], "value": {"min": _minimum(stats[k], wide)}}
         for k in options[: 3 - len(equipment)]
@@ -144,9 +190,7 @@ def _groups(stats, wide):
     return [{"type": "and", "filters": stats}]
 
 
-def trade_url(item, league, *, wide=False):
-    if not trade_league(league) or not item.get("identified"):
-        return ""
+def trade_query(item, *, wide=False):
     rarity = item["rarity"]
     types = {"rarity": {"option": rarity}}
     filters = {
@@ -168,18 +212,27 @@ def trade_url(item, league, *, wide=False):
             types["category"] = {"option": category_id}
         if not category_id or not (equipment or stats):
             query["type"] = base
-            if not wide:
+            if not wide and not (equipment or stats):
                 types["ilvl"] = {"min": item["item_level"]}
-    query["stats"] = _groups(stats, wide)
-    payload = json.dumps(
-        {"query": query, "sort": {"price": "asc"}}, ensure_ascii=False, separators=(",", ":")
-    )
-    return (
-        "https://www.pathofexile.com/trade2/search/poe2/"
-        + encode(league, safe="")
-        + "?"
-        + urlencode({"q": payload}, quote_via=encode)
-    )
+    if any(row["id"] == "explicit.stat_1509134228" for row in stats):
+        query["stats"] = [{"type": "and", "filters": stats}]
+    elif stats and stats[0]["id"] == "explicit.stat_3362812763" and wide:
+        query["stats"] = [{"type": "and", "filters": stats[:1]}]
+    else:
+        query["stats"] = _groups(stats, wide)
+    return query
+
+
+def trade_url(item, league, *, wide=False):
+    if not trade_league(league) or not item.get("identified") or item.get("kind") == "unknown":
+        return ""
+    # The December 1.0 trade UI drops filters in ?q={query:...,sort:...}.
+    # Use the same stateless share path as the site's Search button. Only
+    # include search fields, never a private note, account or copied card.
+    query = trade_query(item, wide=wide)
+    payload = json.dumps(query, ensure_ascii=False, separators=(",", ":")).encode()
+    share = base64.urlsafe_b64encode(gzip.compress(payload, mtime=0)).rstrip(b"=").decode("ascii")
+    return "https://www.pathofexile.com/trade2/search/poe2/" + encode(league, safe="") + "/" + share
 
 
 @dataclass(frozen=True)

@@ -650,6 +650,28 @@ class Session:
         merged = self.checks | additions
         if merged == self.checks:
             return True
+        return self._store_checks(merged)
+
+    def review_atlas_log(self, context, events, selected, *, explore, monolith):
+        """Commit only reviewed differences. A missing log line is never a refund."""
+        if self.awaiting_hero or not self.snap.get("character_confirmed") or self.context != context:
+            return False
+        if events != atlas_passives.journal_changes(self) or not set(selected) <= events.keys():
+            return False
+        merged = self.checks.copy()
+        for skill in selected:
+            key = atlas_passives.BY_ID[skill].key
+            if events[skill][0]:
+                merged[key] = True
+            else:
+                merged.pop(key, None)
+        if explore:
+            merged["atlas_explore"] = True
+        if monolith:
+            merged["atlas_gate.monolith"] = True
+        return merged == self.checks or self._store_checks(merged)
+
+    def _store_checks(self, merged):
         old = self.checks
         self.player["checks"] = self.checks = merged
         if not self.save():

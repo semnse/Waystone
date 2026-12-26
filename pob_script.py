@@ -28,6 +28,7 @@ local json = require("dkjson")
 local keys = {"CombinedDPS","AverageDamage","Life","EnergyShield","Armour","Evasion","HitChance",
   "TotalEHP","PhysicalMaximumHitTaken","FireMaximumHitTaken","ColdMaximumHitTaken",
   "LightningMaximumHitTaken","ChaosMaximumHitTaken","MovementSpeedMod","SpiritUnreserved",
+  "ManaPerSecondCost","ManaRegenRecovery","ManaLeechRateTotal","ManaUnreserved",
   "FireResist","ColdResist","LightningResist","ChaosResist","Str","Dex","Int","ReqStr","ReqDex","ReqInt"}
 local function snapshot(o)
     local result = {}

@@ -37,8 +37,10 @@ import impact_view
 import journey as j
 import library
 import local_choice
+import loot_batch
 import loot_market
 import loot_prices
+import loot_view
 import pob_client
 import pob_connect
 import pob_start
@@ -108,6 +110,7 @@ class Window(QMainWindow):
         self.treefilter = self.act_choice = 0
         self.atlas_page = -1
         self.atlas_dialog = None
+        self.atlas_log_dialog = None
         self.quest_filter = "all"
         self.pinned = False
         self.panel_override = None
@@ -128,7 +131,7 @@ class Window(QMainWindow):
         tabs.addWidget(self.brandbox)
         tabs.addSpacing(22)
         self.tabs = []
-        marks = ["home", "tree", "gem", "gear", "map", "settings", "book"]
+        marks = ["home", "tree", "gem", "gear", "map", "settings", "book", "drops"]
         for i, label in enumerate(TABS):
             tab = with_icon(btn(label, lambda n=i: self.go(n), "tab"), marks[i], size=21)
             tab.setCheckable(True)
@@ -137,7 +140,9 @@ class Window(QMainWindow):
             self.tabs.append(tab)
             if i == 5:
                 tabs.addStretch()
-            if i == 6:
+            if i == loot_view.PAGE:
+                tabs.insertWidget(tabs.indexOf(self.tabs[3]) + 1, tab)
+            elif i == 6:
                 tabs.insertWidget(tabs.count() - 2, tab)
             else:
                 tabs.addWidget(tab)
@@ -167,6 +172,7 @@ class Window(QMainWindow):
         backend = point_compare.GameCopy(int(self.winId())) if self.keys else None
         self.point = point_compare.PointCompare(self, backend)
         self.kit = wardrobe.ManualCopy(self)
+        self.drops = loot_view.Collector(self)
         self.overlay = Overlay(self)
         self.calculator = pob_client.Calculator(self)
         self.prices = loot_prices.Prices(self)
@@ -346,8 +352,9 @@ class Window(QMainWindow):
             self.help.setText("Горячие клавиши выключены")
         else:
             inspect, save, toggle, cycle = self.hot
+            action = "В добычу" if self.s.data.get("quick_loot") else "Сравнить"
             self.help.setText(
-                f"{inspect}  Сравнить      {save}  Надето      {toggle}  Панель      {cycle}  Вид"
+                f"{inspect}  {action}      {save}  Надето      {toggle}  Панель      {cycle}  Вид"
             )
 
     def refresh_screen(self, keep=True):
@@ -373,6 +380,7 @@ class Window(QMainWindow):
             views.campaign,
             views.settings,
             library.guide_library,
+            loot_view.page,
         )[self.page]
         renderer(self, body)
         body.addStretch()
@@ -427,7 +435,12 @@ class Window(QMainWindow):
             self.point.cancel()
             if self.atlas_dialog is not None:
                 self.atlas_dialog.reject()
+            if self.atlas_log_dialog is not None:
+                self.atlas_log_dialog.reject()
             self.kit.discard()
+            self.drops.discard()
+            for dialog in self.findChildren(loot_view.PriceDialog):
+                dialog.reject()
             if self.guide_sync.dialog:
                 self.guide_sync.dialog.reject()
             for dialog in self.findChildren(tier_view.TierDialog):
@@ -516,7 +529,11 @@ class Window(QMainWindow):
                 self.refresh_hotkeys()
                 if self.keys.busy:
                     self.overlay.refresh()
-        show = self.atlas_dialog is None and (self.panel_enabled if self.game else self.pinned)
+        show = (
+            self.atlas_dialog is None
+            and self.atlas_log_dialog is None
+            and (self.panel_enabled if self.game else self.pinned)
+        )
         if self.overlay.isVisible() != show:
             self.overlay.setVisible(show)
             if show:
@@ -533,11 +550,12 @@ class Window(QMainWindow):
     def close_hud(self):
         self.point.cancel()
         self.kit.stop()
+        self.drops.stop()
         self.pinned = False
         if self.game:
             self.panel_override = False
         self.overlay.clear()
-        if self.page in (3, 5):
+        if self.page in (3, 5, loot_view.PAGE):
             self.refresh_screen()
 
     def reset_panel(self):
@@ -575,13 +593,24 @@ class Window(QMainWindow):
                 self.pinned = False
                 self.point.cancel()
                 self.kit.stop()
+                self.drops.stop()
                 self.overlay.dismiss()
         if key == "hud_auto_dock":
             self.overlay.dock_override = None
         self.refresh_screen()
 
     def shortcut(self, action, shifted=False):
-        if self.atlas_dialog is not None:
+        if isinstance(
+            QApplication.activeModalWidget(), (loot_view.PriceDialog, views.guide_check.GuideCheck)
+        ):
+            return
+        if self.atlas_dialog is not None or self.atlas_log_dialog is not None:
+            return
+        if self.drops.active and action in ("save", "inspect", "atlas_scan"):
+            self.drops.finish()
+            self.overlay.notice(
+                "Сбор остановлен\nКарточки в «Добыче». Для сравнения нажми клавишу ещё раз.", kind="batch"
+            )
             return
         if action == "atlas_scan":
             self.capture_atlas()
@@ -602,7 +631,7 @@ class Window(QMainWindow):
                 self.pinned = True
             self.visibility()
         else:
-            self.clip(action, shifted)
+            self.clip(action, shifted, from_key=True)
 
     def source(self):
         if self.s.stage:
@@ -705,7 +734,14 @@ class Window(QMainWindow):
     def capture_atlas(self):
         """A manual keypress reads one visible game window. No polling, retry or desktop fallback."""
         backend = self.point.backend
-        if backend is None or QApplication.activeModalWidget() or self.atlas_dialog or self.kit.active:
+        if (
+            backend is None
+            or QApplication.activeModalWidget()
+            or self.atlas_dialog
+            or self.atlas_log_dialog
+            or self.kit.active
+            or self.drops.active
+        ):
             return
         if not self.player_ready() or not self.s.snap.get("character_confirmed"):
             self.overlay.notice("Сначала подтверди героя в Waystone.", "warn")
@@ -730,7 +766,12 @@ class Window(QMainWindow):
             self.visibility()
 
     def atlas_from_file(self):
-        if self.atlas_dialog or not self.player_ready() or not self.s.snap.get("character_confirmed"):
+        if (
+            self.atlas_dialog
+            or self.atlas_log_dialog
+            or not self.player_ready()
+            or not self.s.snap.get("character_confirmed")
+        ):
             self.notice_text, self.notice_tone = "Сначала подтверди героя для импорта Atlas.", "warn"
             self.refresh_screen()
             return
@@ -751,6 +792,7 @@ class Window(QMainWindow):
     def review_atlas(self, image, context):
         if (
             self.atlas_dialog
+            or self.atlas_log_dialog
             or not self.player_ready()
             or self.s.context != context
             or not self.s.snap.get("character_confirmed")
@@ -770,7 +812,25 @@ class Window(QMainWindow):
 
     def atlas_closed(self):
         self.atlas_dialog = None
+        self.atlas_log_dialog = None
         self.visibility()
+
+    def atlas_from_log(self):
+        if (
+            self.atlas_dialog
+            or self.atlas_log_dialog
+            or not self.player_ready()
+            or not self.s.snap.get("character_confirmed")
+        ):
+            return
+        self.point.cancel()
+        dialog = atlas_review.LogReview(self)
+        if self.testing:
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        self.atlas_log_dialog = dialog
+        dialog.finished.connect(self.atlas_closed)
+        self.visibility()
+        dialog.open()
 
     def atlas_tree_page(self, page=-1):
         self.act_choice = -2
@@ -1199,6 +1259,7 @@ class Window(QMainWindow):
 
     def open_kit(self):
         self.point.cancel()
+        self.drops.stop()
         if not self.player_ready():
             return
         self.kit.stop()
@@ -1257,7 +1318,7 @@ class Window(QMainWindow):
         self.gear_link.clear()
         self.refresh_screen()
 
-    def clip(self, action, shift=False):
+    def clip(self, action, shift=False, *, from_key=False):
         self.point.cancel()
         # One read in direct response to a button or WM_HOTKEY only.
         if self.kit.active:
@@ -1266,13 +1327,27 @@ class Window(QMainWindow):
                     self.kit.add(QApplication.clipboard().text(), shift)
                 return
             self.kit.stop()
-        self.inspect(QApplication.clipboard().text(), action == "save", shift)
+        self.inspect(
+            QApplication.clipboard().text(),
+            action == "save",
+            shift,
+            expected_context=self.s.context
+            if from_key and self.s.data.get("quick_loot") and action == "inspect" and not shift
+            else None,
+        )
 
-    def inspect(self, text, save=False, second=False, *, expected_context=None):
+    def inspect(self, text, save=False, second=False, *, expected_context=None, full=False):
         self.point.cancel()
         self.poll()
         if expected_context is not None and self.s.context != expected_context:
             return
+        if not save:
+            self.drops.priced = None
+        if not save and not full and not self.s.awaiting_hero and isinstance(text, str):
+            multiple = bool(loot_batch.START.search(text, 1)) and bool(loot_batch.START.match(text))
+            if multiple or (expected_context is not None and self.s.data.get("quick_loot")):
+                self.drops.quick(text)
+                return
         try:
             if not self.s.examine(text, second, saving=save):
                 return
@@ -1282,6 +1357,17 @@ class Window(QMainWindow):
             self.notice_text = ""
             self.overlay.compare()
         except ValueError as e:
+            if (
+                not save
+                and not full
+                and not self.s.awaiting_hero
+                and isinstance(text, str)
+                and len(text) <= 24000
+            ):
+                row = loot_batch.read_entry(text, 1)
+                if row.item and row.item["kind"] in ("trap", "jewel"):
+                    self.drops.quick(text)
+                    return
             if expected_context is not None:
                 self.point.fail(str(e))
                 return
@@ -1411,6 +1497,7 @@ class Window(QMainWindow):
         self.point.cancel()
         self.guide_sync.close()
         self.kit.discard()
+        self.drops.discard()
         # The panel is a separate native window. Its notification timer must
         # not outlive the header buttons of the main window.
         self.overlay.dismiss()

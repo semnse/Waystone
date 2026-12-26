@@ -32,6 +32,8 @@ _CLASSES = {
     "buckler": ("Offhand1", "bucklers|buckler|баклеры|баклер"),
     "quiver": ("Offhand1", "quivers|quiver|колчаны|колчан"),
     "focus": ("Offhand1", "foci|focus|focuses|фокусы|фокус"),
+    "targe": ("Offhand1", "targes|targe|тарчи|тарч"),
+    "tower_shield": ("Offhand1", "tower shields|tower shield|башенные щиты|башенный щит"),
     "sword2": (
         "Weapon1",
         "two hand swords|two handed swords|two hand sword|two handed sword|двуручные мечи|двуручный меч",
@@ -57,7 +59,17 @@ _CLASSES = {
     "claw": ("Weapon1", "claws|когти"),
     "flail": ("Weapon1", "flails|цепы"),
 }
-_CLASS_INDEX = {alias: (kind, slot) for kind, (slot, names) in _CLASSES.items() for alias in names.split("|")}
+# _CLASSES is also the list of valid equipment targets for F6/import.
+# Loot-only types must not be assigned an arbitrary equipment slot.
+LOOT_ONLY = {
+    "trap": ("Trap", "traps|trap|ловушки|ловушка"),
+    "jewel": ("Jewel", "jewels|jewel|самоцветы|самоцвет"),
+}
+_CLASS_INDEX = {
+    alias: (kind, slot)
+    for kind, (slot, names) in (_CLASSES | LOOT_ONLY).items()
+    for alias in names.split("|")
+}
 DUAL_WIELD = frozenset({"dagger", "sword1", "mace1", "axe1"})
 _RARITY = {
     "normal": "normal",
@@ -692,7 +704,8 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
         re.fullmatch(r"unidentified|не ?опознан(?:о|а|ный|ная|ное)?|не ?опознаны", line) for line in body
     )
     flask_bonuses = {}
-    stats, bad_header = _properties(headers, slot, kind, flask_bonuses, gaps)
+    stat_slot = "Weapon1" if kind == "trap" else slot
+    stats, bad_header = _properties(headers, stat_slot, kind, flask_bonuses, gaps)
     if bad_header and slot == "Flask1":
         gaps.append("header")
     if any(h.startswith(("runic ward:", "руническая защита:")) for h in headers):
@@ -702,7 +715,7 @@ def parse_item(text: str, *, include_mod_lines: bool = False) -> dict:
         gaps.append("hidden")
     if identified and slot != "Unknown":
         _, unknown = _modifiers(
-            stats, lines[sep + 2 + index : sep + 1 + end], slot, flask_bonuses, requirements, gaps=gaps
+            stats, lines[sep + 2 + index : sep + 1 + end], stat_slot, flask_bonuses, requirements, gaps=gaps
         )
         if not stats:
             gaps.append("no_stats")

@@ -214,6 +214,11 @@ def loot_header(window, result):
         worn=loot.matches_worn(item, s.items),
         alternative=alternative,
     )
+    priced = window.drops.priced
+    if offer.kind == "market" and priced and priced.item is item:
+        manual = priced.plan(s.items, window.prices.league)
+        if manual.kind == "sell":
+            return loot.Plan("asking", manual.title, manual.reason)
     if (
         offer.kind == "market"
         and window.prices.pending == (window.prices.league, loot_market.category(item))
@@ -227,7 +232,7 @@ def loot_title(plan, decision, role, waiting):
     if waiting:
         return txt("Считаю замену…", role, True, GOLD)
     label = plan.title if plan else decision["title"]
-    colors = {"market": GOLD, "sell": MINT, "loading": GOLD}
+    colors = {"market": GOLD, "sell": MINT, "asking": MINT, "loading": GOLD}
     color = colors.get(plan.kind if plan else "", COLOR[decision["tone"]])
     return txt(label, role, True, color)
 
@@ -264,7 +269,7 @@ def loot_line(window, result, plan, compact=False):
 
 
 def trade_button(window, result, plan):
-    if not plan or plan.kind not in ("market", "sell", "loading") or not window.prices.league:
+    if not plan or plan.kind not in ("market", "sell", "loading", "asking") or not window.prices.league:
         return None
     search = btn(
         "Аналоги",
@@ -394,6 +399,10 @@ def model_grid(s, col, result):
         ("MovementSpeedMod", "Скорость бега"),
         ("HitChance", "Шанс попадания"),
         ("SpiritUnreserved", "Свободный дух"),
+        ("ManaUnreserved", "Свободная мана"),
+        ("ManaPerSecondCost", "Расход маны / с"),
+        ("ManaRegenRecovery", "Восст. маны / с"),
+        ("ManaLeechRateTotal", "Похищение маны / с"),
     ]
     for key, label in fields:
         before = base.get(key)
@@ -422,9 +431,12 @@ def model_grid(s, col, result):
                         else signed(d) + "%"
                     )
                     text += "  " + change
-                    color = MINT if after > before else COLOR["bad"]
+                    better = after < before if key == "ManaPerSecondCost" else after > before
+                    color = MINT if better else COLOR["bad"]
             grid.addWidget(txt(text, "strong", True, color), n, i)
     col.addLayout(grid)
+    if note := fitting.mana_note(model["after"]):
+        col.addWidget(txt("После замены   ·   " + note, "caption", True, GOLD))
     if model.get("spirit_note"):
         col.addWidget(txt(model["spirit_note"], "caption", True, GOLD))
     col.addWidget(

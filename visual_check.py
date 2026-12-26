@@ -220,7 +220,7 @@ class Review:
                 case_log.write_bytes(log.read_bytes())
             with hidden(tmp / prefix, planner, case_log) as win:
                 win.resize(*size)
-                if len(win.tabs) != 7:
+                if len(win.tabs) != 8:
                     self.issue(prefix, "tab_count", actual=len(win.tabs))
                 for index, tab in enumerate(win.tabs):
                     tab.click()

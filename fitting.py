@@ -218,6 +218,19 @@ def signed(value):
     return swap.number(value).replace("-", "−")
 
 
+def mana_note(stats):
+    cost = stats.get("ManaPerSecondCost")
+    regen = stats.get("ManaRegenRecovery")
+    if cost is None or regen is None or cost <= 0 or regen >= cost:
+        return ""
+    extra = stats.get("ManaLeechRateTotal")
+    leech = f" Похищение по модели {extra:.1f}/с." if extra is not None else ""
+    return (
+        f"Мана · расход {cost:.1f}/с, восстановление {regen:.1f}/с. "
+        f"Одной регенерации не хватает на {cost - regen:.1f}/с.{leech} Учитывай фласку."
+    )
+
+
 def apply_model(result, item, slot, reply, goal="damage"):
     """Prefer risks to any gain. Compare only the selected skill and its current form."""
     data = reply.get("slots", {}).get(slot)

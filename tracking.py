@@ -6,6 +6,8 @@ from collections import deque
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
+from atlas_ids import CLIENT_IDS
+
 
 def _steam_roots():
     if os.name != "nt":
@@ -70,6 +72,13 @@ _HEADER = re.compile(_DATE + r" \d+ [0-9a-fA-F]+ \[(INFO|DEBUG) Client (\d+)\] (
 _LOGIN = re.compile(r"Connected to [\w.-]+\.login\.pathofexile2\.com in \d+ms\.")
 _LEVEL = re.compile(r": (\w{1,64}) \(([\w'’ -]{1,64})\) is now level ([1-9]\d?|100)\.?")
 _SKILL = re.compile(r"Successfully (un)?allocated passive skill id: ([\w.+-]{1,160}), name: (.{1,160})")
+
+
+def character_node(key):
+    """Exclude core Atlas and Genesis crafting trees, including legacy caches."""
+    return key not in CLIENT_IDS and not (isinstance(key, str) and key.startswith("BrequelTree"))
+
+
 _AREA = re.compile(r'Generating level (\d{1,3}) area "([\w./-]{1,160})" with seed \d+')
 _LOADED = re.compile(r"\[LOADING SCREEN\] \((.{1,160})\) Duration = [\d.]+ seconds?")
 _SCENE = re.compile(r"\[SCENE\] Set Source \[([^\[\]]{1,160})\]")
@@ -128,6 +137,9 @@ class Tracker:
         self._checkpoint = None
         self._mtime = 0
         self._profiles = {}
+        # Account/league context is absent from these messages. Never assign
+        # them to the last hero, or send them to PoB as character passives.
+        self._atlas: dict[int, tuple[bool, str]] = {}
         self._profile = _Profile()
         self._pending = []
         self._confirmed = self._manual = False
@@ -241,6 +253,12 @@ class Tracker:
             self._level_up(stamp, match[1], match[2], int(match[3]))
         elif match := _SKILL.fullmatch(body):
             refund, key, label = match.groups()
+            if key in CLIENT_IDS:
+                self._atlas[CLIENT_IDS[key]] = (not refund, stamp)
+                self._record(stamp, ("Атлас · снят " if refund else "Атлас · взят ") + label)
+                return
+            if not character_node(key):
+                return
             self._change("skill", key, None if refund else label)
             action = "Снят узел" if refund else "Взят узел"
             self._record(stamp, f"{action} «{label}»")
@@ -281,6 +299,7 @@ class Tracker:
             "area_id": self._area_id,
             "area_level": self._area_level,
             "passives": profile.passives,
+            "atlas_log": self._atlas.copy() if not error else {},
             "visited": list(profile.visited),
             "area_ids": list(profile.area_ids),
             "rewards": profile.rewards,

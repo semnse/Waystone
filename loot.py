@@ -1,9 +1,14 @@
 """Choose what to do with a find, independently of the stored vote or a call to F6."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import gear
-from loot_market import Quote
+
+if TYPE_CHECKING:
+    from loot_market import Quote
 
 
 @dataclass(frozen=True)

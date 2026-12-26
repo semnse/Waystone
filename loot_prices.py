@@ -138,9 +138,10 @@ class Prices:
 
     def sync(self):
         s = self.window.s
-        self.league = league_for(s) if s.candidate else ""
+        self.league = league_for(s) if s.candidate or self.window.drops.book.rows else ""
         if (
-            not self.league
+            not s.candidate
+            or not self.league
             or self.pending
             or self.window.testing
             or not s.data.get("loot_prices", True)

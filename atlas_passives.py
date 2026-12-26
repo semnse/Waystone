@@ -648,6 +648,53 @@ def unlocked(checks):
     return gates
 
 
+# A post-Monolith route for mapping. Only change precedence and the preferred
+# incoming edge. The same checked nodes belong to all routes.
+EXPLORATION = (
+    39067,
+    33910,
+    17096,
+    9153,
+    58856,
+    50672,
+    2427,
+    62781,
+    35678,
+    35272,
+    45829,
+    30270,
+    54245,
+    64675,
+    28472,
+    33009,
+    5401,
+    49430,
+    17073,
+    45387,
+)
+
+
+def exploration_order(order):
+    by_id = {n.skill: n for n in order}
+    by_id[45829] = replace(
+        by_id[45829],
+        pick="Every second map completed",
+        why="Каждая вторая карта добавляет фрагмент силы для цитадели. Без штрафа к свойствам Tablets.",
+    )
+    for key, parent in ((28472, 45829), (5401, 28472), (49430, 28472)):
+        by_id[key] = replace(by_id[key], parent=parent)
+    return tuple(by_id[k] for k in EXPLORATION) + tuple(n for n in order if n.skill not in EXPLORATION)
+
+
+def journal_changes(s):
+    events = s.snap.get("atlas_log", {})
+    return {
+        key: record
+        for key, record in events.items()
+        if key in BY_ID and bool(s.checks.get(BY_ID[key].key)) != record[0]
+    }
+
+
 @dataclass(frozen=True)
 class Advice:
     title: str
@@ -658,6 +705,27 @@ class Advice:
     next_node: Node | None
     waiting: Node | None
 
+    def upcoming(self, limit=5):
+        """Preview subsequent choices without awarding points or unlocking gates."""
+        have = set(self.marked)
+        chain = []
+        for _ in range(limit):
+            node = next(
+                (
+                    n
+                    for n in self.order
+                    if n.skill not in have
+                    and (not n.parent or n.parent in have)
+                    and (not n.gate or n.gate in self.gates)
+                ),
+                None,
+            )
+            if not node:
+                break
+            chain.append(node)
+            have.add(node.skill)
+        return chain
+
     @property
     def summary(self):
         if self.next_node:
@@ -666,6 +734,8 @@ class Advice:
 
     @property
     def strategy(self):
+        if self.title == "Исследование":
+            return "После Mountain Mastery открываем города и башни, затем усиливаем горы и сундуки. Выбор мастерства проверь в игре."
         if self.title == "Cyclone":
             return (
                 "Cyclone наносит урон по площади на ходу. Сначала усиливаем Shrines и добавляем "
@@ -676,6 +746,9 @@ class Advice:
 
 def recommend(checks, cyclone=False, source=""):
     order = CYCLONE if cyclone else GENERAL
+    explore = bool(checks.get("atlas_explore"))
+    if explore:
+        order = exploration_order(order)
     marked = frozenset(n.skill for n in order if checks.get(n.key))
     gates = unlocked(checks)
     waiting = candidate = None
@@ -689,7 +762,8 @@ def recommend(checks, cyclone=False, source=""):
             continue
         candidate = node
         break
-    return Advice("Cyclone" if cyclone else "Общий маршрут", source, order, marked, gates, candidate, waiting)
+    title = "Исследование" if explore else "Cyclone" if cyclone else "Общий маршрут"
+    return Advice(title, source, order, marked, gates, candidate, waiting)
 
 
 def for_session(s):

@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QSizePolicy
 
 import atlas_guide
 import atlas_passives
+import guide_check
 import journey as j
 import pob_start
 from artwork import Landscape, with_icon
@@ -33,7 +34,7 @@ from overlay import COMPARE_KEYS, SCALE, TRANSPARENCY, compare_key
 if TYPE_CHECKING:
     from waystone import Window
 
-TABS = ["Сейчас", "Дерево", "Камни", "Вещи", "Кампания", "Настройки", "Мои гайды"]
+TABS = ["Сейчас", "Дерево", "Камни", "Вещи", "Кампания", "Настройки", "Мои гайды", "Добыча"]
 
 
 def section(head, *actions):
@@ -90,6 +91,19 @@ def dashboard(self: "Window", lay):
     s = self.s
     self.pob_connection.panel(lay)
     lay.addWidget(Landscape(s))
+    if not s.awaiting_hero and (s.nav.atlas or s.snap.get("atlas_log")) and s.stage:
+        pending_nodes = len(atlas_passives.journal_changes(s))
+        caption = f"Атлас  ·  сверить {pending_nodes}" if pending_nodes else "Атлас  ·  план"
+        lay.addWidget(
+            row(
+                btn("Добыча за карту", lambda: self.go(7), "primary"),
+                btn(caption, self.open_atlas_tree, "go"),
+                btn("Сверить гайд", lambda: guide_check.show(self), "go")
+                if not s.stage_gap and s.skills
+                else None,
+                None,
+            )
+        )
     if not s.stage:
         box, body = panel("НАЧАЛО РАБОТЫ", gap=13)
         body.addWidget(
@@ -541,6 +555,8 @@ def skills_page(self: "Window", lay):
     pending, verified = j.link_progress(s.skills, s.checks)
     active = len(pending) + len(verified)
     controls = []
+    if active and s.stage:
+        controls.append(self.player_control(btn("Сверить гайд", lambda: guide_check.show(self), "go")))
     if pending:
         controls.append(btn("К связке", self.show_pending_link, "go", "Открыть первую непроверенную связку"))
     controls.append(
@@ -823,7 +839,17 @@ def _atlas_tree(self: "Window", lay):
             select,
         )
     )
-    if self.s.data.get("keys", True):
+    changes = atlas_passives.journal_changes(self.s)
+    if changes:
+        import_button = btn(f"Сверить с журналом   ·   {len(changes)}", self.atlas_from_log, "primary")
+        import_button.setEnabled(bool(self.s.snap.get("character_confirmed")))
+        note = (
+            "Новые отметки и снятые узлы. Перед записью проверь лигу и героя."
+            if import_button.isEnabled()
+            else "Сначала подтверди героя."
+        )
+        lay.addWidget(row(import_button, (txt(note, "caption", True), 1)))
+    elif self.s.data.get("keys", True):
         lay.addWidget(
             txt(
                 f"{self.atlas_hotkey} в игре — один снимок окна PoE 2. Открой основное дерево и убери курсор с узлов. Перед сохранением проверь список.",
@@ -835,7 +861,7 @@ def _atlas_tree(self: "Window", lay):
     box, body = panel(
         "СЛЕДУЮЩИЙ УЗЕЛ", txt(f"Отмечено   {count} / {len(advice.order)}", "gold"), role="hero", gap=6
     )
-    title = f"{advice.order.index(current) + 1}.  {current.name}" if current else advice.summary
+    title = current.name if current else advice.summary
     body.addWidget(txt(title, "section", True))
     if current:
         body.addWidget(txt(current.path_hint, "strong", True, GOLD))
@@ -874,12 +900,31 @@ def _atlas_tree(self: "Window", lay):
     if page < 0:
         page = advice.order.index(current or advice.waiting or advice.order[0]) // 15
     start = page * 15
+    upcoming = advice.upcoming()
+    if len(upcoming) > 1:
+        lay.addWidget(txt("Затем   " + "  →  ".join(n.name for n in upcoming[1:]), "strong", True, MINT))
+    exploring = advice.title == "Исследование"
     heading = (
-        "Cyclone  ·  сначала Shrines и Waystones"
-        if advice.title == "Cyclone"
-        else "Общий маршрут  ·  Strongboxes и Waystones"
+        "Исследование   ·   после Mountain Mastery"
+        if exploring
+        else (
+            "Cyclone  ·  сначала Shrines и Waystones"
+            if advice.title == "Cyclone"
+            else "Общий маршрут  ·  Strongboxes и Waystones"
+        )
     )
-    lay.addWidget(txt(heading, "display", True))
+    lay.addWidget(
+        row(
+            (txt(heading, "display", True), 1),
+            self.player_control(
+                btn(
+                    "Обычный план" if exploring else "После Mountain Mastery",
+                    lambda: self.mark("atlas_explore", not exploring),
+                    "go",
+                )
+            ),
+        )
+    )
     lay.addWidget(txt(advice.strategy, "body", True))
     lay.addWidget(
         txt(

@@ -6,6 +6,7 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
 from PySide6.QtWidgets import QGridLayout, QSizePolicy, QWidget
 
+import fitting
 import gear
 import impact_view
 import journey as j
@@ -279,7 +280,15 @@ def _comparison(window):
     if decision:
         if info := impact_view.loot_line(window, result, plan):
             search = impact_view.trade_button(window, result, plan)
-            col.addWidget(row((info, 1), search) if search else info)
+            price = None
+            if plan and plan.kind in ("market", "asking"):
+                price = btn(
+                    "Ввести цены",
+                    lambda: window.drops.price_current(result),
+                    "go",
+                    "По выборке объявлений в одной валюте",
+                )
+            col.addWidget(row((info, 1), search, price) if price or search else info)
         if check := impact_view.gear_verdict(plan, decision):
             col.addWidget(check)
         why = decision["why"]
@@ -482,6 +491,13 @@ def _fit_controls(window, lay):
         lay.addWidget(
             row((txt(window.calculator.status or "Умение для расчёта", "caption", True), 1), skill, goal)
         )
+        if (
+            window.calculator.owner is model
+            and not s.candidate
+            and s.model_changes() is not None
+            and (note := fitting.mana_note(window.calculator.baseline))
+        ):
+            lay.addWidget(txt(note, "caption", True, GOLD))
     else:
         options = [(impact_view.short(v["name"], 21), v["name"]) for v in s.skills if v["active"]]
         label = "По карточкам · для урона навыка загрузи свой билд PoB2 через «Мой комплект»."

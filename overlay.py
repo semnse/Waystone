@@ -906,7 +906,10 @@ class Overlay(QWidget):
             )
             if advice.next_node:
                 col.addWidget(txt(advice.next_node.path_hint, "small", True))
-            if s.data.get("keys", True):
+            pending = len(atlas_passives.journal_changes(s))
+            if pending:
+                col.addWidget(txt(f"Сверь журнал в Atlas Passive Tree   ·   {pending}", "small", True, GOLD))
+            elif s.data.get("keys", True):
                 col.addWidget(txt(self.main.atlas_hotkey + "  ·  Снимок дерева Atlas", "small", True))
         nearby = nav.nearby
         if (
@@ -1020,9 +1023,9 @@ class Overlay(QWidget):
         if self.mode == 3:
             col.addWidget(
                 row(
-                    btn("Мой комплект", self.main.open_kit, "hudAction"),
+                    btn("Разобрать лут", self.main.drops.review, "hudAction"),
                     None,
-                    txt(f"Сохранено   ·   {len(s.items)}", "caption"),
+                    btn(f"Комплект  ·  {len(s.items)}", self.main.open_kit, "mini", "Открыть надетые вещи"),
                 )
             )
             groups = j.loot(s)
@@ -1139,6 +1142,23 @@ class Overlay(QWidget):
             self._login(content, s)
         elif self.main.kit.active:
             self.main.kit.show(content)
+        elif self.main.drops.active:
+            self.main.drops.show(content)
+        elif takeover and self.kind == "batch":
+            title, *notes = self.message.splitlines()
+            content.addWidget(txt(title, "title", True, MINT))
+            for note in notes:
+                content.addWidget(txt(note, "caption", True))
+            selected = self.main.drops.selected
+            fit = None
+            if selected and selected.item and j.slots_for(selected.item):
+                fit = btn("Примерить", lambda: self.main.drops.compare(selected), "mini")
+            compare_actions = row(
+                btn("Открыть добычу", self.main.drops.review, "hudAction"),
+                fit,
+                None,
+                btn("Скрыть", self.clear, "mini"),
+            )
         elif takeover:
             compare_actions = self._notification(content, s, result)
         elif self.mode in (1, 3):
@@ -1163,11 +1183,11 @@ class Overlay(QWidget):
         col.addWidget(scroll)
         if compare_actions is not None:
             col.addWidget(compare_actions)
-        if self._zone_key and not (self.main.kit.active or takeover):
+        if self._zone_key and not (self.main.kit.active or self.main.drops.active or takeover):
             self._zone_scroll = scroll
             if s.last_task:
                 self._zone_receipt(col, s)
-        if not (s.awaiting_hero or self.main.kit.active or takeover) and s.nav.go:
+        if not (s.awaiting_hero or self.main.kit.active or self.main.drops.active or takeover) and s.nav.go:
             col.addWidget(line())
             arrow = txt("Дальше  →  " + s.nav.go, "gold", True, GOLD)
             arrow.setAccessibleName("Куда дальше")
@@ -1176,10 +1196,22 @@ class Overlay(QWidget):
         inspect, save, _, _ = self.main.hot
         if s.awaiting_hero:
             col.addWidget(txt("При повышении уровня герой определится сам.", "small", True))
-        elif self.main.kit.active:
+        elif self.main.kit.active or self.main.drops.active:
             col.addWidget(row(txt("Ctrl+C", "hudKey"), txt("Добавить вещь в список", "small"), None))
         elif not s.data.get("keys", True):
             col.addWidget(txt("Горячие клавиши выключены в настройках", "small", True))
+        elif self.kind == "batch" and takeover:
+            col.addWidget(txt(f"В партии  ·  {len(self.main.drops.book.rows)} из 64", "small", True))
+        elif s.data.get("quick_loot"):
+            label = inspect if self.main.quick_f5 else "Ctrl+C → " + inspect
+            col.addWidget(
+                row(
+                    txt(label, "hudKey"),
+                    txt("В добычу", "small"),
+                    None,
+                    btn(f"Список  ·  {len(self.main.drops.book.rows)}", self.main.drops.review, "mini"),
+                )
+            )
         elif self.main.quick_f5:
             second = (result and s.slot == "Ring2") or (
                 self.kind == "saved" and s.undo and s.undo[0] == "Ring2"

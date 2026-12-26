@@ -16,6 +16,7 @@ import journey
 import pob_runtime
 import pob_setup
 import wardrobe_import
+from tracking import character_node
 
 KEY = "auto_build"
 WAIT = "Пассивки изменились. Жду свежее дерево от PoB2."
@@ -321,7 +322,8 @@ def restore(s):
         s.attach_build(_relevel(model, s.level), link["set"])
         s.fit_goal = "defence" if link["goal"] == "defence" else "damage"
         m = s.build_model
-        m["passives"] = frozenset(link["nodes"])
+        # Older caches mixed Atlas events with the hero's own passive IDs.
+        m["passives"] = frozenset(filter(character_node, link["nodes"]))
         # A changed slot must be replayed, never silently declared part of the saved XML.
         m["items"] = {
             k: s.items.get(k) if digest(s.items.get(k)) == sig else None for k, sig in link["items"].items()
@@ -396,7 +398,7 @@ def request(s, path, stamp):
     ):
         s.sync_notice = "Уровень в PoB2 и журнале различается. Жду обновление."
         return None
-    old = set(link["nodes"])
+    old = set(filter(character_node, link["nodes"]))
     added, removed = set(s.known) - old, old - set(s.known)
     if stamp[3] < link.get("accepted", 0) or not s.build_model:
         raise ValueError

@@ -38,6 +38,18 @@ LOADED = event("[LOADING SCREEN] (The Drowned City) Duration = 2.46405 seconds")
 
 
 class TrackerTests(unittest.TestCase):
+    def test_genesis_is_not_a_character_or_core_atlas_node(self):
+        s = self.feed(
+            OPEN,
+            LOGIN,
+            level(),
+            skill("BrequelTreeRings23", "Hand in the Grave"),
+            skill("BrequelTreeBelts1_"),
+            skill("duelist102", "Reduced Movement Penalty"),
+        )
+        self.assertEqual(set(s["passives"]), {"duelist102"})
+        self.assertFalse(s["atlas_log"])
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory(dir=ROOT / "tests")
         self.addCleanup(directory.cleanup)
@@ -48,6 +60,24 @@ class TrackerTests(unittest.TestCase):
         with self.path.open("ab") as file:
             file.writelines(records)
         return self.tracker.poll()
+
+    def test_atlas_events_are_not_hero_passives_and_respect_refunds_and_rotation(self):
+        before = self.feed(
+            OPEN,
+            skill("RedCityNotable1", "Civil Turmoil"),
+            LOGIN,
+            level(),
+            skill("ordinary", "Civil Turmoil"),
+            skill("RedTowerNotable_", "Spires"),
+            event(": Another: Successfully allocated passive skill id: YellowBiomeMultichoice4, name: Test"),
+        )
+        self.assertEqual(set(before["atlas_log"]), {39067, 33910})
+        self.assertEqual(before["passives"], {"ordinary": "Civil Turmoil"})
+        after = self.feed(skill("RedCityNotable1", "Civil Turmoil", True))
+        self.assertFalse(after["atlas_log"][39067][0])
+        self.assertTrue(before["atlas_log"][39067][0])
+        self.path.write_bytes(OPEN)
+        self.assertEqual(self.tracker.poll()["atlas_log"], {})
 
     def test_area_level_is_separate_and_acts_are_not_zones(self):
         before = self.feed(OPEN, LOGIN, AREA, scene("(null)"), scene("Act 3"))

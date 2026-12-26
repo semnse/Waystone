@@ -1031,6 +1031,29 @@ def selection_check(w, capture):
     assert s.set_sheet(original)
 
 
+def loot_batch_check(w, capture):
+    """Exercise the packaged loot tab, with no clipboard, network or profile edits."""
+    import loot_batch
+    import loot_view
+
+    stock = dict(w.s.items)
+    w.inspect(NEW + "\n" + BLADE + "\n" + ring("Example", 85))
+    assert w.page == loot_view.PAGE
+    book = w.drops.book
+    assert len(book.rows) == 3
+    assert book.rows[0].item and book.rows[0].item["name"] == "Dusk Sever"
+    assert book.rows[1].item and book.rows[1].item["name"] == "Oak Edge"
+    capture(w, "batch")
+    row = book.rows[2]
+    row.offer = loot_batch.price_sample("5 8 40", "Exalted Orb", w.prices.league)
+    w.drops.choose(row)
+    assert "8 Exalted" in w.drops.plan(row).title
+    capture(w, "batch-price")
+    w.drops.discard()
+    w.overlay.dismiss()
+    assert w.s.items == stock
+
+
 def rehearse(app, cls, planner, out):
     out.mkdir(exist_ok=True, parents=True)
     errors = []
@@ -1079,6 +1102,8 @@ def rehearse(app, cls, planner, out):
         w.resize(1150, 865)
         if not s.snap["character_confirmed"] and s.snap["name"]:
             w.confirm()
+        if synthetic:
+            loot_batch_check(w, capture)
         w.inspect(BLADE, True)
         assert s.items["Weapon1"]["stats"]["pdps"] == 56
         w.inspect(NEW)

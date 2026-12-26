@@ -278,6 +278,8 @@ class Capture:
             return
         info = dict(hint or {})
         if info.get("desecrated"):
+            if info.get("kind") in ("prefix", "suffix"):
+                info["affix_side"] = info["kind"]
             info["kind"] = "desecrated"
         text = untag(original, info)
         form = shape(text)

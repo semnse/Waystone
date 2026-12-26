@@ -7,8 +7,94 @@ from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QDialog, QFrame, QScrollArea, QVBoxLayout, QWidget
 
 import atlas_scan
-from atlas_passives import BY_ID
+from atlas_passives import BY_ID, journal_changes, unlocked
 from design import GOLD, MINT, MUTED, ElidedLabel, btn, check, frame, line, row, txt
+
+
+class LogReview(QDialog):
+    """Preview independent log observations, including events without hero attribution."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.setWindowTitle("Waystone · Атлас из журнала")
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.resize(640, 560)
+        self.owner = window
+        s = window.s
+        self.context = s.context
+        self.events = journal_changes(s)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(20, 18, 20, 18)
+        outer.setSpacing(10)
+        outer.addWidget(txt("Атлас   /   " + str(self.context[0]), "section", True))
+        outer.addWidget(
+            txt(
+                "В Client.txt могут быть другие герои и лиги. Сверь узлы. Варианты мастерств в журнале не видны. Снятые узлы исключаются только по твоей отметке.",
+                "caption",
+                True,
+            )
+        )
+        self.status = txt("", "strong", True, MINT)
+        self.boxes = {}
+        outer.addWidget(
+            row(
+                (self.status, 1),
+                btn("Выбрать новые", lambda: self.choose(True), "mini"),
+                btn("Снять выбор", lambda: self.choose(False), "mini"),
+            )
+        )
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        panel, body = frame("panel", 12, 8)
+        for key, (take, stamp) in sorted(self.events.items(), key=lambda pair: pair[1][1], reverse=True):
+            box = check(("Добавить   " if take else "Убрать   ") + BY_ID[key].name, take, self.tally)
+            self.boxes[key] = box
+            body.addWidget(row((box, 1), txt(stamp[5:16], "small", color=MUTED)))
+        body.addStretch()
+        scroll.setWidget(panel)
+        outer.addWidget(scroll, 1)
+        self.gate = check("Подтверждаю победу в Burning Monolith", False, self.tally)
+        self.gate.setVisible("monolith" not in unlocked(s.checks))
+        self.route = check("План на 20 очков после Mountain Mastery", False, self.tally)
+        self.route.setVisible(not s.checks.get("atlas_explore"))
+        outer.addWidget(self.gate)
+        outer.addWidget(self.route)
+        self.save_btn = btn("Применить", self.apply, "primary")
+        self.save_btn.setAutoDefault(False)
+        cancel = btn("Отмена", self.reject, "ghost")
+        cancel.setDefault(True)
+        outer.addWidget(
+            row(txt("Изменятся только отметки Waystone.", "caption"), None, cancel, self.save_btn)
+        )
+        self.tally()
+
+    def choose(self, additions):
+        for key, box in self.boxes.items():
+            box.setChecked(additions and self.events[key][0])
+
+    def tally(self):
+        count = sum(box.isChecked() for box in self.boxes.values())
+        self.status.setText(f"Выбрано   {count} из {len(self.events)}")
+        self.save_btn.setEnabled(bool(count or self.route.isChecked() or self.gate.isChecked()))
+
+    def apply(self):
+        window = self.owner
+        if not window.player_ready() or window.s.context != self.context:
+            self.reject()
+            return
+        selected = {k for k, b in self.boxes.items() if b.isChecked()}
+        if not window.s.review_atlas_log(
+            self.context,
+            self.events,
+            selected,
+            explore=self.route.isChecked(),
+            monolith=self.gate.isChecked(),
+        ):
+            self.status.setText(window.s.warning or "Журнал изменился. Открой сверку заново.")
+            return
+        self.accept()
+        window.atlas_tree_page()
 
 
 class Preview(QWidget):

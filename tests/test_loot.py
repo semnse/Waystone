@@ -1,5 +1,7 @@
 """One recommendation for the find. No game, personal profiles, network or clipboard."""
 
+import base64
+import gzip
 import json
 import sys
 import tempfile
@@ -21,6 +23,13 @@ from rehearsal import BLADE, fixture, ring
 from visual_check import hidden, settle
 
 LEAGUE = "Test League"
+
+
+def shared_query(url):
+    token = urlsplit(url).path.rsplit("/", 1)[1]
+    return json.loads(gzip.decompress(base64.urlsafe_b64decode(token + "===")))
+
+
 UNIQUE = ring("Example", 30).replace("Rarity: Rare", "Rarity: Unique")
 RICH = ring("Rare", 110) + "\n+34% to Fire Resistance\n+37% to Cold Resistance\n+28 to Strength"
 
@@ -88,14 +97,14 @@ class PriceEvidence(unittest.TestCase):
 
     def test_ready_trade_query_never_includes_rare_name_notes_or_raw_text(self):
         url = market.trade_url(card(RICH + "\nNote: PRIVATE"), LEAGUE)
-        self.assertTrue(url.startswith("https://www.pathofexile.com/trade2/search/poe2/Test%20League?"))
-        data = json.loads(parse_qs(urlsplit(url).query)["q"][0])
-        self.assertNotIn("PRIVATE", url)
-        self.assertNotIn("name", data["query"])
-        self.assertEqual(
-            data["query"]["filters"]["type_filters"]["filters"]["category"]["option"], "accessory.ring"
-        )
-        stats = {x["id"]: x["value"]["min"] for group in data["query"]["stats"] for x in group["filters"]}
+        self.assertTrue(url.startswith("https://www.pathofexile.com/trade2/search/poe2/Test%20League/"))
+        data = shared_query(url)
+        self.assertNotIn("PRIVATE", str(data))
+        self.assertNotIn("name", data)
+        self.assertNotIn("query", data)
+        self.assertEqual(data["status"]["option"], "securable")
+        self.assertEqual(data["filters"]["type_filters"]["filters"]["category"]["option"], "accessory.ring")
+        stats = {x["id"]: x["value"]["min"] for group in data["stats"] for x in group["filters"]}
         self.assertGreater(stats["pseudo.pseudo_total_elemental_resistance"], 50)
         self.assertIn("pseudo.pseudo_total_life", stats)
         self.assertEqual(market.trade_url(card(EN), LEAGUE), market.trade_url(card(RU), LEAGUE))
@@ -104,8 +113,8 @@ class PriceEvidence(unittest.TestCase):
 
     def test_weapon_uses_attack_properties_not_only_a_name(self):
         url = market.trade_url(card(BLADE), LEAGUE)
-        data = json.loads(parse_qs(urlsplit(url).query)["q"][0])
-        filters = data["query"]["filters"]
+        data = shared_query(url)
+        filters = data["filters"]
         self.assertEqual(filters["type_filters"]["filters"]["category"]["option"], "weapon.twosword")
         self.assertGreater(filters["equipment_filters"]["filters"]["pdps"]["min"], 40)
         self.assertNotIn("Oak", url)
@@ -113,7 +122,7 @@ class PriceEvidence(unittest.TestCase):
     def test_smart_search_requires_the_leading_stat_and_one_supporting_roll(self):
         def query(text, wide):
             url = market.trade_url(card(text), LEAGUE, wide=wide)
-            return json.loads(parse_qs(urlsplit(url).query)["q"][0])["query"]
+            return shared_query(url)
 
         close = query(RICH, False)
         wide = query(RICH, True)
@@ -179,16 +188,14 @@ class FindWindow(unittest.TestCase):
             self.assertEqual(len(choices), 1)
             choices[0].click()
             url = bytes(self.opener.call_args.args[0].toEncoded()).decode()
-            self.assertIn("pseudo.pseudo_total_life", parse_qs(urlsplit(url).query)["q"][0])
+            self.assertIn("pseudo.pseudo_total_life", str(shared_query(url)))
         self.assertEqual(self.opener.call_count, 2)
         wide = next(
             b for b in self.w.overlay.findChildren(QPushButton) if b.isVisible() and b.text() == "Шире"
         )
         wide.click()
         url = bytes(self.opener.call_args.args[0].toEncoded()).decode()
-        self.assertEqual(
-            json.loads(parse_qs(urlsplit(url).query)["q"][0])["query"]["stats"][0]["value"]["min"], 2
-        )
+        self.assertEqual(shared_query(url)["stats"][0]["value"]["min"], 2)
         self.assertEqual(before, self.w.s.path.read_bytes())
         self.assertFalse(self.w.s.history)
 
