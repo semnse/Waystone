@@ -1330,6 +1330,20 @@ def settings(self: "Window", lay):
     box, b = panel("ЦЕНЫ НАХОДОК")
     b.addWidget(
         check(
+            f"Искать цену через Exiled Exchange 2 по {self.hot[0]}",
+            s.data.get("trade_exchange", False),
+            lambda v: self.setting("trade_exchange", v),
+        )
+    )
+    b.addWidget(
+        txt(
+            "Запусти Exchange. При проверке одной вещи Waystone передаст ему лигу и фильтры. Поиск идёт через локальный сервер Exchange, с его сеансом и лимитами. GGG не подтверждала это подключение. Сбор партии не запускает поиск.",
+            "caption",
+            True,
+        )
+    )
+    b.addWidget(
+        check(
             "Получать ориентиры цен уникальных вещей с poe.ninja",
             s.data.get("loot_prices", True),
             lambda v: self.setting("loot_prices", v),
@@ -1337,7 +1351,7 @@ def settings(self: "Window", lay):
     )
     b.addWidget(
         txt(
-            "При сравнении передаются только лига и категория. Нужен связанный снимок PoB2. Если цены нет, «Аналоги» откроют поиск в браузере. На торговую площадку уйдут выбранные свойства.",
+            "На poe.ninja передаются только лига и категория. Нужен связанный снимок PoB2. Кнопка «Аналоги» открывает сайт торговли с выбранными свойствами.",
             "caption",
             True,
         )

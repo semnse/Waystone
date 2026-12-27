@@ -281,7 +281,7 @@ def _comparison(window):
         if info := impact_view.loot_line(window, result, plan):
             search = impact_view.trade_button(window, result, plan)
             price = None
-            if plan and plan.kind in ("market", "asking"):
+            if plan and plan.kind in ("market", "asking", "unpriced"):
                 price = btn(
                     "Ввести цены",
                     lambda: window.drops.price_current(result),

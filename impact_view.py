@@ -201,7 +201,12 @@ def loot_header(window, result):
     item = s.candidate
     if not result.get("decision") or s.awaiting_hero:
         return None
-    if s.slot not in s.items and item["rarity"] != "unique" and not window.prices.league:
+    if (
+        s.slot not in s.items
+        and item["rarity"] != "unique"
+        and not window.prices.league
+        and not window.exchange.status(item)
+    ):
         return None
     alternative = False
     if s.slot in fitting.RINGS and fitting.other_ring(s.slot) in s.items:
@@ -214,11 +219,7 @@ def loot_header(window, result):
         worn=loot.matches_worn(item, s.items),
         alternative=alternative,
     )
-    priced = window.drops.priced
-    if offer.kind == "market" and priced and priced.item is item:
-        manual = priced.plan(s.items, window.prices.league)
-        if manual.kind == "sell":
-            return loot.Plan("asking", manual.title, manual.reason)
+    offer = window.exchange.decorate(item, offer)
     if (
         offer.kind == "market"
         and window.prices.pending == (window.prices.league, loot_market.category(item))
@@ -248,7 +249,7 @@ def gear_verdict(plan, decision):
 
 
 def loot_line(window, result, plan, compact=False):
-    if not plan or plan.kind in ("equip", "identify"):
+    if not plan or plan.kind == "identify" or (plan.kind == "equip" and not plan.reason):
         return None
     reason = plan.reason
     if plan.kind in ("market", "sell"):
@@ -269,7 +270,11 @@ def loot_line(window, result, plan, compact=False):
 
 
 def trade_button(window, result, plan):
-    if not plan or plan.kind not in ("market", "sell", "loading", "asking") or not window.prices.league:
+    if (
+        not plan
+        or plan.kind not in ("market", "sell", "loading", "asking", "unpriced")
+        or not window.prices.league
+    ):
         return None
     search = btn(
         "Аналоги",

@@ -10,7 +10,9 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+import ee2_prices
 import journey
+import loot
 import loot_batch as batch
 import loot_market
 from design import GOLD, MINT, MUTED, btn, check, frame, line, row, txt
@@ -46,7 +48,7 @@ class Collector(ManualCopy):
         if not remaining:
             self.expiry.stop()
         if refresh:
-            self.last = "Обнови цены. Прошёл час или сменилась лига."
+            self.last = "Обнови цены. Выборка устарела или сменилась лига."
             self.main.refresh_screen()
 
     def discard(self):
@@ -102,9 +104,22 @@ class Collector(ManualCopy):
 
     def plan(self, entry):
         w = self.main
-        return entry.plan(w.s.items, w.prices.league, w.s.data.get("loot_t15", False))
+        plan = entry.plan(w.s.items, w.prices.league, w.s.data.get("loot_t15", False))
+        state = w.exchange.status(entry.item)
+        price = entry.quote(w.prices.league)
+        if plan.kind == "worn" and price and price.automatic:
+            return loot.Plan(
+                "worn", plan.title, f"Ориентир рынка · {price.start:f} {price.currency} · {price.count} цен"
+            )
+        if plan.kind == "worn" and state:
+            return loot.Plan("worn", plan.title, state)
+        if not state or plan.kind in ("worn", "sell"):
+            return plan
+        if state == ee2_prices.LOOKING:
+            return loot.Plan("market", state, "Сравниваю объявления по свойствам")
+        return loot.Plan("market", "Нет надёжной цены", state)
 
-    def quick(self, text):
+    def quick(self, text, *, check_trade=False):
         self.stop()
         w = self.main
         w.s.clear_candidate()
@@ -117,6 +132,8 @@ class Collector(ManualCopy):
             p = self.plan(self.selected)
             label = self.selected.item["name"] if self.selected.item else "Карточка"
             w.overlay.notice(f"{p.title}\n{label}  ·  {p.reason}", "neutral", kind="batch")
+            if check_trade and self.selected.item:
+                w.exchange.check(self.selected)
         else:
             w.overlay.notice(f"Добыча  ·  {len(self.book.rows)}\n" + self.last, "neutral", kind="batch")
 
@@ -203,6 +220,7 @@ class Collector(ManualCopy):
     def set_price(self, entry):
         if not self.live(entry):
             return
+        self.main.exchange.clear()
         self.stop()
         league = self.main.prices.league
         d = PriceDialog(self.main, entry, league)
@@ -213,11 +231,18 @@ class Collector(ManualCopy):
         d.deleteLater()
         self.main.refresh_screen()
 
+    def request_price(self, entry):
+        if not self.live(entry):
+            return
+        self.stop()
+        self.main.exchange.check(entry)
+
     def price_current(self, shown):
         """Price a regular comparison without reading the item again or touching gear."""
         w = self.main
         if not w.player_ready() or not w.s.candidate or w.s.comparison() is not shown:
             return
+        w.exchange.clear()
         self.stop()
         w.kit.stop()
         entry = batch.Entry(0, "", w.s.candidate)
@@ -371,15 +396,23 @@ def details(c, entry, lay):
                 btn("Аналоги", lambda: c.open_market(entry), "go"),
                 btn("Шире", lambda: c.open_market(entry, True), "mini"),
             ]
+        if w.s.data.get(ee2_prices.SETTING) and league:
+            ask = btn("Цена в Exchange", lambda: c.request_price(entry), "go")
+            ask.setEnabled(w.exchange.status(item) != ee2_prices.LOOKING)
+            buttons.append(ask)
         col.addWidget(
             row(
                 (txt(league or "Для поиска подключи снимок PoB2 с торговой лигой", "caption", True), 1),
                 *buttons,
-                btn("Ввести цены", lambda: c.set_price(entry), "primary"),
+                btn(
+                    "Уточнить вручную" if w.s.data.get(ee2_prices.SETTING) else "Ввести цены",
+                    lambda: c.set_price(entry),
+                    "mini" if w.s.data.get(ee2_prices.SETTING) else "primary",
+                ),
             )
         )
         if entry.offer and not entry.quote(league):
-            col.addWidget(txt("Обнови цены — прошёл час или сменилась лига.", "caption", True, GOLD))
+            col.addWidget(txt("Обнови цены — выборка устарела или сменилась лига.", "caption", True, GOLD))
     lay.addWidget(box)
 
 
@@ -403,6 +436,11 @@ def page(w, lay):
         row(
             check("Кратко на " + hot, w.s.data.get("quick_loot"), lambda on: w.setting("quick_loot", on)),
             check("Отбор T15", w.s.data.get("loot_t15"), lambda on: w.setting("loot_t15", on)),
+            check(
+                "Цены через Exchange",
+                w.s.data.get(ee2_prices.SETTING, False),
+                lambda on: w.setting(ee2_prices.SETTING, on),
+            ),
             None,
             txt(f"{count} / {batch.MAX_ITEMS}", "gold"),
         )

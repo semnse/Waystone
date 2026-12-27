@@ -32,6 +32,8 @@ from PySide6.QtWidgets import (
 
 import atlas_review
 import atlas_scan
+import ee2_prices
+import gear
 import guide_update_view
 import impact_view
 import journey as j
@@ -176,6 +178,7 @@ class Window(QMainWindow):
         self.overlay = Overlay(self)
         self.calculator = pob_client.Calculator(self)
         self.prices = loot_prices.Prices(self)
+        self.exchange = ee2_prices.Exchange(self)
         if not testing and sys.platform == "win32":
             self.tray = TrayControl(self, self.toggle_panel)
         self.refresh_screen(False)
@@ -439,6 +442,7 @@ class Window(QMainWindow):
                 self.atlas_log_dialog.reject()
             self.kit.discard()
             self.drops.discard()
+            self.exchange.reset()
             for dialog in self.findChildren(loot_view.PriceDialog):
                 dialog.reject()
             if self.guide_sync.dialog:
@@ -594,6 +598,10 @@ class Window(QMainWindow):
                 self.point.cancel()
                 self.kit.stop()
                 self.drops.stop()
+                self.overlay.dismiss()
+        if key == ee2_prices.SETTING and not value:
+            self.exchange.reset()
+            if self.overlay.kind == "batch":
                 self.overlay.dismiss()
         if key == "hud_auto_dock":
             self.overlay.dock_override = None
@@ -1332,7 +1340,10 @@ class Window(QMainWindow):
             action == "save",
             shift,
             expected_context=self.s.context
-            if from_key and self.s.data.get("quick_loot") and action == "inspect" and not shift
+            if from_key
+            and (self.s.data.get("quick_loot") or self.s.data.get(ee2_prices.SETTING))
+            and action == "inspect"
+            and not shift
             else None,
         )
 
@@ -1341,12 +1352,14 @@ class Window(QMainWindow):
         self.poll()
         if expected_context is not None and self.s.context != expected_context:
             return
+        self.exchange.clear()
+        check_trade = expected_context is not None and not (save or second or full)
         if not save:
             self.drops.priced = None
         if not save and not full and not self.s.awaiting_hero and isinstance(text, str):
             multiple = bool(loot_batch.START.search(text, 1)) and bool(loot_batch.START.match(text))
             if multiple or (expected_context is not None and self.s.data.get("quick_loot")):
-                self.drops.quick(text)
+                self.drops.quick(text, check_trade=check_trade and not multiple)
                 return
         try:
             if not self.s.examine(text, second, saving=save):
@@ -1365,8 +1378,8 @@ class Window(QMainWindow):
                 and len(text) <= 24000
             ):
                 row = loot_batch.read_entry(text, 1)
-                if row.item and row.item["kind"] in ("trap", "jewel"):
-                    self.drops.quick(text)
+                if row.item and row.item["kind"] in gear.LOOT_ONLY:
+                    self.drops.quick(text, check_trade=check_trade)
                     return
             if expected_context is not None:
                 self.point.fail(str(e))
@@ -1374,6 +1387,8 @@ class Window(QMainWindow):
             self.notice_text, self.notice_tone = str(e), "warn"
             self.overlay.notice("Не удалось сравнить\n" + str(e), "warn", 6500)
         self.go(3)
+        if check_trade and self.s.candidate:
+            self.exchange.check()
 
     def baseline_hint(self, label):
         if self.s.data.get("keys", True) and not (self.keys and self.keys.busy):
@@ -1492,6 +1507,7 @@ class Window(QMainWindow):
             return
         self.calculator.close()
         self.prices.timer.stop()
+        self.exchange.close()
         self.build_watcher.close()
         self.pob_connection.close()
         self.point.cancel()

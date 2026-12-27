@@ -220,9 +220,18 @@ class Offer:
     count: int
     at: float
     league: str
+    automatic: bool = False
+
+    def evidence(self):
+        if self.automatic:
+            later = f"через сутки → {self.lower:f}" if self.lower < self.start else "повтори через сутки"
+            return f"Exiled Exchange 2 · близких цен {self.count} · {later}"
+        return f"Объявлений в выборке — {self.count}. Без крафта"
 
     def line(self):
         first = f"Выставь за {self.start:f} {self.currency}"
+        if self.automatic:
+            return first
         if self.lower == self.start:
             return first + "  ·  через сутки проверь рынок"
         return first + f"  ·  через сутки без продажи → {self.lower:f}"
@@ -268,7 +277,11 @@ class Entry:
 
     def quote(self, league, now=None):
         offer = self.offer
-        if offer and offer.league == league and 0 <= (monotonic() if now is None else now) - offer.at < 3600:
+        if (
+            offer
+            and offer.league == league
+            and 0 <= (monotonic() if now is None else now) - offer.at < (300 if offer.automatic else 3600)
+        ):
             return offer
         return None
 
@@ -284,7 +297,7 @@ class Entry:
             and self.item["kind"] != "unknown"
             and not possible_worn(self.item, items)
         ):
-            return loot.Plan("sell", offer.line(), f"Объявлений в выборке — {offer.count}. Без крафта")
+            return loot.Plan("sell", offer.line(), offer.evidence())
         if possible_worn(self.item, items) and plan.kind != "worn":
             return loot.Plan("worn", "Сверь с надетым", "Совпали название и основа сохранённой вещи")
         return plan

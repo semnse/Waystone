@@ -107,6 +107,32 @@ class DirectF5(unittest.TestCase):
         settle()
         return " ".join(w.text() for w in self.w.overlay.findChildren(QLabel) if w.isVisible())
 
+    def test_f3_fresh_item_only_reaches_exchange_once_after_user_copy(self):
+        import json
+
+        from test_loot import RICH
+
+        self.s.data["trade_exchange"] = True
+        request = Mock()
+        self.w.exchange.load = request
+        with patch("loot_prices.league_for", return_value="Test League"):
+            self.press()
+            self.w.point.observe()
+            request.assert_not_called()
+            self.fill(RICH)
+            self.w.point.observe()
+            self.w.point.observe()
+            self.w.refresh_screen()
+            request.assert_called_once()
+            sent = json.loads(request.call_args.args[0].body)
+            self.assertEqual(
+                sent["query"]["filters"]["type_filters"]["filters"]["category"]["option"], "accessory.ring"
+            )
+            self.assertNotIn("name", sent["query"])
+            self.user.GetClipboardData.assert_called_once()
+            self.user.SendInput.assert_called_once()
+            self.qt_clip.text.assert_not_called()
+
     def test_life_flask_not_stale_wand_after_one_manual_press(self):
         self.press()
         self.assertIsNone(self.s.candidate)

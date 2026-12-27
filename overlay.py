@@ -601,7 +601,12 @@ class Overlay(QWidget):
                 col.addWidget(row((verdict, 1), txt(j.SLOTS[s.slot], "caption", color=GOLD)))
             else:
                 col.addWidget(verdict)
-            if not dense and (info := impact_view.loot_line(self.main, result, plan, compact=True)):
+            if (
+                not dense
+                or (
+                    plan and (plan.kind in ("unpriced", "asking") or plan.reason.startswith("Ориентир рынка"))
+                )
+            ) and (info := impact_view.loot_line(self.main, result, plan, compact=True)):
                 col.addWidget(info)
             if check := impact_view.gear_verdict(plan, decision):
                 col.addWidget(check)

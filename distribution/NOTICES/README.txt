@@ -37,6 +37,10 @@ https://github.com/Kvan7/Exiled-Exchange-2/tree/ea5ef6ea9db83d4248b4e77a8c8f4f6b
 Категории, сводные свойства и формат ссылки для ручного поиска аналогов
 сверены с Exiled Exchange 2 v1.0.101. Лицензия MIT указана выше.
 https://github.com/Kvan7/Exiled-Exchange-2/tree/v1.0.101/renderer/src/web/price-check
+Подключение к локальному серверу Exchange сверено с клиентом v1.0.101.
+https://github.com/Kvan7/Exiled-Exchange-2/blob/v1.0.101/main/src/proxy.ts
+https://github.com/Kvan7/Exiled-Exchange-2/blob/v1.0.101/main/src/server.ts
+https://github.com/Kvan7/Exiled-Exchange-2/blob/v1.0.101/renderer/src/web/price-check/trade/pathofexile-trade.ts
 Ориентиры цен уникальных предметов — poe.ninja, https://poe.ninja/docs/api
 
 Источник рекомендаций для Trinity Cyclone — руководство Ronarray

@@ -28,11 +28,11 @@ COOLDOWN = 300
 
 
 @lru_cache(maxsize=8)
-def _bound_league(path, identity, name):
+def _bound_league(path, identity, name, stamp):
     file = Path(path)
     if file.name.casefold() != "poe_api_response.json":
         return ""
-    data = equipment_link.read_stable(file, equipment_link._snapshot(file))
+    data = equipment_link.read_stable(file, stamp)
     char, player, league, _ = character_file.read_character(data)
     if (
         not char.get("id")
@@ -51,7 +51,12 @@ def league_for(s):
     try:
         if link.get("owner") != pob_sync._owner(s):
             return ""
-        return _bound_league(link["path"], link["identity"], s.context[0].casefold())
+        return _bound_league(
+            link["path"],
+            link["identity"],
+            s.context[0].casefold(),
+            equipment_link._snapshot(Path(link["path"])),
+        )
     except (OSError, TypeError, ValueError, KeyError, AttributeError, RecursionError):
         return ""
 

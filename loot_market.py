@@ -70,6 +70,55 @@ _STATS = {
 }
 MIN_LISTINGS = 5
 
+# Exact EE2 v1.0.101 templates for market-only effects which are not
+# estimates of the hero's damage. Never strip the conditions off a roll.
+_SECONDARY = {
+    "allies in your presence have #% increased attack speed": "1998951374",
+    "allies in your presence deal # to # added attack cold damage": "2347036682",
+    "gain #% of damage as extra cold damage": "2505884597",
+    "gain #% of damage as extra fire damage": "3015669065",
+    "gain #% of damage as extra lightning damage": "3278136794",
+    "#% increased critical spell damage bonus": "274716455",
+    "#% increased projectile damage": "1839076647",
+    "#% increased chance to shock": "293638271",
+    "#% increased magnitude of shock you inflict": "2527686725",
+    "#% increased cooldown recovery rate for throwing traps": "3417757416",
+    "#% increased damage against enemies with fully broken armour": "2301718443",
+    "#% increased magnitude of damaging ailments you inflict with critical hits": "440490623",
+    "#% increased warcry speed": "1316278494",
+    "#% increased elemental ailment threshold": "3544800472",
+    "#% increased blind effect": "1585769763",
+    "# life regeneration per second": "3325883026",
+    "# to # physical thorns damage": "2881298780",
+    "# to stun threshold": "915769802",
+    "#% increased mana regeneration rate": "789117908",
+}
+
+
+def secondary_filters(item, wide):
+    _, lines, hints = affix_language.prepare(item)
+    values = {}
+    for raw, hint in zip(lines, hints):
+        if hint.get("kind") not in ("prefix", "suffix", "explicit", None):
+            continue
+        line = gear._ROLL.sub("", raw).lstrip("+")
+        key = affix_language.shape(line)
+        if key not in _SECONDARY:
+            continue
+        parts = affix_language.tokens(line)
+        if len(parts) != key.count("#") or not all(
+            re.fullmatch(r"\d{1,6}(?:[.,]\d{1,4})?", v) for v in parts
+        ):
+            continue
+        mean = sum(float(v.replace(",", ".")) for v in parts) / len(parts)
+        if mean >= 1:
+            values[key] = max(mean, values.get(key, 0))
+    return [
+        {"id": "explicit.stat_" + ident, "value": {"min": _minimum(values[key], wide)}}
+        for key, ident in _SECONDARY.items()
+        if key in values
+    ]
+
 
 def trade_league(value):
     if not isinstance(value, str) or not re.fullmatch(r"[\w][\w '’-]{0,63}", value):
@@ -159,7 +208,9 @@ def _filters(item, wide):
         for line, hint in zip(lines, hints):
             if hint.get("kind") == "implicit":
                 continue
-            gear._modifier(explicit, gear._normal(line), item["slot"])
+            # Advanced Ctrl+Alt+C carries roll ranges. Parse the displayed roll
+            # exactly as in gear._modifiers, without adding the implicit twice.
+            gear._modifier(explicit, gear._ROLL.sub("", gear._normal(line)), item["slot"])
         for key, (identifier, _) in _STATS.items():
             if identifier.startswith("explicit."):
                 stats[key] = explicit.get(key, 0)
@@ -175,6 +226,13 @@ def _filters(item, wide):
         {"id": _STATS[k][0], "value": {"min": _minimum(stats[k], wide)}}
         for k in options[: 3 - len(equipment)]
     ]
+    if not stats.get("dps") and (not filters or item["kind"] in ("sceptre", "wand", "jewel")):
+        extra = secondary_filters(item, wide)
+        # A small Mana roll should not hide a pair of ally bonuses.
+        if item["kind"] == "sceptre" and extra and extra[0]["id"] == "explicit.stat_1998951374":
+            filters = (extra + filters)[: 3 - len(equipment)]
+        else:
+            filters = (filters + extra)[: 3 - len(equipment)]
     return equipment, filters
 
 
