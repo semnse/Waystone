@@ -76,6 +76,10 @@ def is_hub(zone: str) -> bool:
     return name in _TOWNS or name in _HIDEOUTS
 
 
+def is_hideout(zone: str) -> bool:
+    return norm(zone) in _HIDEOUTS
+
+
 def _visible_bounds(client: QRect) -> QRect | None:
     # Windows keeps physical screen origins in Qt, even when it scales their sizes.
     # Compare intersections in native pixels before converting to the chosen screen's units.

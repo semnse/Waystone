@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 import atlas_review
 import atlas_scan
 import ee2_prices
+import endgame
 import gear
 import guide_update_view
 import impact_view
@@ -113,6 +114,7 @@ class Window(QMainWindow):
         self.atlas_page = -1
         self.atlas_dialog = None
         self.atlas_log_dialog = None
+        self.plan_page = "Обзор"
         self.quest_filter = "all"
         self.pinned = False
         self.panel_override = None
@@ -211,6 +213,7 @@ class Window(QMainWindow):
 
     def topbar(self):
         s = self.s
+        personal = self.page == 0 and self.plan_page and endgame.active(s) and not s.awaiting_hero
         if self.head:
             self.head.hide()
             self.base.removeWidget(self.head)
@@ -219,8 +222,10 @@ class Window(QMainWindow):
         pad = 12 if by else 15
         self.head, h = frame("bar", (22, pad, 22, pad), gap=14, horiz=True)
         identity, names = frame(gap=0)
-        names.addWidget(ElidedLabel(j.short_build(s.stage), "brand"))
-        if s.stage and not s.awaiting_hero:
+        names.addWidget(ElidedLabel("Личный план" if personal else j.short_build(s.stage), "brand"))
+        if personal:
+            names.addWidget(txt("В убежище и по запросу", "caption", color=MINT))
+        elif s.stage and not s.awaiting_hero:
             mode = txt("Вещи · " + s.gear_mode, "caption", color=MINT)
             mode.setToolTip(s.gear_summary + "\nВещи → Приоритеты вещей")
             names.addWidget(row(mode, (ElidedLabel(by, "caption"), 1), gap=10))
@@ -240,7 +245,7 @@ class Window(QMainWindow):
         self.player_control(self.stage_combo)
         h.addWidget(self.stage_combo)
         # A visible control without a parent briefly becomes its own desktop window.
-        self.stage_combo.setVisible(bool(s.stage))
+        self.stage_combo.setVisible(bool(s.stage and not personal))
         panel_controls, buttons = frame(horiz=True, gap=6)
         self.preview_button = btn("", self.pin_panel, "preview")
         with_icon(self.preview_button, "hud", "#cfe1ed", 18)
@@ -260,7 +265,7 @@ class Window(QMainWindow):
         controls = []
         if s.warning:
             controls.append((txt(s.warning, "caption", True, GOLD), 1))
-        if s.goal_notice and not s.awaiting_hero:
+        if s.goal_notice and not s.awaiting_hero and not personal:
             controls.append((txt(s.goal_notice, "caption", True, GOLD), 1))
         if s.awaiting_hero:
             name = wrap_name(s.snap["name"], 28)
@@ -279,7 +284,7 @@ class Window(QMainWindow):
                     btn("Указать героя", self.confirm_dialog, "mini"),
                 ]
             )
-        elif s.snap["error"] or not s.stage:
+        elif s.snap["error"] or (not s.stage and not personal):
             what = s.snap["error"] or (
                 "Выбери гайд для этого персонажа."
                 if s.groups
@@ -312,7 +317,7 @@ class Window(QMainWindow):
             if who:
                 controls.append(btn("Это я", self.confirm, "mini"))
             controls.append(btn("Указать героя", self.confirm_dialog, "mini"))
-        elif s.stage_notice or s.gear_change:
+        elif not personal and (s.stage_notice or s.gear_change):
             message = " ".join(filter(None, (s.stage_notice, s.gear_change)))
             controls.append((txt(message, "caption", True, GOLD), 1))
             if s.fixed and s.stage_notice:
@@ -347,6 +352,14 @@ class Window(QMainWindow):
         return self.s.data.get("quick_f5", True) and not self.s.data.get("alt", False)
 
     def refresh_hotkeys(self):
+        if endgame.active(self.s) and self.s.data.get("keys", True):
+            key = self.hot[3]
+            self.help.setText(
+                f"{key} занята · открой «Сейчас»"
+                if self.keys and key in self.keys.busy
+                else f"{key}   Открыть или скрыть план"
+            )
+            return
         if self.keys and self.keys.busy:
             self.help.setText(
                 "Заняты " + ", ".join(self.keys.busy) + "   ·   используй кнопки во вкладке «Вещи»"
@@ -409,6 +422,18 @@ class Window(QMainWindow):
         self.page = n
         self.refresh_screen(False)
 
+    def show_plan(self, page="Обзор"):
+        self.plan_page = page
+        self.go(0)
+
+    def open_plan(self, page="Обзор"):
+        self.plan_page = page
+        self.restore_window(0)
+
+    def review_plan_atlas(self):
+        self.open_plan("Атлас")
+        self.atlas_from_log()
+
     def restore_window(self, page=None):
         if page is not None:
             self.go(page)
@@ -424,6 +449,7 @@ class Window(QMainWindow):
         changed = self.s.tick()
         linked = self.gear_link.poll(self.s.context)
         if previous != self.s.context:
+            self.plan_page = "Обзор"
             self.build_watcher.close()
             self.build_watcher = pob_sync.Watcher()
         linked = self.pob_connection.poll() or linked
@@ -468,6 +494,9 @@ class Window(QMainWindow):
             return
         if self.overlay.kind in ("stage", "level") and before["zone"] != self.s.snap["zone"]:
             self.overlay.dismiss()
+        if endgame.active(self.s):
+            self.refresh_screen()
+            return
         if self.s.stage_gap and not was_gap:
             self.overlay.notice("Проверь этап\n" + self.s.stage_notice, "warn", 6000, kind="stage")
         elif old_stage != self.s.stage or was_gap != self.s.stage_gap:
@@ -536,7 +565,7 @@ class Window(QMainWindow):
         show = (
             self.atlas_dialog is None
             and self.atlas_log_dialog is None
-            and (self.panel_enabled if self.game else self.pinned)
+            and (self.panel_enabled and self.overlay.show_in_game() if self.game else self.pinned)
         )
         if self.overlay.isVisible() != show:
             self.overlay.setVisible(show)
@@ -557,7 +586,10 @@ class Window(QMainWindow):
         self.drops.stop()
         self.pinned = False
         if self.game:
-            self.panel_override = False
+            if endgame.active(self.s):
+                self.overlay.plan_override = False
+            else:
+                self.panel_override = False
         self.overlay.clear()
         if self.page in (3, 5, loot_view.PAGE):
             self.refresh_screen()
@@ -593,6 +625,7 @@ class Window(QMainWindow):
             return
         if key == "auto_hud":
             self.panel_override = None
+            self.overlay.plan_override = None
             if not value:
                 self.pinned = False
                 self.point.cancel()
@@ -605,6 +638,8 @@ class Window(QMainWindow):
                 self.overlay.dismiss()
         if key == "hud_auto_dock":
             self.overlay.dock_override = None
+        if key == endgame.SETTING:
+            self.plan_page = "Обзор"
         self.refresh_screen()
 
     def shortcut(self, action, shifted=False):
@@ -634,7 +669,11 @@ class Window(QMainWindow):
         if action == "toggle":
             self.toggle_panel()
         elif action == "cycle":
-            self.overlay.cycle()
+            if self.game and endgame.active(self.s):
+                self.overlay.toggle_plan()
+                return
+            if not endgame.active(self.s):
+                self.overlay.cycle()
             if not self.game and self.panel_enabled:
                 self.pinned = True
             self.visibility()

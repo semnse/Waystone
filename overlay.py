@@ -11,9 +11,11 @@ from PySide6.QtWidgets import QApplication, QLabel, QScrollArea, QVBoxLayout, QW
 
 import atlas_guide
 import atlas_passives
+import endgame
 import hud_placement
 import impact_view
 import journey as j
+import plan_view
 import swap
 import tier_view
 from design import (
@@ -193,6 +195,9 @@ class Overlay(QWidget):
         self.anchor = QPoint()
         self.dock_override = None
         self._location = None
+        self.plan_location = None
+        self.plan_override = None
+        self.plan_detail = ""
         self.mode = 0
         self.message = ""
         self.kind = ""
@@ -228,6 +233,7 @@ class Overlay(QWidget):
             self.base_style
             + f"""
             QFrame#hud {{background:rgba(9,18,27,{alpha}); border:1px solid rgba(143,184,186,143); border-radius:12px;}}
+            QFrame#planCard {{background:rgba(11,22,32,{max(alpha, 240)}); border:1px solid #658387; border-radius:10px;}}
             QLabel, QPushButton {{font-family:"{font}"; font-size:{15 + size * 2}px;}}
             QLabel#strong {{font-size:{16 + size * 2}px;font-weight:600;}}
             QLabel#title {{font-size:{18 + size * 2}px;font-weight:600;}}
@@ -270,6 +276,13 @@ class Overlay(QWidget):
         # actual location rather than jumping to the other side and back.
         s = self.main.s
         zone = j.norm(s.snap["zone"])
+        location = (s.context, s.snap.get("area_id"), zone, endgame.active(s))
+        if self.plan_location != location:
+            if self.plan_location and (self.plan_location[-1] or location[-1]):
+                self.dismiss()
+            self.plan_location = location
+            self.plan_override = None
+            self.plan_detail = ""
         if not zone and self._location and self._location[0] == s.context:
             return
         key = (s.context, zone)
@@ -402,6 +415,51 @@ class Overlay(QWidget):
 
     def cycle(self):
         self.select((self.mode + 1) % len(self.MODES))
+
+    def show_in_game(self):
+        s = self.main.s
+        if not endgame.active(s):
+            return True
+        if (
+            self.main.kit.active
+            or self.main.drops.active
+            or (self.kind and self.kind not in ("level", "stage"))
+        ):
+            return True
+        if self.plan_override is not None:
+            return self.plan_override
+        return endgame.at_home(s.snap)
+
+    def toggle_plan(self):
+        self.plan_override = not self.show_in_game()
+        self.plan_detail = ""
+        self.clear()
+
+    def expand_plan(self, key):
+        self.plan_detail = "" if self.plan_detail == key else key
+        self.refresh()
+
+    def _plan_card(self, s):
+        self.card, col = frame("planCard", (13, 8, 13, 10), 7)
+        self.lay.addWidget(self.card)
+        body, content = frame(gap=7)
+        if s.awaiting_hero:
+            content.addWidget(
+                row(txt("ПЛАН ГЕРОЯ", "eyebrow"), None, btn("×", self.main.close_hud, "hudClose"))
+            )
+            self._login(content, s)
+        else:
+            plan_view.compact(self, content)
+        scroll = QScrollArea()
+        scroll.setObjectName("hudScroll")
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(body)
+        col.addWidget(scroll)
+        self.card.show()
+        self.card.ensurePolished()
+        self.lay.activate()
+        height = (QApplication.screenAt(self.anchor) or self.main.screen()).availableGeometry().height()
+        self._size_body(body, content, scroll, max(180, min(392, height - 115)), 28)
 
     def notice(self, msg, tone="neutral", duration=11500, *, kind="info"):
         self.kind = kind
@@ -1118,6 +1176,13 @@ class Overlay(QWidget):
             self.card.hide()
             self.card.deleteLater()
         result = self._current_comparison(s)
+        if (
+            endgame.active(s)
+            and not (self.main.kit.active or self.main.drops.active)
+            and (not self.kind or self.kind in ("level", "stage"))
+        ):
+            self._plan_card(s)
+            return
         inline = self.kind in ("stage", "level") and bool(s.nav.go)
         takeover = bool(self.message) and not inline
         self.card, col = frame("hud", (12, 6, 12, 8), 6)
@@ -1277,7 +1342,11 @@ class Overlay(QWidget):
             # Include the disposition and gear verdict without pushing the last
             # risk or item gain below the fold on the large font setting.
             limit = max(limit, min(344, height - 220))
-        width = self.width() - 26
+        self._size_body(body, content, scroll, limit, 26)
+
+    def _size_body(self, body, content, scroll, limit, padding):
+        assert self.card is not None
+        width = self.width() - padding
         needed = (
             content.totalHeightForWidth(width) if content.hasHeightForWidth() else content.sizeHint().height()
         )

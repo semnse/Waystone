@@ -9,8 +9,10 @@ from PySide6.QtWidgets import QSizePolicy
 
 import atlas_guide
 import atlas_passives
+import endgame
 import guide_check
 import journey as j
+import plan_view
 import pob_start
 from artwork import Landscape, with_icon
 from design import (
@@ -89,6 +91,11 @@ def badge_link(text, fn, mark):
 
 def dashboard(self: "Window", lay):
     s = self.s
+    if not s.awaiting_hero and endgame.active(s):
+        if self.plan_page:
+            plan_view.page(self, lay)
+            return
+        lay.addWidget(row(btn("Вернуться к плану", self.show_plan, "primary"), None))
     self.pob_connection.panel(lay)
     lay.addWidget(Landscape(s))
     if not s.awaiting_hero and (s.nav.atlas or s.snap.get("atlas_log")) and s.stage:
@@ -1200,6 +1207,21 @@ def settings(self: "Window", lay):
     )
     lay.addWidget(box)
     box, b = panel("ПАНЕЛЬ И КЛАВИШИ")
+    b.addWidget(
+        check(
+            "Эндгейм · показывать план только в убежище и по запросу",
+            s.data.get(endgame.SETTING) is True,
+            lambda v: self.setting(endgame.SETTING, v),
+        )
+    )
+    b.addWidget(
+        txt(
+            f"На картах {self.hot[3]} открывает и скрывает план. При переходе в другую зону панель закроется. "
+            "В убежище она появится сама. Личные цели редактируются в «Сейчас». В актах сохраняется обычная панель.",
+            "caption",
+            True,
+        )
+    )
     alpha = combo(
         [(f"{p}%" if p else "Непрозрачный", p) for p in TRANSPARENCY],
         s.data.get("hud_transparency", 28),
